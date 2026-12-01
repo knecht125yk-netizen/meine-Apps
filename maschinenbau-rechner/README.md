@@ -17,11 +17,13 @@ Festigkeitsberechnungen für den Maschinenbau mit sichtbarem Rechenweg. Jede For
 | **Wellen** | Biegung und Torsion (P, n → M_t), Vergleichsspannung, Mindestdurchmesser |
 | **Passfedern** | DIN 6885 Form A mit automatischer Maßwahl, Flächenpressung, erforderliche Länge |
 | **Zahnräder** | Stirnradpaar gerade/schräg verzahnt (Modul nach DIN 780): Teil-, Kopf-, Fußkreise, Achsabstand, Profil- und Sprungüberdeckung, Umfangs-, Radial- und Axialkraft, **Zahnfuß- und Flankentragfähigkeit** (vereinfacht nach DIN 3990) für Ritzel und Rad, eigene Zahnrad-Werkstofftabelle (σ_Hlim, σ_Flim), Skizze des Radpaars |
+| **Pneumatikzylinder** | doppeltwirkend, Baugrößen nach ISO 6432 / ISO 15552 (Ø 8 … 320): Kolben- und Ringfläche, Aus- und Einfahrkraft, **benötigte Anzahl Zylinder** für eine geforderte Kraft, Luftverbrauch, Übersichtstabelle aller Baugrößen beim eingestellten Druck |
+| **Hydraulikzylinder** | doppeltwirkend, Kolben-Ø nach ISO 3320 (Ø 25 … 320) mit typischer Kolbenstange: Kräfte, benötigte Anzahl, Aus-/Einfahrgeschwindigkeit und -zeit, hydraulische Leistung, Ölvolumen, Übersichtstabelle |
 | **Flächenträgheitsmomente** | Rechteck, Rund, Rohr, I-Profil, U-Profil (mit Querschnittsskizze) |
 | **Sicherheitsnachweis** | allgemeiner Nachweis gegen Re oder Rm |
 | **Werkstofftabelle** | 14 gängige Stähle und Aluminiumlegierungen mit E, G, Re/Rp0,2, Rm, ν, ρ, Tetmajer-Werten |
 
-Die Oberfläche ist nach Themen gruppiert (Grundbeanspruchungen, Festigkeit & Stabilität, Maschinenelemente, Querschnitte & Werkstoffe). Jede Eingabe hat **Schieberegler und Zahlenfeld**. Bei Kräften und Längen arbeitet der Regler logarithmisch, damit man große Bereiche gut einstellen kann. Oben rechts auf jeder Seite stehen die Buttons **PDF exportieren** und **Word exportieren**. Der Export enthält Eingaben, Formeln, eingesetzte Werte, Zwischenergebnisse, den Nachweis und das Diagramm. Unten links kannst du einen Projekt- oder Bearbeiternamen für den Export eintragen.
+Die Oberfläche ist nach Themen gruppiert (Grundbeanspruchungen, Festigkeit & Stabilität, Maschinenelemente, Fluidtechnik, Querschnitte & Werkstoffe). Jede Eingabe hat **Schieberegler und Zahlenfeld**. Bei Kräften und Längen arbeitet der Regler logarithmisch, damit man große Bereiche gut einstellen kann. Oben rechts auf jeder Seite stehen die Buttons **PDF exportieren** und **Word exportieren**. Der Export enthält Eingaben, Formeln, eingesetzte Werte, Zwischenergebnisse, den Nachweis und das Diagramm. Unten links kannst du einen Projekt- oder Bearbeiternamen für den Export eintragen.
 
 ## Starten
 
@@ -31,9 +33,10 @@ Der Rechner läuft auch als Webseite, z. B. am Firmen-PC, auf dem nichts install
 
 - Funktionen, Formeln, Diagramme und PDF/Word-Export sind identisch mit der Desktop-Version. Im Browser läuft dieselbe Python-Rechenlogik mit [Pyodide](https://pyodide.org).
 - **Alle Eingaben bleiben im Browser.** Gerechnet wird lokal auf dem eigenen Rechner, es werden keine Werte an einen Server geschickt.
-- Beim ersten Aufruf werden einmalig ca. 10 MB geladen (Start nach wenigen Sekunden), die Diagramme kommen kurz danach. Der Export lädt beim ersten Klick noch die PDF-/Word-Bibliotheken nach.
+- Beim ersten Aufruf werden einmalig ca. 13 MB geladen (Start nach wenigen Sekunden). Der erste Export lädt noch matplotlib und die PDF-/Word-Bibliotheken nach (einige Sekunden), danach geht es schnell.
 - Alles liegt selbst gehostet auf GitHub Pages; die Seite lädt nichts von fremden Servern (CDNs) nach. Das ist wichtig für Firmennetze mit Filter.
 - Die Eingaben jeder Seite und der Projektname werden im Browser gespeichert. „Zurücksetzen“ stellt die Standardwerte wieder her.
+- **Interaktive Diagramme:** Mit der Maus über das Diagramm fahren zeigt die Werte an der jeweiligen Stelle (z. B. Moment, Durchbiegung und Spannung an jeder Stelle des Trägers). Mehrere Diagramme sind kleine Simulationen: Der Träger biegt sich unter der Last durch und färbt sich nach der Spannung, der Knickstab baucht aus, die Welle verdreht sich, die Zahnräder drehen im richtigen Übersetzungsverhältnis, der Zylinder fährt aus und ein, und beim Mohrschen Kreis lässt sich der Schnittwinkel mit der Maus wählen. Bei den Zylindern kann man eine Baugröße direkt im Diagramm anklicken. Mit „Pause“ hält die Animation an. Wer im Betriebssystem „Bewegung reduzieren“ eingestellt hat, sieht feste Bilder.
 - Benötigt einen aktuellen Browser (Edge, Chrome, Firefox oder Safari).
 
 Die Seite veröffentlicht der Workflow `.github/workflows/pages.yml` (siehe unten: *Web-Version*).
@@ -57,6 +60,7 @@ Tests: `python -m pytest`
 | Datei | Aufgabe |
 |---|---|
 | `web/index.html`, `web/style.css`, `web/app.js` | Oberfläche im Browser (Navigation, Eingaben, Ergebnis, Export-Knöpfe) |
+| `web/diagramme.js` | interaktive, animierte SVG-Diagramme (Maus-Werte, Simulationen, weiche Übergänge) |
 | `web/worker.js` | startet Pyodide im Hintergrund (Web Worker), damit die Oberfläche flüssig bleibt |
 | `web/bruecke.py` | Python-Brücke zwischen Oberfläche und `mbrechner` (JSON rein, JSON/SVG/Datei raus) |
 | `web/bauen.py` | baut die fertige Seite: kopiert Pyodide, KaTeX, reportlab und python-docx (feste Versionen mit Prüfsummen) |
@@ -78,4 +82,5 @@ Neue Rechnungen werden nur einmal in `formeln.py` und `seiten.py` angelegt und e
 - Die Schraubenberechnung ist vereinfacht nach VDI 2230 (Kraftverhältnis Φ = 0, kein Setzen, keine Temperatureinflüsse, D_Km ≈ 1,3·d) und ersetzt keinen vollständigen VDI-Nachweis.
 - Wellen werden statisch nachgewiesen. Ein Dauerfestigkeitsnachweis nach DIN 743 ist nicht enthalten.
 - Zahnräder: Evolventen-Nullverzahnung (x = 0, α_n = 20°), Kopffaktor Y_FS als Näherungsformel, Y_ST = 2, Breiten- und Stirnfaktoren K_Hβ, K_Fβ, K_Hα, K_Fα = 1, Lebensdauer-, Schmier- und Rauheitsfaktoren = 1. Kv wird als Eingabe vorgegeben. Werkstoffwerte σ_Hlim/σ_Flim sind Richtwerte der Qualität MQ. Für verbindliche Getriebeauslegungen DIN 3990 bzw. ISO 6336 vollständig anwenden.
+- Zylinder: doppeltwirkend, statische Kraft F = p · A · η (Reibung über den Wirkungsgrad), ohne Gegendruck, Massenkräfte und Endlagendämpfung. Luftverbrauch in Normlitern (1,013 bar), ohne Totvolumen und Leitungen. Die Kolbenstangen der Hydraulikzylinder sind typische Werte. Hersteller verwenden teils andere Durchmesser. Bei langem Hub die Kolbenstange zusätzlich auf Knickung prüfen.
 - I- und U-Profile werden parametrisch ohne Ausrundungsradien gerechnet, die Werte liegen daher leicht unter den Tabellenwerten.

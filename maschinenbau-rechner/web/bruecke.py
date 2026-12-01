@@ -28,6 +28,17 @@ def _zahl(x):
     return None
 
 
+def _json_sauber(x):
+    """inf/nan durch None ersetzen, Tupel zu Listen – für gültiges JSON."""
+    if isinstance(x, float):
+        return x if math.isfinite(x) else None
+    if isinstance(x, dict):
+        return {str(k): _json_sauber(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_json_sauber(v) for v in x]
+    return x
+
+
 def _param(p) -> dict:
     if isinstance(p, Zahl):
         return {"typ": "zahl", "key": p.key, "label": p.label, "einheit": p.einheit, "std": p.std,
@@ -83,6 +94,8 @@ def rechne(index: int, roh_json: str) -> str:
         "hinweise": list(r.hinweise),
         "alle_erfuellt": r.alle_erfuellt,
         "hat_plot": bool(r.plot),
+        "plot": _json_sauber(r.plot) if r.plot else None,
+        "tabelle": r.tabelle,
     }, ensure_ascii=False)
 
 

@@ -56,7 +56,7 @@ def zug_druck(F: float, l: float, q: Querschnitt, w: Werkstoff, S_erf: float = 1
                f"S = {fmt(w.Re)} / {fmt(abs(sigma))}")
     if F < 0:
         r.hinweise.append("Druckbelastung: Bei schlanken Stäben zusätzlich den Knicknachweis führen.")
-    r.plot = {"typ": "stab", "F": F, "l": l, "dl": F * l / (w.E * A)}
+    r.plot = {"typ": "stab", "F": F, "l": l, "dl": F * l / (w.E * A), "sigma": sigma, "Re": w.Re}
     return r
 
 
@@ -176,7 +176,7 @@ def biegung(lastfall: str, last: float, l: float, a: float, q: Querschnitt, w: W
     r.hinweise.append(f"Durchbiegungsverhältnis f/l = 1/{fmt(l / f) if f else '∞'} "
                       "(übliche Grenzen: Maschinenbau 1/1000 … 1/3000, Stahlbau 1/300).")
     r.plot = {"typ": "biegung", "lastfall": lastfall, "l": l, "a": a, "x": xs,
-              "w": [wx(x) for x in xs], "M": Ms}
+              "w": [wx(x) for x in xs], "M": Ms, "sigma": sigma, "Re": w.Re, "S_erf": S_erf}
     return r
 
 
@@ -260,7 +260,8 @@ def knickung(eulerfall: int, l: float, F: float, q: Querschnitt, w: Werkstoff,
             s = w.Re - w.Re ** 2 / (4 * math.pi ** 2 * w.E) * L ** 2
         linie.append(min(s, w.Re))
     r.plot = {"typ": "knickung", "lam": lam, "sK": sK, "lam0": lam0, "lams": lams, "linie": linie,
-              "euler": [math.pi ** 2 * w.E / L ** 2 for L in lams], "Re": w.Re, "fall": eulerfall}
+              "euler": [math.pi ** 2 * w.E / L ** 2 for L in lams], "Re": w.Re, "fall": eulerfall,
+              "F": F, "FK": FK, "l": l, "S_erf": S_erf}
     return r
 
 
@@ -295,7 +296,8 @@ def torsion(Mt: float, l: float, q: Querschnitt, w: Werkstoff, S_erf: float = 1.
     r.nachweis("Sicherheit gegen Fließen", S, S_erf, r"S_F = \frac{\tau_F}{\tau_t}",
                f"S = {fmt(tF)} / {fmt(abs(tau))}")
     D = q.masse.get("D", q.masse.get("d"))
-    r.plot = {"typ": "torsion", "D": D, "d": q.masse.get("d") if q.profil == "Rohr" else 0, "tau": tau}
+    r.plot = {"typ": "torsion", "D": D, "d": q.masse.get("d") if q.profil == "Rohr" else 0, "tau": tau,
+              "phi_grad": math.degrees(phi), "l": l, "Mt": Mt, "tauF": tF}
     return r
 
 
@@ -736,9 +738,154 @@ def zahnrad(P_kW: float, n1: float, m: float, z1: int, z2: int, b: float, beta_g
                       "Lebensdauer- und Schmierfaktoren = 1). Werkstoffwerte sind Richtwerte der Qualität MQ.")
     r.hinweise.append("Übliche Mindestsicherheiten: Zahnfuß S_F ≥ 1,4…2,0, Zahnflanke S_H ≥ 1,0…1,3.")
 
-    r.plot = {"typ": "zahnrad", "z1": z1, "z2": z2, "mn": m, "d1": d1, "d2": d2, "a": a,
+    r.plot = {"typ": "zahnrad", "z1": z1, "z2": z2, "mn": m, "d1": d1, "d2": d2, "a": a, "n1": n1, "n2": n2,
+              "beta": beta_grad, "Ft": Ft, "v": v,
               "sicherheiten": {"S_F1": SF1, "S_F2": SF2, "S_H1": SH1, "S_H2": SH2},
               "erf": {"S_F1": SF_erf, "S_F2": SF_erf, "S_H1": SH_erf, "S_H2": SH_erf}}
+    return r
+
+
+# ---------------------------------------------------------------------------
+# Pneumatik- und Hydraulikzylinder (doppeltwirkend)
+# ---------------------------------------------------------------------------
+
+# Kolben-Ø -> Kolbenstangen-Ø in mm
+# Pneumatik: ISO 6432 (Ø 8 … 25) und ISO 15552 (Ø 32 … 320)
+PNEUMATIK_BAUGROESSEN = {
+    8: 4, 10: 4, 12: 6, 16: 6, 20: 8, 25: 10, 32: 12, 40: 16, 50: 20, 63: 20, 80: 25,
+    100: 25, 125: 32, 160: 40, 200: 40, 250: 50, 320: 63,
+}
+# Hydraulik: Kolben-Ø nach ISO 3320, typische Kolbenstange (Flächenverhältnis φ ≈ 1,4 … 1,6)
+HYDRAULIK_BAUGROESSEN = {
+    25: 12, 32: 18, 40: 22, 50: 28, 63: 36, 80: 45, 100: 56, 125: 70, 140: 80, 160: 90,
+    180: 100, 200: 110, 220: 125, 250: 140, 280: 160, 320: 180,
+}
+RICHTUNGEN = ["Ausfahren (Druckkraft)", "Einfahren (Zugkraft)"]
+P_ATM = 1.013  # bar
+
+
+def baugroesse_text(D: int, d: int) -> str:
+    return f"Ø {D} / Kolbenstange Ø {d}"
+
+
+def _zylinderkraft(p_bar, D, d, eta):
+    AK = math.pi * D ** 2 / 4
+    AR = math.pi * (D ** 2 - d ** 2) / 4
+    return AK, AR, 0.1 * p_bar * AK * eta, 0.1 * p_bar * AR * eta
+
+
+def zylinder(medium: str, p_bar: float, D: int, d: int, hub: float, F_erf: float, richtung: str,
+             eta: float, S_erf: float = 1.2, spiele_min: float = 10.0, Q_lmin: float = 20.0) -> Rechnung:
+    """Doppeltwirkender Pneumatik- oder Hydraulikzylinder.
+
+    p in bar (Überdruck), Durchmesser und Hub in mm, Kräfte in N, η = Wirkungsgrad (Reibung).
+    Pneumatik: spiele_min = Doppelhübe pro Minute (Luftverbrauch).
+    Hydraulik: Q_lmin = Förderstrom in l/min (Geschwindigkeiten, Leistung).
+    """
+    hydraulik = medium.lower().startswith("hyd")
+    if d >= D:
+        raise ValueError("Kolbenstange muss kleiner als der Kolben sein.")
+    if not 0 < eta <= 1:
+        raise ValueError("Wirkungsgrad η muss zwischen 0 und 1 liegen.")
+    if p_bar <= 0:
+        raise ValueError("Der Druck muss größer als 0 sein.")
+    aus = richtung == RICHTUNGEN[0]
+    r = Rechnung(f"{'Hydraulik' if hydraulik else 'Pneumatik'}zylinder – Ø {D}")
+    r.eingabe("Betriebsdruck (Überdruck)", "p", p_bar, "bar")
+    r.eingabe("Kolbendurchmesser", "D", D, "mm")
+    r.eingabe("Kolbenstangendurchmesser", "d", d, "mm")
+    r.eingabe("Hub", "h", hub, "mm")
+    r.eingabe("erforderliche Kraft", "F_erf", F_erf, "N")
+    r.eingabe("Kraftrichtung", "", richtung)
+    r.eingabe("Wirkungsgrad (Reibung)", "η", eta)
+    r.eingabe("Sicherheitszuschlag", "S", S_erf)
+    if hydraulik:
+        r.eingabe("Förderstrom der Pumpe", "Q", Q_lmin, "l/min")
+    else:
+        r.eingabe("Doppelhübe pro Minute", "n", spiele_min, "1/min")
+
+    AK = r.schritt("Kolbenfläche", r"A_K = \frac{\pi\,D^2}{4}", "A_K", math.pi * D ** 2 / 4, "mm²",
+                   f"A_K = π · {fmt(D)}² / 4")
+    AR = r.schritt("Kolbenringfläche (Stangenseite)", r"A_R = \frac{\pi\,(D^2 - d^2)}{4}", "A_R",
+                   math.pi * (D ** 2 - d ** 2) / 4, "mm²", f"A_R = π · ({fmt(D)}² − {fmt(d)}²) / 4")
+    r.schritt("Flächenverhältnis", r"\varphi = \frac{A_K}{A_R}", r"\varphi", AK / AR, "")
+    p = r.schritt("Druck in N/mm²", r"p = \frac{p_{bar}}{10}", "p_Nmm", p_bar / 10, "N/mm²",
+                  "1 bar = 0,1 N/mm²")
+    F_aus = r.schritt("Kraft beim Ausfahren (Druckkraft)", r"F_{aus} = p\,A_K\,\eta", "F_aus",
+                      p * AK * eta, "N", f"F_aus = {fmt(p)} · {fmt(AK)} · {fmt(eta)}")
+    F_ein = r.schritt("Kraft beim Einfahren (Zugkraft)", r"F_{ein} = p\,A_R\,\eta", "F_ein",
+                      p * AR * eta, "N", f"F_ein = {fmt(p)} · {fmt(AR)} · {fmt(eta)}")
+    F1 = F_aus if aus else F_ein
+    sym = "F_{aus}" if aus else "F_{ein}"
+    n_roh = S_erf * F_erf / F1
+    n = r.schritt("benötigte Anzahl Zylinder", rf"n = \left\lceil \frac{{S\,F_{{erf}}}}{{{sym}}} \right\rceil",
+                  "n", max(1, math.ceil(n_roh - 1e-9)), "Stück",
+                  f"n = ⌈{fmt(S_erf)} · {fmt(F_erf)} / {fmt(F1)}⌉ = ⌈{fmt(n_roh)}⌉")
+    Fges = r.schritt("Gesamtkraft aller Zylinder", rf"F_{{ges}} = n\,{sym}", "F_ges", n * F1, "N")
+    r.schritt("Auslastung", r"\eta_{last} = \frac{F_{erf}}{F_{ges}}", "Auslastung",
+              F_erf / Fges * 100, "%")
+    r.schritt("erforderlicher Druck (mit n Zylindern)",
+              rf"p_{{erf}} = \frac{{S\,F_{{erf}}}}{{n\,A\,\eta}} \cdot 10", "p_erf",
+              S_erf * F_erf / (n * (AK if aus else AR) * eta) * 10, "bar")
+
+    plot = {"typ": "zylinder", "hydraulik": hydraulik, "D": D, "d": d, "hub": hub, "p": p_bar,
+            "F_aus": F_aus, "F_ein": F_ein, "F_erf": F_erf, "S": S_erf, "n": n, "aus": aus}
+    if hydraulik:
+        Q = Q_lmin * 1e6 / 60   # mm³/s
+        v_aus = r.schritt("Ausfahrgeschwindigkeit", r"v_{aus} = \frac{Q}{n\,A_K}", "v_aus",
+                          Q / (n * AK) / 1000, "m/s", f"Q = {fmt(Q_lmin)} l/min auf {n} Zylinder verteilt")
+        v_ein = r.schritt("Einfahrgeschwindigkeit", r"v_{ein} = \frac{Q}{n\,A_R}", "v_ein",
+                          Q / (n * AR) / 1000, "m/s")
+        t_aus = r.schritt("Ausfahrzeit", r"t_{aus} = \frac{h}{v_{aus}}", "t_aus", hub / (v_aus * 1000), "s")
+        t_ein = r.schritt("Einfahrzeit", r"t_{ein} = \frac{h}{v_{ein}}", "t_ein", hub / (v_ein * 1000), "s")
+        r.schritt("hydraulische Leistung", r"P = \frac{p_{bar}\,Q}{600}", "P", p_bar * Q_lmin / 600, "kW",
+                  f"P = {fmt(p_bar)} bar · {fmt(Q_lmin)} l/min / 600")
+        r.schritt("Ölvolumen je Doppelhub (alle Zylinder)", r"V = n\,(A_K + A_R)\,h", "V_oel",
+                  n * (AK + AR) * hub / 1e6, "l")
+        plot.update({"v_aus": v_aus, "v_ein": v_ein, "t_aus": t_aus, "t_ein": t_ein})
+        if p_bar > 350:
+            r.hinweise.append("Druck über 350 bar: nur mit dafür ausgelegten Komponenten (Hochdruckhydraulik).")
+        if v_aus > 0.5:
+            r.hinweise.append(f"Ausfahrgeschwindigkeit {fmt(v_aus)} m/s > 0,5 m/s: Endlagendämpfung prüfen.")
+        r.hinweise.append("Bei langem Hub und Druckkraft die Kolbenstange auf Knickung nachweisen "
+                          "(Seite „Knickung“, Rund-Querschnitt mit d, Werkstoff z. B. C45E).")
+    else:
+        V = r.schritt("Luftverbrauch je Doppelhub und Zylinder",
+                      r"V = (A_K + A_R)\,h\,\frac{p + p_{atm}}{p_{atm}}", "V_dh",
+                      (AK + AR) * hub * (p_bar + P_ATM) / P_ATM / 1e6, "Nl",
+                      f"V = ({fmt(AK)} + {fmt(AR)}) · {fmt(hub)} · ({fmt(p_bar)} + 1,013) / 1,013 (Normliter)")
+        r.schritt("Luftverbrauch gesamt", r"\dot V = n\,V\,n_{DH}", "V_min", n * V * spiele_min, "Nl/min",
+                  f"{n} Zylinder · {fmt(V)} Nl · {fmt(spiele_min)} Doppelhübe/min")
+        plot.update({"spiele": spiele_min})
+        if p_bar > 10:
+            r.hinweise.append("Pneumatik arbeitet üblicherweise mit 4 … 8 bar, Standardzylinder bis ca. 10 bar.")
+        r.hinweise.append("Für gleichmäßige, schnelle Bewegungen Pneumatikzylinder nur bis ca. 70 % "
+                          "auslasten (Sicherheitszuschlag S ≈ 1,4).")
+
+    r.nachweis(f"Kraftnachweis ({'Ausfahren' if aus else 'Einfahren'})", Fges / F_erf if F_erf else float("inf"),
+               S_erf, rf"S = \frac{{n\,{sym}}}{{F_{{erf}}}}", f"S = {n} · {fmt(F1)} / {fmt(F_erf)}")
+    if n > 4:
+        r.hinweise.append(f"{n} Zylinder nötig: eine größere Baugröße oder ein höherer Druck ist meist günstiger "
+                          "(siehe Übersicht).")
+    if aus is False:
+        r.hinweise.append("Zugkraft wirkt auf die kleinere Ringfläche – Einfahren ist schwächer als Ausfahren.")
+
+    # Übersicht über alle Baugrößen beim gleichen Druck
+    tabelle = HYDRAULIK_BAUGROESSEN if hydraulik else PNEUMATIK_BAUGROESSEN
+    zeilen, groessen = [], []
+    for Di, di in tabelle.items():
+        _, _, fa, fe = _zylinderkraft(p_bar, Di, di, eta)
+        fi = fa if aus else fe
+        ni = max(1, math.ceil(S_erf * F_erf / fi - 1e-9))
+        zeilen.append([f"Ø {Di}", f"Ø {di}", fmt(fa), fmt(fe), str(ni)])
+        groessen.append({"D": Di, "d": di, "F_aus": fa, "F_ein": fe, "n": ni})
+    markiert = list(tabelle).index(D) if D in tabelle else None
+    r.tabelle = {"titel": f"Übersicht aller Baugrößen bei {fmt(p_bar)} bar "
+                          f"({'Ausfahren' if aus else 'Einfahren'}, F_erf = {fmt(F_erf)} N, S = {fmt(S_erf)})",
+                 "spalten": ["Kolben", "Stange", "F aus [N]", "F ein [N]", "Anzahl"],
+                 "zeilen": zeilen, "markiert": markiert}
+    plot["groessen"] = groessen
+    r.plot = plot
     return r
 
 

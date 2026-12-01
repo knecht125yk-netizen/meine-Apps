@@ -104,6 +104,23 @@ def als_pdf(r: Rechnung, pfad: str, projekt: str = ""):
             elemente.append(KeepTogether(tb))
             elemente.append(Spacer(1, 4))
 
+    if r.tabelle:
+        tab = r.tabelle
+        elemente.append(Paragraph(tab["titel"], h2))
+        daten = [tab["spalten"]] + tab["zeilen"]
+        breite = 170 * mm / len(tab["spalten"])
+        tt = Table(daten, colWidths=[breite] * len(tab["spalten"]), repeatRows=1)
+        stil = [("FONT", (0, 0), (-1, -1), font, 8.5), ("FONT", (0, 0), (-1, 0), font_b, 8.5),
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eff6ff")),
+                ("ALIGN", (2, 0), (-1, -1), "RIGHT"),
+                ("LINEBELOW", (0, 0), (-1, -1), 0.3, colors.lightgrey)]
+        if tab.get("markiert") is not None:
+            z = tab["markiert"] + 1
+            stil += [("BACKGROUND", (0, z), (-1, z), colors.HexColor("#dbeafe")),
+                     ("FONT", (0, z), (-1, z), font_b, 8.5)]
+        tt.setStyle(TableStyle(stil))
+        elemente.append(tt)
+
     if r.hinweise:
         elemente.append(Paragraph("Hinweise", h2))
         for h in r.hinweise:
@@ -194,6 +211,21 @@ def als_docx(r: Rechnung, pfad: str, projekt: str = ""):
             run.font.color.rgb = RGBColor(0x16, 0xa3, 0x4a) if n.erfuellt else RGBColor(0xdc, 0x26, 0x26)
             if n.eingesetzt:
                 doc.add_paragraph(n.eingesetzt).runs[0].font.size = Pt(8)
+
+    if r.tabelle:
+        tab = r.tabelle
+        doc.add_heading(tab["titel"], level=2)
+        t = doc.add_table(rows=1, cols=len(tab["spalten"]))
+        t.style = "Light Grid Accent 1"
+        for zelle, text in zip(t.rows[0].cells, tab["spalten"]):
+            zelle.text = text
+        for i, zeile in enumerate(tab["zeilen"]):
+            zellen = t.add_row().cells
+            for zelle, text in zip(zellen, zeile):
+                zelle.text = text
+                if i == tab.get("markiert"):
+                    for run in zelle.paragraphs[0].runs:
+                        run.bold = True
 
     if r.hinweise:
         doc.add_heading("Hinweise", level=2)

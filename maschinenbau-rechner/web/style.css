@@ -205,6 +205,31 @@ input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px 
 .meldung p { margin: 4px 0 0; }
 
 #diagramm svg { display: block; width: 100%; height: auto; }
+#diagramm svg text { font-family: inherit; }
+.dia-leiste { display: flex; align-items: center; gap: 8px; margin: -6px 0 8px; }
+.dia-info {
+  margin-right: auto; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--akzent); background: var(--akzent-hell); padding: 3px 9px; border-radius: 999px;
+}
+.dia-knopf {
+  appearance: none; border: 1px solid var(--rand-stark); background: #fff; color: var(--text-2);
+  padding: 5px 11px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.dia-knopf:hover { background: var(--flaeche); }
+.dia-knopf:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--akzent-hell); }
+.dia-knopf { white-space: nowrap; }
+.dia-flaeche { user-select: none; -webkit-user-select: none; overflow-x: auto; scrollbar-width: thin; }
+@media (max-width: 640px) {
+  .dia-flaeche svg { min-width: 600px; }
+  .dia-knopf { padding: 4px 9px; font-size: 12px; }
+}
+.uebersicht-scroll { overflow-x: auto; border: 1px solid var(--rand); border-radius: 10px; }
+.uebersicht { width: 100%; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.uebersicht th, .uebersicht td { padding: 7px 12px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--rand); }
+.uebersicht th:nth-child(-n+2), .uebersicht td:nth-child(-n+2) { text-align: left; }
+.uebersicht thead th { font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--grau); background: var(--flaeche); }
+.uebersicht tbody tr:last-child td { border-bottom: none; }
+.uebersicht tr.markiert td { background: var(--akzent-hell); font-weight: 700; color: var(--akzent-dunkel); }
 .leer { margin: 0; padding: 36px 0; text-align: center; color: var(--grau); }
 .lade-klein::before {
   content: ""; display: inline-block; width: 14px; height: 14px; margin-right: 8px; vertical-align: -2px;

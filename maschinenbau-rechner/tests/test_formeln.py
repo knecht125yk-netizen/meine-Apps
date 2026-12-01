@@ -264,3 +264,40 @@ def test_zahnrad_hinweise_und_fehler():
 def test_zahnrad_ueberlast_nicht_erfuellt():
     r = f.zahnrad(200, 500, 1, 20, 40, 10, 0, "EN-GJL-250 (Grauguss)", "EN-GJL-250 (Grauguss)")
     assert not r.alle_erfuellt
+
+
+# --- Pneumatik- und Hydraulikzylinder ---------------------------------------
+
+def test_pneumatikzylinder_kraefte_und_anzahl():
+    r = f.zylinder("Pneumatik", 6, 50, 20, 100, 3000, f.RICHTUNGEN[0], 0.9, 1.2, spiele_min=10)
+    AK = math.pi * 50 ** 2 / 4
+    AR = math.pi * (50 ** 2 - 20 ** 2) / 4
+    assert r.wert("A_K") == approx(AK)
+    assert r.wert("F_aus") == approx(0.6 * AK * 0.9)
+    assert r.wert("F_ein") == approx(0.6 * AR * 0.9)
+    assert r.wert("n") == math.ceil(1.2 * 3000 / (0.6 * AK * 0.9))   # = 4
+    assert r.wert("V_dh") == approx((AK + AR) * 100 * (6 + 1.013) / 1.013 / 1e6)
+    assert r.alle_erfuellt
+    assert r.tabelle["zeilen"][r.tabelle["markiert"]][0] == "Ø 50"
+
+
+def test_zylinder_einfahren_braucht_mehr_zylinder():
+    aus = f.zylinder("Pneumatik", 6, 32, 12, 50, 2000, f.RICHTUNGEN[0], 0.9, 1.0)
+    ein = f.zylinder("Pneumatik", 6, 32, 12, 50, 2000, f.RICHTUNGEN[1], 0.9, 1.0)
+    assert ein.wert("n") >= aus.wert("n")
+
+
+def test_hydraulikzylinder_geschwindigkeit_und_leistung():
+    r = f.zylinder("Hydraulik", 160, 63, 36, 300, 50000, f.RICHTUNGEN[0], 0.95, 1.1, Q_lmin=40)
+    AK = math.pi * 63 ** 2 / 4
+    n = r.wert("n")
+    assert n == math.ceil(1.1 * 50000 / (16 * AK * 0.95))
+    assert r.wert("v_aus") == approx(40e6 / 60 / (n * AK) / 1000)
+    assert r.wert("P") == approx(160 * 40 / 600)
+    # mit n Zylindern reicht der erforderliche Druck aus
+    assert r.wert("p_erf") <= 160 + 1e-9
+
+
+def test_zylinder_ungueltig():
+    with pytest.raises(ValueError):
+        f.zylinder("Pneumatik", 6, 20, 25, 50, 100, f.RICHTUNGEN[0], 0.9)

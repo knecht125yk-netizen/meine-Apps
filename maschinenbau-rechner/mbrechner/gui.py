@@ -408,6 +408,19 @@ class RechenSeite(QWidget):
                      + f"</td><td align='right' valign='middle' style='background:{bg};font-size:15px;"
                        f"color:{F['akzent']}'><b>{s.ergebnis_text()}</b></td></tr>")
         h.append("</table>")
+        if r.tabelle:
+            tab = r.tabelle
+            h.append(f"<p class='t'>{html.escape(tab['titel'].upper())}</p>"
+                     "<table width='100%' cellpadding='5' cellspacing='0'><tr>"
+                     + "".join(f"<td style='color:{F['grau']}'><b>{html.escape(c)}</b></td>" for c in tab["spalten"])
+                     + "</tr>")
+            for i, zeile in enumerate(tab["zeilen"]):
+                bg = F["akzent_hell"] if i == tab.get("markiert") else (F["flaeche"] if i % 2 else "#ffffff")
+                fett = i == tab.get("markiert")
+                h.append("<tr>" + "".join(
+                    f"<td style='background:{bg}'>{'<b>' if fett else ''}{html.escape(c)}{'</b>' if fett else ''}</td>"
+                    for c in zeile) + "</tr>")
+            h.append("</table>")
         if r.hinweise:
             h.append("<p class='t'>HINWEISE</p><table width='100%' cellpadding='8' cellspacing='0'>")
             for x in r.hinweise:

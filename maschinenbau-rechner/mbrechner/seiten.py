@@ -59,6 +59,12 @@ class Material:
 # Seitendefinitionen
 # ---------------------------------------------------------------------------
 
+PNEU = {fm.baugroesse_text(D, d): (D, d) for D, d in fm.PNEUMATIK_BAUGROESSEN.items()}
+HYD = {fm.baugroesse_text(D, d): (D, d) for D, d in fm.HYDRAULIK_BAUGROESSEN.items()}
+PNEU_STD = fm.baugroesse_text(50, 20)
+HYD_STD = fm.baugroesse_text(63, 36)
+
+
 def _roh():
     LF = fm.LASTFAELLE
     euler_namen = [v[0] for v in fm.EULERFAELLE.values()]
@@ -157,6 +163,30 @@ def _roh():
         ("Flächenträgheitsmomente", "Querschnittswerte für Rechteck, Rund, Rohr, I- und U-Profil.", [
             Profil(),
         ], lambda w: fm.querschnittswerte(w["querschnitt"].profil, w["querschnitt"].masse)),
+        ("Pneumatikzylinder", "Doppeltwirkende Pneumatikzylinder (ISO 6432 / ISO 15552): Kräfte, benötigte "
+                              "Anzahl je Baugröße und Luftverbrauch.", [
+            Auswahl("g", "Baugröße", list(PNEU), PNEU_STD),
+            Zahl("p", "Betriebsdruck p", "bar", 6, 0.5, 16, 1),
+            Zahl("F", "erforderliche Kraft F_erf", "N", 3000, 1, 1e6, 0, log=True),
+            Auswahl("r", "Kraftrichtung", fm.RICHTUNGEN),
+            Zahl("hub", "Hub h", "mm", 100, 1, 3000, 0, log=True),
+            Zahl("eta", "Wirkungsgrad η", "", 0.9, 0.5, 1.0, 2),
+            Zahl("S", "Sicherheitszuschlag S", "", 1.2, 1.0, 3.0, 2),
+            Zahl("n", "Doppelhübe pro Minute", "1/min", 10, 0.1, 600, 1, log=True),
+        ], lambda w: fm.zylinder("Pneumatik", w["p"], *PNEU[w["g"]], w["hub"], w["F"], w["r"], w["eta"],
+                                 w["S"], spiele_min=w["n"])),
+        ("Hydraulikzylinder", "Doppeltwirkende Hydraulikzylinder (ISO 3320): Kräfte, benötigte Anzahl je "
+                              "Baugröße, Geschwindigkeiten und Leistung.", [
+            Auswahl("g", "Baugröße", list(HYD), HYD_STD),
+            Zahl("p", "Betriebsdruck p", "bar", 160, 5, 400, 0, log=True),
+            Zahl("F", "erforderliche Kraft F_erf", "N", 50000, 10, 1e7, 0, log=True),
+            Auswahl("r", "Kraftrichtung", fm.RICHTUNGEN),
+            Zahl("hub", "Hub h", "mm", 300, 1, 5000, 0, log=True),
+            Zahl("eta", "Wirkungsgrad η", "", 0.95, 0.5, 1.0, 2),
+            Zahl("S", "Sicherheitszuschlag S", "", 1.1, 1.0, 3.0, 2),
+            Zahl("Q", "Förderstrom Q", "l/min", 40, 0.5, 2000, 1, log=True),
+        ], lambda w: fm.zylinder("Hydraulik", w["p"], *HYD[w["g"]], w["hub"], w["F"], w["r"], w["eta"],
+                                 w["S"], Q_lmin=w["Q"])),
         ("Sicherheitsnachweis", "Allgemeiner Nachweis: vorhandene Spannung gegen Werkstoffkennwert.", [
             Zahl("s", "vorhandene Spannung σ", "N/mm²", 120, 0.1, 2000, 1, log=True),
             Auswahl("g", "Grenzwert", fm.GRENZEN), Material(),
@@ -173,6 +203,7 @@ GRUPPEN = {
     "Grundbeanspruchungen": ["Zug / Druck", "Biegung", "Torsion", "Schub / Abscheren", "Flächenpressung"],
     "Festigkeit & Stabilität": ["Knickung", "Vergleichsspannung", "Sicherheitsnachweis"],
     "Maschinenelemente": ["Schrauben", "Wellen", "Passfedern", "Zahnräder"],
+    "Fluidtechnik": ["Pneumatikzylinder", "Hydraulikzylinder"],
     "Querschnitte & Werkstoffe": ["Flächenträgheitsmomente"],
 }
 

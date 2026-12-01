@@ -5,7 +5,7 @@ import { loadPyodide } from "./pyodide/pyodide.mjs";
 let py = null;
 let bruecke = null;
 let konfig = null;
-let plotBereit = null;   // Promise: matplotlib geladen
+let plotBereit = null;   // Promise: matplotlib geladen (erst bei Bedarf)
 let exportBereit = null; // Promise: reportlab + python-docx geladen
 
 const status = (text, phase) => postMessage({ typ: "status", text, phase });
@@ -25,21 +25,24 @@ async function start() {
   py.runPython("import sys; sys.path.insert(0, '/home/pyodide')");
   bruecke = py.pyimport("bruecke");
   postMessage({ typ: "bereit", meta: JSON.parse(bruecke.meta()) });
+}
 
-  // Diagramme (matplotlib) im Hintergrund nachladen
-  plotBereit = (async () => {
-    status("Diagramme werden geladen …", "plot");
-    await py.loadPackage(["matplotlib"], { messageCallback: () => {} });
-    py.runPython("import mbrechner.darstellung");
-    postMessage({ typ: "plot_bereit" });
-  })();
-  plotBereit.catch((e) => postMessage({ typ: "plot_fehler", text: String(e) }));
+// matplotlib nur bei Bedarf laden (Export bzw. Diagramme ohne eigene Web-Darstellung)
+function plotVorbereiten() {
+  if (!plotBereit) {
+    plotBereit = (async () => {
+      await py.loadPackage(["matplotlib"], { messageCallback: () => {} });
+      py.runPython("import mbrechner.darstellung");
+    })();
+    plotBereit.catch(() => { plotBereit = null; });
+  }
+  return plotBereit;
 }
 
 function exportVorbereiten() {
   if (!exportBereit) {
     exportBereit = (async () => {
-      await plotBereit;
+      await plotVorbereiten();
       await py.loadPackage(konfig.export_pakete, { messageCallback: () => {} });
       const wheels = konfig.wheels.map((w) => new URL(`./wheels/${w}`, import.meta.url).href);
       await py.loadPackage(wheels, { messageCallback: () => {} });
@@ -58,7 +61,7 @@ onmessage = async ({ data: m }) => {
       const daten = JSON.parse(bruecke.rechne(m.index, JSON.stringify(m.werte)));
       postMessage({ id: m.id, typ: "ergebnis", daten });
     } else if (m.typ === "plot") {
-      await plotBereit;
+      await plotVorbereiten();
       postMessage({ id: m.id, typ: "plot", svg: bruecke.plot_svg() });
     } else if (m.typ === "export") {
       await exportVorbereiten();

@@ -89,7 +89,7 @@ def zeichne(plot: dict, fig: Figure):
     fn = {
         "biegung": _biegung, "knickung": _knickung, "torsion": _torsion,
         "querschnitt": _querschnitt, "stab": _stab, "pressung": _pressung,
-        "mohr": _mohr, "balken": _balken, "passfeder": _passfeder, "zahnrad": _zahnrad,
+        "mohr": _mohr, "balken": _balken, "passfeder": _passfeder, "zahnrad": _zahnrad, "zylinder": _zylinder,
     }.get(typ)
     if fn:
         fn(plot, fig)
@@ -373,3 +373,60 @@ def _zahnrad(p, fig):
     ax2.set_title("Sicherheiten (-- = erforderlich)", fontsize=9)
     ax2.grid(alpha=0.3, axis="y")
     ax2.tick_params(labelsize=8)
+
+
+def _zylinder(p, fig):
+    """Schnittskizze des Zylinders und benötigte Anzahl je Baugröße."""
+    ax = fig.add_subplot(1, 2, 1)
+    D, d, hub = p["D"], p["d"], p["hub"]
+    L = max(hub, 2 * D)          # Darstellungslänge des Rohrs
+    k = L * 0.12                 # Kolbenbreite
+    w = D * 0.12                 # Wandstärke (Skizze)
+    pos = 0.7 * (L - k) if p["aus"] else 0.15 * (L - k)
+    farbe_druck = "#fde68a" if not p["hydraulik"] else "#fdba74"
+    # Rohr
+    ax.add_patch(Rectangle((0, -D / 2 - w), L, w, color="#94a3b8"))
+    ax.add_patch(Rectangle((0, D / 2), L, w, color="#94a3b8"))
+    ax.add_patch(Rectangle((-w, -D / 2 - w), w, D + 2 * w, color="#64748b"))
+    ax.add_patch(Rectangle((L, -D / 2 - w), w, D + 2 * w, color="#64748b"))
+    # Druckraum
+    if p["aus"]:
+        ax.add_patch(Rectangle((0, -D / 2), pos, D, color=farbe_druck))
+    else:
+        ax.add_patch(Rectangle((pos + k, -D / 2), L - pos - k, D, color=farbe_druck))
+    # Kolben + Stange
+    ax.add_patch(Rectangle((pos, -D / 2), k, D, color=BLAU))
+    ax.add_patch(Rectangle((pos + k, -d / 2), L + w + 0.5 * hub - pos - k + 0.3 * L, d, color="#cbd5e1",
+                           ec="#64748b", lw=0.8))
+    spitze = L + w + 0.5 * hub + 0.3 * L
+    richtung = 1 if p["aus"] else -1
+    ax.annotate("", xy=(spitze + richtung * 0.25 * L + (0 if p["aus"] else 0.25 * L), 0),
+                xytext=(spitze + (0 if p["aus"] else 0.25 * L), 0),
+                arrowprops=dict(arrowstyle="-|>", color=ROT, lw=2.5))
+    F = p["F_aus"] if p["aus"] else p["F_ein"]
+    ax.text(spitze + 0.12 * L, D * 0.35, f"F = {F:,.0f} N".replace(",", "."), color=ROT, ha="center", fontsize=8)
+    ax.text(L / 2, -D / 2 - w - D * 0.25, f"Ø{D:g} / Ø{d:g}, Hub {hub:g} mm, {p['p']:g} bar",
+            ha="center", va="top", fontsize=8)
+    ax.set_xlim(-0.1 * L, spitze + 0.45 * L)
+    ax.set_ylim(-D * 1.1, D * 0.9)
+    ax.set_aspect("equal")
+    ax.axis("off")
+    ax.set_title(f"{'Hydraulik' if p['hydraulik'] else 'Pneumatik'}zylinder – {p['n']} Stück", fontsize=9)
+
+    ax2 = fig.add_subplot(1, 2, 2)
+    gr = p["groessen"]
+    namen = [str(g["D"]) for g in gr]
+    werte = [g["n"] for g in gr]
+    farben = [BLAU if g["D"] == D else "#cbd5e1" for g in gr]
+    ax2.bar(namen, werte, color=farben)
+    ax2.set_yscale("log")
+    from matplotlib.ticker import FuncFormatter
+    ax2.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
+    for i, v in enumerate(werte):
+        if v <= 20:
+            ax2.text(i, v, str(v), ha="center", va="bottom", fontsize=7)
+    ax2.set_xlabel("Kolben-Ø in mm")
+    ax2.set_ylabel("benötigte Anzahl")
+    ax2.set_title(f"Anzahl je Baugröße für {p['F_erf']:,.0f} N".replace(",", "."), fontsize=9)
+    ax2.tick_params(axis="x", labelsize=7, rotation=60)
+    ax2.grid(alpha=0.6, axis="y")

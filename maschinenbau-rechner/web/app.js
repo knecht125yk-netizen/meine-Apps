@@ -42,7 +42,7 @@ const rufe = (typ, daten = {}) => new Promise((ok, fehler) => {
 });
 
 let META = null;
-let plotBereit = false;
+let aktivesDiagramm = null;   // interaktives Diagramm der aktuellen Seite
 
 worker.onmessage = ({ data: m }) => {
   if (m.id && offen.has(m.id)) {
@@ -53,8 +53,6 @@ worker.onmessage = ({ data: m }) => {
   }
   if (m.typ === "status") $("#lade-text").textContent = m.text;
   else if (m.typ === "bereit") { META = m.meta; starten(); }
-  else if (m.typ === "plot_bereit") { plotBereit = true; if (aktuell) plotAnfordern(); }
-  else if (m.typ === "plot_fehler") { $("#diagramm").replaceChildren(h("p", { class: "leer", text: "Diagramme konnten nicht geladen werden." })); }
   else if (m.typ === "start_fehler") startFehler(m.text);
 };
 worker.onerror = (e) => startFehler(e.message || "Der Rechenkern konnte nicht gestartet werden.");
@@ -203,6 +201,7 @@ function kopf(seite, mitExport) {
 function rechenSeite(index) {
   const seite = META.seiten[index];
   if (!zustaende[index]) zustaende[index] = werteLaden(index, seite);
+  diagrammEntfernen();
   aktuell = { index, seite, werte: zustaende[index], felder: {}, version: 0, ergebnis: null };
   document.title = `${seite.titel} – Maschinenbau-Rechner`;
 
@@ -220,7 +219,7 @@ function rechenSeite(index) {
       h("div", { class: "spalte" },
         h("section", { class: "karte" }, h("h2", { text: "Ergebnis" }), h("div", { id: "ergebnis", "aria-live": "polite" })),
         h("section", { class: "karte" }, h("h2", { text: "Diagramm" }),
-          h("div", { id: "diagramm" }, h("p", { class: "leer lade-klein", text: "Diagramme werden geladen …" }))))));
+          h("div", { id: "diagramm" })))));
   inhalt.scrollTop = 0;
   window.scrollTo(0, 0);
   anfordern();
@@ -343,7 +342,7 @@ async function anfordern() {
     if (seite === aktuell) {
       seite.ergebnis = daten;
       ergebnisZeigen(daten);
-      if (!nochmal) plotAnfordern();
+      diagrammZeigen(daten);
     }
   } catch (e) {
     if (seite === aktuell) ergebnisZeigen({ ok: false, fehler: e.message, sichtbar: {} });
@@ -353,22 +352,51 @@ async function anfordern() {
   }
 }
 
-let plotLaeuft = false;
-let plotWartet = false;
-async function plotAnfordern() {
-  if (!plotBereit || !aktuell || !aktuell.ergebnis) return;
-  if (!aktuell.ergebnis.ok || !aktuell.ergebnis.hat_plot) {
-    $("#diagramm").replaceChildren(h("p", { class: "leer", text: aktuell.ergebnis.ok ? "Kein Diagramm für diese Rechnung." : "–" }));
+function diagrammEntfernen() {
+  if (aktivesDiagramm) aktivesDiagramm.zerstoeren();
+  aktivesDiagramm = null;
+}
+
+// Klick im Diagramm (z. B. Baugröße wählen) → Eingabe übernehmen
+function diagrammAktion(a) {
+  if (!aktuell || a.typ !== "auswahl") return;
+  const p = aktuell.seite.params.find((x) => x.key === a.key);
+  if (!p || !p.optionen.includes(a.wert)) return;
+  aktuell.werte[a.key] = a.wert;
+  const sel = $("#f-" + a.key);
+  if (sel) sel.value = a.wert;
+  geaendert();
+}
+
+function diagrammZeigen(d) {
+  const box = $("#diagramm");
+  if (!box) return;
+  if (!d.ok || !d.plot) {
+    diagrammEntfernen();
+    box.replaceChildren(h("p", { class: "leer", text: d.ok ? "Kein Diagramm für diese Rechnung." : "–" }));
     return;
   }
+  if (Diagramme.kann(d.plot.typ)) {
+    if (!aktivesDiagramm) aktivesDiagramm = Diagramme.erstellen(box, diagrammAktion);
+    aktivesDiagramm.setzen(d.plot);
+    return;
+  }
+  diagrammEntfernen();   // Rückfall: statisches Diagramm aus matplotlib
+  matplotlibDiagramm();
+}
+
+let plotLaeuft = false;
+let plotWartet = false;
+async function matplotlibDiagramm() {
   if (plotLaeuft) { plotWartet = true; return; }
   plotLaeuft = true;
   plotWartet = false;
   const seite = aktuell;
   const version = seite.version;
+  $("#diagramm").replaceChildren(h("p", { class: "leer lade-klein", text: "Diagramm wird geladen …" }));
   try {
     const { svg } = await rufe("plot");
-    if (seite === aktuell && version === seite.version && !plotWartet && svg) {
+    if (seite === aktuell && version === seite.version && svg) {
       const box = $("#diagramm");
       box.innerHTML = svg;
       const el = box.querySelector("svg");
@@ -378,7 +406,7 @@ async function plotAnfordern() {
     if (seite === aktuell) $("#diagramm").replaceChildren(h("p", { class: "leer", text: "Diagramm nicht verfügbar: " + e.message }));
   } finally {
     plotLaeuft = false;
-    if (plotWartet || (aktuell && aktuell.version !== version)) plotAnfordern();
+    if (plotWartet) matplotlibDiagramm();
   }
 }
 
@@ -404,7 +432,7 @@ function ergebnisZeigen(d) {
   exportKnoepfe.forEach((b) => { b.disabled = !d.ok; });
   if (!d.ok) {
     box.replaceChildren(h("div", { class: "meldung fehler" }, h("strong", { text: "Eingabe prüfen" }), h("p", { text: d.fehler })));
-    $("#diagramm").replaceChildren(h("p", { class: "leer", text: "–" }));
+    diagrammZeigen(d);
     return;
   }
   const teile = [];
@@ -433,6 +461,14 @@ function ergebnisZeigen(d) {
         formel(s.formel),
         s.eingesetzt ? h("p", { class: "eingesetzt", text: s.eingesetzt }) : null),
       h("span", { class: "wert", text: s.ergebnis })))));
+  if (d.tabelle) {
+    const t = d.tabelle;
+    teile.push(h("h3", { class: "abschnitt", text: t.titel }));
+    teile.push(h("div", { class: "uebersicht-scroll" }, h("table", { class: "uebersicht" },
+      h("thead", {}, h("tr", {}, t.spalten.map((x) => h("th", { scope: "col", text: x })))),
+      h("tbody", {}, t.zeilen.map((z, i) => h("tr", { class: i === t.markiert ? "markiert" : null },
+        z.map((x) => h("td", { text: x }))))))));
+  }
   if (d.hinweise.length) {
     teile.push(h("h3", { class: "abschnitt", text: "Hinweise" }));
     teile.push(h("ul", { class: "hinweise" }, d.hinweise.map((x) => h("li", { text: x }))));
@@ -456,7 +492,7 @@ async function exportieren(art) {
       : "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
     const url = URL.createObjectURL(new Blob([bytes], { type: typ }));
     // Umlaute ersetzen – manche Browser verwerfen sonst den Dateinamen
-    const dateiname = name.replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/Ä/g, "Ae")
+    const dateiname = name.replace(/Ø/g, "D").replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/Ä/g, "Ae")
       .replace(/Ö/g, "Oe").replace(/Ü/g, "Ue").replace(/ß/g, "ss").replace(/[^\w.\-]+/g, "_");
     const a = h("a", { href: url, download: dateiname });
     document.body.append(a);
@@ -494,6 +530,7 @@ function hinweis(text, fehler = false) {
 // Werkstofftabelle
 // ---------------------------------------------------------------------------
 function werkstoffSeite() {
+  diagrammEntfernen();
   aktuell = null;
   document.title = "Werkstofftabelle – Maschinenbau-Rechner";
   const spalten = [["name", "Werkstoff"], ["gruppe", "Gruppe"], ["E", "E [N/mm²]"], ["G", "G [N/mm²]"],
