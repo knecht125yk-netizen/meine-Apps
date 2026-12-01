@@ -129,7 +129,9 @@ def bauen(ziel: Path, cache: Path):
     ziel.mkdir(parents=True)
     print("Web-Dateien …")
     for d in WEB_DATEIEN:
-        shutil.copy2(HIER / d, ziel / d)
+        # diagramme.js liegt im Paket mbrechner (gemeinsam mit der Desktop-App)
+        quelle = PROJEKT / "mbrechner" / d if d == "diagramme.js" else HIER / d
+        shutil.copy2(quelle, ziel / d)
     print("Python-Quellen …")
     pruef = hashlib.sha256()
     for d in PYTHON_DATEIEN:

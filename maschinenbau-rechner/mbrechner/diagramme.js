@@ -9,9 +9,21 @@ const Diagramme = (() => {
     grau: "#64748b", rand: "#e2e8f0", gitter: "#eef2f7", rot: "#dc2626", gruen: "#16a34a",
     orange: "#f59e0b", stahl: "#94a3b8", stahlDunkel: "#64748b", stahlHell: "#cbd5e1",
   };
-  const BEWEGUNG = !(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
-  const ZAHL = new Intl.NumberFormat("de-DE", { maximumSignificantDigits: 4 });
-  const zahl = (v) => (v === null || v === undefined || !Number.isFinite(v)) ? "–" : ZAHL.format(v);
+  // Läuft im Browser und in der Desktop-App (QJSEngine, ohne window/Intl)
+  const IM_BROWSER = typeof window !== "undefined" && typeof document !== "undefined";
+  const BEWEGUNG = !(IM_BROWSER && window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const ZAHL = typeof Intl !== "undefined" ? new Intl.NumberFormat("de-DE", { maximumSignificantDigits: 4 }) : null;
+  function zahlEinfach(v) {   // 4 signifikante Stellen, deutsches Format
+    if (v === 0) return "0";
+    const e = Math.floor(Math.log10(Math.abs(v)));
+    let t = Math.abs(v).toFixed(Math.max(0, 3 - e));
+    if (t.includes(".")) t = t.replace(/0+$/, "").replace(/\.$/, "");
+    let [ganz, dez] = t.split(".");
+    if (e >= 3) { ganz = String(Math.round(Math.abs(v) / 10 ** (e - 3)) * 10 ** (e - 3)); dez = undefined; }
+    ganz = ganz.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    return (v < 0 ? "-" : "") + ganz + (dez ? "," + dez : "");
+  }
+  const zahl = (v) => (v === null || v === undefined || !Number.isFinite(v)) ? "–" : ZAHL ? ZAHL.format(v) : zahlEinfach(v);
   const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const glatt = (u) => u * u * (3 - 2 * u);   // Ease-in-out
@@ -20,13 +32,13 @@ const Diagramme = (() => {
   const att = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== null)
     .map(([k, v]) => `${k}="${typeof v === "number" ? +v.toFixed(2) : v}"`).join(" ");
   const el = (tag, o = {}, innen = "") => `<${tag} ${att(o)}>${innen}</${tag}>`;
-  const linie = (x1, y1, x2, y2, o = {}) => el("line", { x1, y1, x2, y2, stroke: F.grau, "stroke-width": 1, ...o });
-  const text = (x, y, t, o = {}) => el("text", { x, y, "font-size": 12, fill: F.text, ...o }, esc(t));
-  const rechteck = (x, y, w, h, o = {}) => el("rect", { x, y, width: Math.max(0, w), height: Math.max(0, h), ...o });
-  const kreis = (cx, cy, r, o = {}) => el("circle", { cx, cy, r: Math.max(0, r), ...o });
+  const linie = (x1, y1, x2, y2, o = {}) => el("line", Object.assign({ x1, y1, x2, y2, stroke: F.grau, "stroke-width": 1 }, o));
+  const text = (x, y, t, o = {}) => el("text", Object.assign({ x, y, "font-size": 12, fill: F.text }, o), esc(t));
+  const rechteck = (x, y, w, h, o = {}) => el("rect", Object.assign({ x, y, width: Math.max(0, w), height: Math.max(0, h) }, o));
+  const kreis = (cx, cy, r, o = {}) => el("circle", Object.assign({ cx, cy, r: Math.max(0, r) }, o));
   const pfad = (pts, zu = false) => pts.length ? pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join("") + (zu ? "Z" : "") : "";
-  const polygon = (pts, o = {}) => el("path", { d: pfad(pts, true), ...o });
-  const polylinie = (pts, o = {}) => el("path", { d: pfad(pts), fill: "none", ...o });
+  const polygon = (pts, o = {}) => el("path", Object.assign({ d: pfad(pts, true) }, o));
+  const polylinie = (pts, o = {}) => el("path", Object.assign({ d: pfad(pts), fill: "none" }, o));
 
   function pfeil(x1, y1, x2, y2, farbe = F.rot, breite = 2.5, spitze = 10) {
     const w = Math.atan2(y2 - y1, x2 - x1), l = Math.hypot(x2 - x1, y2 - y1);
@@ -208,11 +220,11 @@ const Diagramme = (() => {
     const b = { x: 290, y: 50, w: 440, h: 290 };
     const lmax = p.lams[p.lams.length - 1], ymax = p.Re * 1.4;
     const sx = skala(0, lmax, b.x, b.x + b.w), sy = skala(0, ymax, b.y + b.h, b.y);
-    m += el("clipPath", { id: "knick-clip" }, rechteck(b.x, b.y, b.w, b.h));
     m += achsen(b, sx, sy, ticks(0, lmax, 6), ticks(0, ymax, 5), { titel: "Knickspannungsdiagramm", ylabel: "σ_K in N/mm²", xlabel: "Schlankheitsgrad λ", xgitter: true });
-    m += el("g", { "clip-path": "url(#knick-clip)" },
-      polylinie(p.lams.map((L, i) => [sx(L), sy(p.euler[i])]), { stroke: F.stahl, "stroke-width": 1.4, "stroke-dasharray": "6 4" })
-      + polylinie(p.lams.map((L, i) => [sx(L), sy(p.linie[i])]), { stroke: F.akzent, "stroke-width": 2.6 }));
+    // Kurven selbst auf den sichtbaren Bereich begrenzen (kein clipPath – die Desktop-App kann das nicht)
+    const eulerPts = p.lams.map((L, i) => [L, p.euler[i]]).filter((q) => q[1] <= ymax).map((q) => [sx(q[0]), sy(q[1])]);
+    m += polylinie(eulerPts, { stroke: F.stahl, "stroke-width": 1.4, "stroke-dasharray": "6 4" });
+    m += polylinie(p.lams.map((L, i) => [sx(L), sy(Math.min(p.linie[i], ymax))]), { stroke: F.akzent, "stroke-width": 2.6 });
     m += linie(b.x, sy(p.Re), b.x + b.w, sy(p.Re), { stroke: F.grau, "stroke-dasharray": "2 4" }) + text(b.x + b.w - 4, sy(p.Re) - 5, "Re", { "text-anchor": "end", "font-size": 10.5, fill: F.grau });
     m += linie(sx(p.lam0), b.y, sx(p.lam0), b.y + b.h, { stroke: F.gruen, "stroke-dasharray": "3 3" }) + text(sx(p.lam0) + 4, b.y + 12, `λ0 = ${zahl(p.lam0)}`, { "font-size": 10.5, fill: F.gruen });
     // vorhandene Spannung als Linie, Arbeitspunkt pulsierend
@@ -331,7 +343,7 @@ const Diagramme = (() => {
     const W = 760, H = 380;
     const polys = p.umriss || [];
     if (!polys.length) return { W, H, svg: "" };
-    const alle = polys.flat();
+    const alle = [].concat(...polys);
     const r = Math.max(...alle.map((q) => Math.max(Math.abs(q[0]), Math.abs(q[1])))) * 1.2 || 1;
     const cx = W / 2, cy = H / 2 + 8, s = (H / 2 - 30) / r;
     const T = (q) => [cx + q[0] * s, cy - q[1] * s];
@@ -726,5 +738,13 @@ const Diagramme = (() => {
     };
   }
 
-  return { erstellen, kann: (typ) => typ in DARSTELLUNG };
+  // Ein Bild als vollständiges SVG (für die Desktop-App, die selbst animiert)
+  function bildSvg(plot, z) {
+    const erg = DARSTELLUNG[plot.typ].fn(plot, z);
+    return { W: erg.W, H: erg.H, cursor: erg.cursor || "", klick: erg.klick || null,
+      animiert: !!DARSTELLUNG[plot.typ].animiert,
+      svg: `<svg viewBox="0 0 ${erg.W} ${erg.H}" width="${erg.W}" height="${erg.H}" font-family="Segoe UI, Arial, sans-serif" xmlns="http://www.w3.org/2000/svg">${DEFS}<g>${erg.svg}</g></svg>` };
+  }
+
+  return { erstellen, bildSvg, mischen, kann: (typ) => typ in DARSTELLUNG };
 })();

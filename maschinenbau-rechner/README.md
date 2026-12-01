@@ -25,6 +25,22 @@ Festigkeitsberechnungen für den Maschinenbau mit sichtbarem Rechenweg. Jede For
 
 Die Oberfläche ist nach Themen gruppiert (Grundbeanspruchungen, Festigkeit & Stabilität, Maschinenelemente, Fluidtechnik, Querschnitte & Werkstoffe). Jede Eingabe hat **Schieberegler und Zahlenfeld**. Bei Kräften und Längen arbeitet der Regler logarithmisch, damit man große Bereiche gut einstellen kann. Oben rechts auf jeder Seite stehen die Buttons **PDF exportieren** und **Word exportieren**. Der Export enthält Eingaben, Formeln, eingesetzte Werte, Zwischenergebnisse, den Nachweis und das Diagramm. Unten links kannst du einen Projekt- oder Bearbeiternamen für den Export eintragen.
 
+## Eigene Standardwerte und Einstellungen
+
+Oben in der Eingabekarte jeder Seite:
+
+| Knopf | Wirkung |
+|---|---|
+| **★ Als Standard speichern** | Die aktuellen Eingaben werden zum eigenen Standard dieser Seite (z. B. „bei uns immer 6 bar, Ø 63, Zuschlag 1,4“). |
+| **Zurücksetzen** | Setzt die Eingaben auf den eigenen Standard bzw., wenn keiner gespeichert ist, auf die Werkseinstellung. |
+| **Werkseinstellung** | Löscht den eigenen Standard und setzt die im Programm hinterlegten Werte (nur sichtbar, wenn ein eigener Standard existiert). |
+
+Zusätzlich merkt sich der Rechner automatisch die **zuletzt verwendeten Eingaben** jeder Seite und den Projektnamen.
+
+- **Desktop-App:** gespeichert in `einstellungen.json` im Benutzerordner der App (Windows: `%APPDATA%\Maschinenbau-Rechner`).
+- **Web-Version:** gespeichert im Browser. Wird dort „Browserdaten löschen“ ausgeführt (manche Firmen-PCs machen das beim Abmelden), sind sie weg.
+- **Einstellungen sichern / Laden** (unten in der Seitenleiste) speichert alles in eine Datei und lädt sie wieder: als Backup, für einen anderen PC und **zwischen Web-Version und Desktop-App** (gleiches Format). Beim Laden werden nur gültige Werte übernommen.
+
 ## Starten
 
 **Variante A: online im Browser (ohne Installation)**
@@ -36,7 +52,7 @@ Der Rechner läuft auch als Webseite, z. B. am Firmen-PC, auf dem nichts install
 - Beim ersten Aufruf werden einmalig ca. 13 MB geladen (Start nach wenigen Sekunden). Der erste Export lädt noch matplotlib und die PDF-/Word-Bibliotheken nach (einige Sekunden), danach geht es schnell.
 - Alles liegt selbst gehostet auf GitHub Pages; die Seite lädt nichts von fremden Servern (CDNs) nach. Das ist wichtig für Firmennetze mit Filter.
 - Die Eingaben jeder Seite und der Projektname werden im Browser gespeichert. „Zurücksetzen“ stellt die Standardwerte wieder her.
-- **Interaktive Diagramme:** Mit der Maus über das Diagramm fahren zeigt die Werte an der jeweiligen Stelle (z. B. Moment, Durchbiegung und Spannung an jeder Stelle des Trägers). Mehrere Diagramme sind kleine Simulationen: Der Träger biegt sich unter der Last durch und färbt sich nach der Spannung, der Knickstab baucht aus, die Welle verdreht sich, die Zahnräder drehen im richtigen Übersetzungsverhältnis, der Zylinder fährt aus und ein, und beim Mohrschen Kreis lässt sich der Schnittwinkel mit der Maus wählen. Bei den Zylindern kann man eine Baugröße direkt im Diagramm anklicken. Mit „Pause“ hält die Animation an. Wer im Betriebssystem „Bewegung reduzieren“ eingestellt hat, sieht feste Bilder.
+- **Interaktive Diagramme** (auch in der Desktop-App): Mit der Maus über das Diagramm fahren zeigt die Werte an der jeweiligen Stelle (z. B. Moment, Durchbiegung und Spannung an jeder Stelle des Trägers). Mehrere Diagramme sind kleine Simulationen: Der Träger biegt sich unter der Last durch und färbt sich nach der Spannung, der Knickstab baucht aus, die Welle verdreht sich, die Zahnräder drehen im richtigen Übersetzungsverhältnis, der Zylinder fährt aus und ein, und beim Mohrschen Kreis lässt sich der Schnittwinkel mit der Maus wählen. Bei den Zylindern kann man eine Baugröße direkt im Diagramm anklicken. Mit „Pause“ hält die Animation an. Wer im Betriebssystem „Bewegung reduzieren“ eingestellt hat, sieht feste Bilder.
 - Benötigt einen aktuellen Browser (Edge, Chrome, Firefox oder Safari).
 
 Die Seite veröffentlicht der Workflow `.github/workflows/pages.yml` (siehe unten: *Web-Version*).
@@ -60,7 +76,9 @@ Tests: `python -m pytest`
 | Datei | Aufgabe |
 |---|---|
 | `web/index.html`, `web/style.css`, `web/app.js` | Oberfläche im Browser (Navigation, Eingaben, Ergebnis, Export-Knöpfe) |
-| `web/diagramme.js` | interaktive, animierte SVG-Diagramme (Maus-Werte, Simulationen, weiche Übergänge) |
+| `mbrechner/diagramme.js` | interaktive, animierte SVG-Diagramme (Maus-Werte, Simulationen, weiche Übergänge) – gemeinsam für Web und Desktop |
+| `mbrechner/animation.py` | Desktop: führt `diagramme.js` mit Qts JavaScript-Engine aus und zeichnet das SVG mit QtSvg |
+| `mbrechner/einstellungen.py` | letzte Eingaben, eigene Standards, Sichern/Laden (Format wie Web-Version) |
 | `web/worker.js` | startet Pyodide im Hintergrund (Web Worker), damit die Oberfläche flüssig bleibt |
 | `web/bruecke.py` | Python-Brücke zwischen Oberfläche und `mbrechner` (JSON rein, JSON/SVG/Datei raus) |
 | `web/bauen.py` | baut die fertige Seite: kopiert Pyodide, KaTeX, reportlab und python-docx (feste Versionen mit Prüfsummen) |
