@@ -7,7 +7,7 @@ import os
 import sys
 from typing import Dict, List, Optional
 
-from PySide6.QtCore import QLocale, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QLocale, QSize, QStandardPaths, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QImage, QTextDocument
 from PySide6.QtWidgets import (QApplication, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout,
                                QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QHeaderView, QLabel,
@@ -18,7 +18,9 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDoubleSpinBox, QFileDia
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
 
+from . import animation
 from .darstellung import FARBEN as F, formel_png, zeichne
+from .einstellungen import Einstellungen
 from .export import als_docx, als_pdf
 from .profile import MASSE, berechne as profil_berechnen
 from .rechnung import Rechnung, fmt
@@ -114,6 +116,12 @@ class ZahlEingabe(QWidget):
     def wert(self) -> float:
         return self.spin.value()
 
+    def setzen(self, v: float):
+        self._sperre = True
+        self.spin.setValue(v)
+        self._slider_setzen(v)
+        self._sperre = False
+
 
 class ProfilEingabe(QWidget):
     geaendert = Signal()
@@ -154,6 +162,20 @@ class ProfilEingabe(QWidget):
         name = self.combo.currentText()
         return profil_berechnen(name, {k: w.wert() for k, w in self.felder[name].items()})
 
+    def roh(self) -> dict:
+        return {"profil": self.combo.currentText(),
+                "alle": {n: {k: w.wert() for k, w in f.items()} for n, f in self.felder.items()}}
+
+    def setzen(self, roh: dict):
+        for n, masse in roh.get("alle", {}).items():
+            for k, v in masse.items():
+                if n in self.felder and k in self.felder[n]:
+                    self.felder[n][k].setzen(v)
+        self.combo.blockSignals(True)
+        self.combo.setCurrentText(roh.get("profil", self.combo.currentText()))
+        self.combo.blockSignals(False)
+        self._umschalten()
+
 
 class WerkstoffEingabe(QWidget):
     geaendert = Signal()
@@ -183,6 +205,14 @@ class WerkstoffEingabe(QWidget):
     def wert(self):
         return werkstoff(self.combo.currentData())
 
+    def roh(self) -> str:
+        return self.combo.currentData()
+
+    def setzen(self, name: str):
+        i = self.combo.findData(name)
+        if i >= 0:
+            self.combo.setCurrentIndex(i)
+
 
 def _karte(widget: QWidget, titel: str = "") -> QFrame:
     """Widget in eine weiße Karte mit Titel und leichtem Schatten packen."""
@@ -211,6 +241,7 @@ def _karte(widget: QWidget, titel: str = "") -> QFrame:
 class RechenSeite(QWidget):
     def __init__(self, seite: Seite, hauptfenster: "Hauptfenster"):
         super().__init__()
+        self.seite = seite
         self.titel = seite.titel
         self.params = seite.params
         self.rechne = seite.rechne
@@ -291,7 +322,34 @@ class RechenSeite(QWidget):
         scroll.setFrameShape(QFrame.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         scroll.setWidget(eingabe)
-        links = _karte(scroll, "Eingaben")
+        eingabe_box = QWidget()
+        eb = QVBoxLayout(eingabe_box)
+        eb.setContentsMargins(0, 0, 0, 0)
+        eb.setSpacing(10)
+        leiste = QHBoxLayout()
+        leiste.setSpacing(6)
+        self.std_info = QLabel()
+        self.std_info.setObjectName("std_info")
+        self.k_std = QPushButton("★ Als Standard speichern")
+        self.k_std.setToolTip("Die aktuellen Eingaben dieser Seite als eigenen Standard speichern.\n"
+                              "„Zurücksetzen“ stellt danach diese Werte wieder her.")
+        self.k_zurueck = QPushButton("Zurücksetzen")
+        self.k_zurueck.setToolTip("Eingaben auf den Standard (eigenen oder Werkseinstellung) setzen.")
+        self.k_werk = QPushButton("Werkseinstellung")
+        self.k_werk.setToolTip("Eigenen Standard löschen und die im Programm hinterlegten Werte setzen.")
+        for k in (self.k_std, self.k_zurueck, self.k_werk):
+            k.setObjectName("klein")
+            k.setCursor(Qt.PointingHandCursor)
+        self.k_std.clicked.connect(self.als_standard)
+        self.k_zurueck.clicked.connect(self.zuruecksetzen)
+        self.k_werk.clicked.connect(self.werkseinstellung)
+        leiste.addWidget(self.std_info)
+        leiste.addStretch()
+        for k in (self.k_std, self.k_zurueck, self.k_werk):
+            leiste.addWidget(k)
+        eb.addLayout(leiste)
+        eb.addWidget(scroll, 1)
+        links = _karte(eingabe_box, "Eingaben")
         links.setMinimumWidth(470)
         split.addWidget(links)
 
@@ -303,11 +361,18 @@ class RechenSeite(QWidget):
         self.ausgabe.setOpenExternalLinks(False)
         self.ausgabe.setFrameShape(QFrame.NoFrame)
         rechts.addWidget(_karte(self.ausgabe, "Ergebnis"))
-        self.figur = Figure(figsize=(6, 4), dpi=96, facecolor="white")
-        self.canvas = FigureCanvasQTAgg(self.figur)
-        self.canvas.setMinimumHeight(240)
-        rechts.addWidget(_karte(self.canvas, "Diagramm"))
-        rechts.setSizes([480, 380])
+        self.dia = None
+        self.figur = self.canvas = None
+        if animation.verfuegbar():
+            self.dia = animation.DiagrammAnsicht()
+            self.dia.aktion.connect(self._diagramm_aktion)
+            rechts.addWidget(_karte(self.dia, "Diagramm"))
+        else:   # Rückfall: statisches matplotlib-Diagramm
+            self.figur = Figure(figsize=(6, 4), dpi=96, facecolor="white")
+            self.canvas = FigureCanvasQTAgg(self.figur)
+            self.canvas.setMinimumHeight(240)
+            rechts.addWidget(_karte(self.canvas, "Diagramm"))
+        rechts.setSizes([420, 440])
         split.addWidget(rechts)
         split.setSizes([470, 820])
 
@@ -315,6 +380,8 @@ class RechenSeite(QWidget):
         self.timer.setSingleShot(True)
         self.timer.setInterval(80)
         self.timer.timeout.connect(self.aktualisieren)
+        self.werte_setzen(self.haupt.einst.werte(seite))
+        self._std_info_aktualisieren()
         self.aktualisieren()
 
     # -- Werte ---------------------------------------------------------------
@@ -328,8 +395,68 @@ class RechenSeite(QWidget):
                 out[p.key] = w.wert()
         return out
 
+    def roh_werte(self) -> dict:
+        """Eingaben im Speicherformat (siehe einstellungen.py)."""
+        out = {}
+        for p in self.params:
+            w = self.widgets[p.key]
+            if isinstance(p, Auswahl):
+                out[p.key] = w.currentText()
+            elif isinstance(p, (Profil, Material)):
+                out[p.key] = w.roh()
+            else:
+                out[p.key] = w.wert()
+        return out
+
+    def werte_setzen(self, roh: dict):
+        for p in self.params:
+            if p.key not in roh:
+                continue
+            w = self.widgets[p.key]
+            w.blockSignals(True)
+            if isinstance(p, Auswahl):
+                w.setCurrentText(roh[p.key])
+            else:
+                w.setzen(roh[p.key])
+            w.blockSignals(False)
+        self._planen()
+
     def _planen(self, *_):
         self.timer.start()
+        self.haupt.merken_planen()
+
+    def _std_info_aktualisieren(self):
+        eigen = self.haupt.einst.hat_eigenen_standard(self.seite)
+        self.std_info.setText("★ Eigener Standard" if eigen else "")
+        self.k_werk.setVisible(eigen)
+
+    def als_standard(self):
+        self.haupt.einst.standard_speichern(self.seite, self.roh_werte())
+        self.haupt.einst_speichern()
+        self._std_info_aktualisieren()
+        self.haupt.statusBar().showMessage(f"Eingaben für „{self.titel}“ als eigener Standard gespeichert.", 5000)
+
+    def zuruecksetzen(self):
+        self.werte_setzen(self.haupt.einst.standard(self.seite))
+        eigen = self.haupt.einst.hat_eigenen_standard(self.seite)
+        self.haupt.statusBar().showMessage(
+            "Eingaben auf den eigenen Standard gesetzt." if eigen else "Eingaben auf die Werkseinstellung gesetzt.", 5000)
+
+    def werkseinstellung(self):
+        if QMessageBox.question(self, "Werkseinstellung",
+                                f"Eigenen Standard für „{self.titel}“ löschen und die Werkseinstellung setzen?"
+                                ) != QMessageBox.Yes:
+            return
+        self.haupt.einst.standard_loeschen(self.seite)
+        self.werte_setzen(self.haupt.einst.standard(self.seite))
+        self.haupt.einst_speichern()
+        self._std_info_aktualisieren()
+
+    def _diagramm_aktion(self, a: dict):
+        """Klick im Diagramm, z. B. Baugröße eines Zylinders übernehmen."""
+        w = self.widgets.get(a.get("key"))
+        if a.get("typ") == "auswahl" and isinstance(w, QComboBox) and w.findText(a.get("wert", "")) >= 0:
+            w.setCurrentText(a["wert"])
 
     def aktualisieren(self):
         try:
@@ -349,12 +476,16 @@ class RechenSeite(QWidget):
             return
         self.rechnung = r
         self.ausgabe.setHtml(self._html(r))
-        try:
-            zeichne(r.plot, self.figur)
-        except Exception as e:  # Diagramm darf die Rechnung nicht blockieren
-            self.figur.clear()
-            self.figur.text(0.5, 0.5, f"Diagramm nicht verfügbar: {e}", ha="center")
-        self.canvas.draw_idle()
+        if self.dia is not None:
+            if r.plot:
+                self.dia.setzen(r.plot)
+        else:
+            try:
+                zeichne(r.plot, self.figur)
+            except Exception as e:  # Diagramm darf die Rechnung nicht blockieren
+                self.figur.clear()
+                self.figur.text(0.5, 0.5, f"Diagramm nicht verfügbar: {e}", ha="center")
+            self.canvas.draw_idle()
         self.btn_pdf.setEnabled(True)
         self.btn_docx.setEnabled(True)
 
@@ -364,8 +495,9 @@ class RechenSeite(QWidget):
             f"<table width='100%' cellpadding='12'><tr><td style='background:{F['rot_hell']};"
             f"color:{F['rot_dunkel']};font-size:14px'><b>Eingabe prüfen</b><br>{html.escape(text)}"
             f"</td></tr></table>")
-        self.figur.clear()
-        self.canvas.draw_idle()
+        if self.figur is not None:
+            self.figur.clear()
+            self.canvas.draw_idle()
         self.btn_pdf.setEnabled(False)
         self.btn_docx.setEnabled(False)
 
@@ -535,6 +667,15 @@ QPushButton:hover {{ background: {F['akzent_dunkel']}; }}
 QPushButton:disabled {{ background: #cbd5e1; color: #f8fafc; }}
 QPushButton#sekundaer {{ background: white; color: {F['text']}; border: 1px solid {F['rand']}; }}
 QPushButton#sekundaer:hover {{ background: {F['flaeche']}; }}
+QPushButton#klein {{ background: white; color: #334155; border: 1px solid #cbd5e1; border-radius: 7px;
+                     padding: 4px 10px; font-weight: 600; font-size: 12px; }}
+QPushButton#klein:hover {{ background: {F['flaeche']}; }}
+QPushButton#leiste {{ background: #1e293b; color: #e2e8f0; border: 1px solid #334155; border-radius: 7px;
+                      padding: 6px 8px; font-weight: 600; font-size: 12px; }}
+QPushButton#leiste:hover {{ background: #334155; }}
+QFrame#karte QLabel#dia_info {{ color: {F['akzent']}; background: {F['akzent_hell']}; border-radius: 9px; padding: 2px 9px;
+                   font-size: 11px; font-weight: 700; }}
+QFrame#karte QLabel#std_info {{ color: #b45309; font-size: 12px; font-weight: 600; }}
 
 QDoubleSpinBox, QComboBox, QLineEdit {{ background: white; border: 1px solid #cbd5e1; border-radius: 7px;
                                        padding: 5px 9px; min-height: 20px;
@@ -576,6 +717,13 @@ class Hauptfenster(QMainWindow):
         self.setWindowTitle("Maschinenbau-Rechner")
         self.resize(1440, 900)
         self.letzter_ordner = os.path.expanduser("~")
+        self._seiten = seiten()
+        ordner = QStandardPaths.writableLocation(QStandardPaths.AppDataLocation) or os.path.expanduser("~/.mbrechner")
+        self.einst = Einstellungen(os.path.join(ordner, "einstellungen.json"), self._seiten)
+        self._merk_timer = QTimer(self)
+        self._merk_timer.setSingleShot(True)
+        self._merk_timer.setInterval(800)
+        self._merk_timer.timeout.connect(self._alles_merken)
         zentral = QWidget()
         lay = QHBoxLayout(zentral)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -604,7 +752,22 @@ class Hauptfenster(QMainWindow):
         self.projekt = QLineEdit()
         self.projekt.setObjectName("projekt")
         self.projekt.setPlaceholderText("Projekt / Bearbeiter (für Export)")
+        self.projekt.setText(self.einst.projekt)
+        self.projekt.textChanged.connect(lambda *_: self.merken_planen())
         links.addWidget(self.projekt)
+        knoepfe = QHBoxLayout()
+        knoepfe.setContentsMargins(10, 4, 10, 0)
+        k_sichern = QPushButton("Einstellungen sichern …")
+        k_laden = QPushButton("Laden …")
+        for k, tipp in ((k_sichern, "Alle Eingaben und eigenen Standards als Datei sichern (Backup oder für einen anderen PC)."),
+                        (k_laden, "Gesicherte Einstellungen laden – auch aus der Web-Version.")):
+            k.setObjectName("leiste")
+            k.setToolTip(tipp)
+            k.setCursor(Qt.PointingHandCursor)
+            knoepfe.addWidget(k)
+        k_sichern.clicked.connect(self.einstellungen_sichern)
+        k_laden.clicked.connect(self.einstellungen_laden)
+        links.addLayout(knoepfe)
         lay.addWidget(leiste)
 
         self.stack = QStackedWidget()
@@ -612,11 +775,14 @@ class Hauptfenster(QMainWindow):
         self._zeile_zu_seite: Dict[int, int] = {}
 
         gruppe_alt = None
-        for s in seiten():
+        self.rechenseiten = []
+        for s in self._seiten:
             if s.gruppe != gruppe_alt:
                 self._kopf(s.gruppe)
                 gruppe_alt = s.gruppe
-            self._eintrag(s.titel, RechenSeite(s, self))
+            seite = RechenSeite(s, self)
+            self.rechenseiten.append(seite)
+            self._eintrag(s.titel, seite)
         self._eintrag("Werkstofftabelle", WerkstoffSeite())
 
         self.liste.currentRowChanged.connect(self._wechseln)
@@ -624,6 +790,56 @@ class Hauptfenster(QMainWindow):
         self.setCentralWidget(zentral)
         self.statusBar().showMessage("Werte per Schieberegler oder Zahlenfeld ändern – das Ergebnis "
                                      "aktualisiert sich sofort.")
+
+    # -- Einstellungen -------------------------------------------------------
+    def merken_planen(self):
+        self._merk_timer.start()
+
+    def _alles_merken(self):
+        for seite in getattr(self, "rechenseiten", []):
+            self.einst.werte_merken(seite.seite, seite.roh_werte())
+        self.einst.projekt = self.projekt.text()
+        self.einst_speichern()
+
+    def einst_speichern(self):
+        try:
+            self.einst.speichern()
+        except OSError as e:
+            self.statusBar().showMessage(f"Einstellungen konnten nicht gespeichert werden: {e}", 8000)
+
+    def closeEvent(self, e):
+        self._alles_merken()
+        super().closeEvent(e)
+
+    def einstellungen_sichern(self):
+        self._alles_merken()
+        pfad, _ = QFileDialog.getSaveFileName(self, "Einstellungen sichern",
+                                              os.path.join(self.letzter_ordner, "maschinenbau-rechner-einstellungen.json"),
+                                              "Einstellungen (*.json)")
+        if not pfad:
+            return
+        try:
+            self.einst.exportieren(pfad)
+        except OSError as e:
+            QMessageBox.warning(self, "Einstellungen sichern", str(e))
+            return
+        self.statusBar().showMessage(f"Einstellungen gesichert: {pfad}", 6000)
+
+    def einstellungen_laden(self):
+        pfad, _ = QFileDialog.getOpenFileName(self, "Einstellungen laden", self.letzter_ordner,
+                                              "Einstellungen (*.json)")
+        if not pfad:
+            return
+        try:
+            anzahl = self.einst.importieren(pfad)
+        except (OSError, ValueError) as e:
+            QMessageBox.warning(self, "Einstellungen laden", f"Die Datei konnte nicht geladen werden:\n{e}")
+            return
+        self.projekt.setText(self.einst.projekt)
+        for seite in self.rechenseiten:
+            seite.werte_setzen(self.einst.werte(seite.seite))
+            seite._std_info_aktualisieren()
+        self.statusBar().showMessage(f"Einstellungen für {anzahl} Seiten geladen.", 6000)
 
     def _kopf(self, text):
         if self.liste.count():

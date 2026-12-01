@@ -35,6 +35,11 @@
     <div class="projekt">
       <label for="projekt">Projekt / Bearbeiter</label>
       <input id="projekt" type="text" placeholder="erscheint im Export" autocomplete="off">
+      <div class="projekt-knoepfe">
+        <button id="sichern" type="button" title="Alle Eingaben und eigenen Standards als Datei sichern – als Backup oder für einen anderen PC/Browser">Einstellungen sichern</button>
+        <button id="laden-knopf" type="button" title="Gesicherte Einstellungen laden – auch aus der Desktop-App">Laden</button>
+        <input id="laden-datei" type="file" accept=".json,application/json" hidden>
+      </div>
     </div>
   </aside>
   <div id="abdeckung" class="abdeckung" aria-hidden="true"></div>

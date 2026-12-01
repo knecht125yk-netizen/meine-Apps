@@ -99,7 +99,8 @@ const WERKSTOFF_SEITE = { titel: "Werkstofftabelle", gruppe: "Querschnitte & Wer
 let aktuell = null;          // {index, seite, werte, felder}
 const zustaende = {};        // Eingabewerte je Seite (bleiben beim Wechseln erhalten)
 
-function standardWerte(seite) {
+// Werkseinstellung = im Programm hinterlegte Werte
+function werkWerte(seite) {
   const w = {};
   for (const p of seite.params) {
     if (p.typ === "zahl") w[p.key] = p.std;
@@ -114,23 +115,36 @@ function standardWerte(seite) {
   return w;
 }
 
-function werteLaden(index, seite) {
-  const std = standardWerte(seite);
-  const gespeichert = speicher.lesen("werte:" + slug(seite.titel), null);
-  if (!gespeichert) return std;
-  // nur bekannte, gültige Schlüssel übernehmen
+// Gültige Werte aus „quelle“ übernehmen, sonst „basis“ (wie mbrechner/einstellungen.py)
+function pruefen(seite, quelle, basis) {
+  const w = JSON.parse(JSON.stringify(basis || werkWerte(seite)));
+  if (!quelle || typeof quelle !== "object") return w;
+  const istZahl = (v) => typeof v === "number" && Number.isFinite(v);
   for (const p of seite.params) {
-    const v = gespeichert[p.key];
-    if (v === undefined) continue;
-    if (p.typ === "zahl" && typeof v === "number" && v >= p.min && v <= p.max) std[p.key] = v;
-    else if (p.typ === "auswahl" && p.optionen.includes(v)) std[p.key] = v;
-    else if (p.typ === "werkstoff" && META.werkstoffe.some((x) => x.name === v)) std[p.key] = v;
-    else if (p.typ === "profil" && v && p.nur.includes(v.profil)) {
-      std[p.key].profil = v.profil;
-      for (const name of p.nur) Object.assign(std[p.key].alle[name], (v.alle || {})[name] || {});
+    const v = quelle[p.key];
+    if (v === undefined || v === null) continue;
+    if (p.typ === "zahl" && istZahl(v) && v >= p.min && v <= p.max) w[p.key] = v;
+    else if (p.typ === "auswahl" && p.optionen.includes(v)) w[p.key] = v;
+    else if (p.typ === "werkstoff" && META.werkstoffe.some((x) => x.name === v)) w[p.key] = v;
+    else if (p.typ === "profil" && typeof v === "object" && p.nur.includes(v.profil)) {
+      w[p.key].profil = v.profil;
+      for (const name of p.nur) {
+        const masse = (v.alle || {})[name] || {};
+        for (const m of META.masse[name]) {
+          const x = masse[m.key];
+          if (istZahl(x) && x >= m.min && x <= m.max) w[p.key].alle[name][m.key] = x;
+        }
+      }
     }
   }
-  return std;
+  return w;
+}
+
+const eigenerStandard = (seite) => speicher.lesen("standard:" + slug(seite.titel), null);
+const standardWerte = (seite) => pruefen(seite, eigenerStandard(seite));
+
+function werteLaden(index, seite) {
+  return pruefen(seite, speicher.lesen("werte:" + slug(seite.titel), null), standardWerte(seite));
 }
 
 function rohWerte() {
@@ -188,7 +202,6 @@ function kopf(seite, mitExport) {
       seite.beschreibung ? h("p", { class: "beschreibung", text: seite.beschreibung }) : null));
   if (mitExport) {
     k.append(h("div", { class: "aktionen" },
-      h("button", { class: "knopf sekundaer", id: "zuruecksetzen", type: "button", title: "Alle Eingaben dieser Seite auf Standardwerte setzen", onclick: zuruecksetzen }, "Zurücksetzen"),
       h("button", { class: "knopf sekundaer", id: "export-docx", type: "button", onclick: () => exportieren("docx") }, "Word"),
       h("button", { class: "knopf", id: "export-pdf", type: "button", onclick: () => exportieren("pdf") }, "PDF")));
   }
@@ -215,13 +228,23 @@ function rechenSeite(index) {
   inhalt.replaceChildren(
     kopf(seite, true),
     h("div", { class: "raster" },
-      h("section", { class: "karte eingaben" }, h("h2", { text: "Eingaben" }), form),
+      h("section", { class: "karte eingaben" },
+        h("div", { class: "karten-kopf" }, h("h2", { text: "Eingaben" }), h("span", { id: "std-info", class: "std-info" })),
+        h("div", { class: "std-leiste" },
+          h("button", { class: "knopf-klein", type: "button", onclick: alsStandard,
+            title: "Die aktuellen Eingaben dieser Seite als eigenen Standard speichern. „Zurücksetzen“ stellt danach diese Werte wieder her." }, "★ Als Standard speichern"),
+          h("button", { class: "knopf-klein", type: "button", onclick: zuruecksetzen,
+            title: "Eingaben auf den Standard setzen (eigenen oder Werkseinstellung)" }, "Zurücksetzen"),
+          h("button", { class: "knopf-klein", id: "werk", type: "button", onclick: werkseinstellung,
+            title: "Eigenen Standard löschen und die im Programm hinterlegten Werte setzen" }, "Werkseinstellung")),
+        form),
       h("div", { class: "spalte" },
         h("section", { class: "karte" }, h("h2", { text: "Ergebnis" }), h("div", { id: "ergebnis", "aria-live": "polite" })),
         h("section", { class: "karte" }, h("h2", { text: "Diagramm" }),
           h("div", { id: "diagramm" })))));
   inhalt.scrollTop = 0;
   window.scrollTo(0, 0);
+  stdInfo();
   anfordern();
 }
 
@@ -509,12 +532,75 @@ async function exportieren(art) {
   }
 }
 
+function stdInfo() {
+  const eigen = !!eigenerStandard(aktuell.seite);
+  $("#std-info").textContent = eigen ? "★ Eigener Standard" : "";
+  $("#werk").hidden = !eigen;
+}
+
+function alsStandard() {
+  const { seite, werte } = aktuell;
+  speicher.schreiben("standard:" + slug(seite.titel), werte);
+  stdInfo();
+  hinweis(`Eingaben für „${seite.titel}“ als eigener Standard gespeichert.`);
+}
+
 function zuruecksetzen() {
   const { index, seite } = aktuell;
   zustaende[index] = standardWerte(seite);
-  speicher.loeschen("werte:" + slug(seite.titel));
+  speicher.schreiben("werte:" + slug(seite.titel), zustaende[index]);
   rechenSeite(index);
-  hinweis("Eingaben wurden auf die Standardwerte gesetzt.");
+  hinweis(eigenerStandard(seite) ? "Eingaben auf den eigenen Standard gesetzt." : "Eingaben auf die Werkseinstellung gesetzt.");
+}
+
+function werkseinstellung() {
+  const { seite } = aktuell;
+  if (!confirm(`Eigenen Standard für „${seite.titel}“ löschen und die Werkseinstellung setzen?`)) return;
+  speicher.loeschen("standard:" + slug(seite.titel));
+  zuruecksetzen();
+}
+
+// ---------------------------------------------------------------------------
+// Einstellungen sichern / laden (gleiches Format wie die Desktop-App)
+// ---------------------------------------------------------------------------
+const FORMAT = "maschinenbau-rechner-einstellungen";
+
+function einstellungenSichern() {
+  const daten = { format: FORMAT, version: 1, projekt: $("#projekt").value, seiten: {} };
+  META.seiten.forEach((seite, i) => {
+    const sl = slug(seite.titel), eintrag = {};
+    const werte = zustaende[i] || speicher.lesen("werte:" + sl, null);
+    const std = eigenerStandard(seite);
+    if (werte) eintrag.werte = werte;
+    if (std) eintrag.standard = std;
+    if (werte || std) daten.seiten[sl] = eintrag;
+  });
+  const url = URL.createObjectURL(new Blob([JSON.stringify(daten, null, 1)], { type: "application/json" }));
+  const a = h("a", { href: url, download: "maschinenbau-rechner-einstellungen.json" });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+  hinweis("Einstellungen wurden als Datei gesichert.");
+}
+
+async function einstellungenLaden(datei) {
+  let daten;
+  try { daten = JSON.parse(await datei.text()); } catch { daten = null; }
+  if (!daten || daten.format !== FORMAT) { hinweis("Das ist keine Einstellungsdatei des Maschinenbau-Rechners.", true); return; }
+  let anzahl = 0;
+  META.seiten.forEach((seite, i) => {
+    const eintrag = (daten.seiten || {})[slug(seite.titel)];
+    if (!eintrag || typeof eintrag !== "object") return;
+    const sl = slug(seite.titel);
+    if (eintrag.standard && typeof eintrag.standard === "object") speicher.schreiben("standard:" + sl, pruefen(seite, eintrag.standard));
+    if (eintrag.werte && typeof eintrag.werte === "object") speicher.schreiben("werte:" + sl, pruefen(seite, eintrag.werte, standardWerte(seite)));
+    delete zustaende[i];
+    anzahl++;
+  });
+  if (typeof daten.projekt === "string") { $("#projekt").value = daten.projekt.slice(0, 200); speicher.schreiben("projekt", $("#projekt").value); }
+  route();
+  hinweis(`Einstellungen für ${anzahl} Seiten geladen.`);
 }
 
 let hinweisTimer = 0;
@@ -556,6 +642,9 @@ function starten() {
   const projekt = $("#projekt");
   projekt.value = speicher.lesen("projekt", "");
   projekt.addEventListener("input", () => speicher.schreiben("projekt", projekt.value));
+  $("#sichern").addEventListener("click", einstellungenSichern);
+  $("#laden-knopf").addEventListener("click", () => $("#laden-datei").click());
+  $("#laden-datei").addEventListener("change", (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) einstellungenLaden(f); });
   $("#menue").addEventListener("click", () => document.body.classList.toggle("menue-offen"));
   $("#abdeckung").addEventListener("click", () => document.body.classList.remove("menue-offen"));
   window.addEventListener("hashchange", route);
