@@ -91,6 +91,8 @@ class Rechnung:
     nachweise: List[Nachweis] = field(default_factory=list)
     hinweise: List[str] = field(default_factory=list)
     plot: Optional[dict] = None   # Daten für Diagramm/Skizze
+    # Übersichtstabelle: {"titel": str, "spalten": [str], "zeilen": [[str]], "markiert": int|None}
+    tabelle: Optional[dict] = None
 
     def eingabe(self, name, symbol, wert, einheit=""):
         self.eingaben.append(Eingabe(name, symbol, wert, einheit))

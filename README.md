@@ -4,7 +4,7 @@ Sammlung kleiner Programme. Jede App liegt in einem eigenen Ordner und hat dort 
 
 | App | Plattform | Kurzbeschreibung |
 |---|---|---|
-| [Maschinenbau-Rechner](maschinenbau-rechner/) | Windows (.exe) **und** Web (Browser, ohne Installation) | Biegung, Knickung, Zug/Druck, Torsion, Schub, Flächenpressung, von Mises, Schrauben, Wellen, Passfedern, Zahnräder, Profile, Werkstoffe. Formeln werden angezeigt, Export als PDF und Word |
+| [Maschinenbau-Rechner](maschinenbau-rechner/) | Windows (.exe) **und** Web (Browser, ohne Installation) | Biegung, Knickung, Zug/Druck, Torsion, Schub, Flächenpressung, von Mises, Schrauben, Wellen, Passfedern, Zahnräder, Pneumatik- und Hydraulikzylinder, Profile, Werkstoffe. Formeln werden angezeigt, Export als PDF und Word |
 | [Kassenbuch & Rechnungen](kassenbuch/) | Windows (.exe) | Kleinunternehmer (§ 19 UStG): Kunden, Artikel, Angebote → Rechnungen, fortlaufende Nummern, Kassenbuch, Export als PDF, CSV und Excel |
 | [Programmsperre](programmsperre/) | Windows (.exe) | Sperrt ausgewählte Programme per PIN (nicht den PC), läuft im Infobereich, Autostart |
 | [To-Do-Widget](todo-widget/) | Windows (.exe) | Schwebendes Symbol mit ausklappbarer To-Do-Liste (Priorität, Fälligkeit) |
