@@ -51,7 +51,7 @@ def als_pdf(r: Rechnung, pfad: str, projekt: str = ""):
     klein = ParagraphStyle("k", parent=normal, fontSize=8, textColor=colors.grey)
     h1 = ParagraphStyle("h1", parent=st["Heading1"], fontName=font_b, fontSize=16, spaceAfter=4)
     h2 = ParagraphStyle("h2", parent=st["Heading2"], fontName=font_b, fontSize=12, spaceBefore=10,
-                        spaceAfter=4, textColor=colors.HexColor("#1f6fb2"))
+                        spaceAfter=4, textColor=colors.HexColor("#2563eb"))
 
     def formelbild(latex, max_b=110 * mm, hoehe_skala=0.24):
         png = formel_png(latex, 15, 200)
@@ -72,7 +72,7 @@ def als_pdf(r: Rechnung, pfad: str, projekt: str = ""):
     t = Table(daten, colWidths=[75 * mm, 25 * mm, 70 * mm])
     t.setStyle(TableStyle([
         ("FONT", (0, 0), (-1, -1), font, 9), ("FONT", (0, 0), (-1, 0), font_b, 9),
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e8f1fa")),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eff6ff")),
         ("GRID", (0, 0), (-1, -1), 0.3, colors.lightgrey), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
     ]))
     elemente.append(t)
@@ -93,7 +93,7 @@ def als_pdf(r: Rechnung, pfad: str, projekt: str = ""):
     if r.nachweise:
         elemente.append(Paragraph("3. Nachweis", h2))
         for n in r.nachweise:
-            farbe = "#2e8b57" if n.erfuellt else "#c0392b"
+            farbe = "#16a34a" if n.erfuellt else "#dc2626"
             zeilen = [[Paragraph(f"<b>{n.beschreibung}</b>", normal), ""],
                       [formelbild(n.formel), Paragraph(f"<font color='{farbe}'><b>{n.text()}</b></font>", normal)]]
             if n.eingesetzt:
@@ -191,7 +191,7 @@ def als_docx(r: Rechnung, pfad: str, projekt: str = ""):
             formel(p, n.formel)
             run = p.add_run("    " + n.text())
             run.bold = True
-            run.font.color.rgb = RGBColor(0x2e, 0x8b, 0x57) if n.erfuellt else RGBColor(0xc0, 0x39, 0x2b)
+            run.font.color.rgb = RGBColor(0x16, 0xa3, 0x4a) if n.erfuellt else RGBColor(0xdc, 0x26, 0x26)
             if n.eingesetzt:
                 doc.add_paragraph(n.eingesetzt).runs[0].font.size = Pt(8)
 

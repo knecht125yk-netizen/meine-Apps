@@ -16,10 +16,39 @@ from matplotlib.font_manager import FontProperties  # noqa: E402
 from matplotlib import mathtext  # noqa: E402
 from matplotlib.patches import Polygon, Rectangle, Circle, FancyArrowPatch  # noqa: E402
 
-BLAU = "#1f6fb2"
-ROT = "#c0392b"
-GRUEN = "#2e8b57"
-GRAU = "#7f8c8d"
+# Gemeinsame Farbpalette für Desktop, Web, Diagramme und Export
+FARBEN = {
+    "akzent": "#2563eb", "akzent_dunkel": "#1d4ed8", "akzent_hell": "#dbeafe",
+    "text": "#0f172a", "grau": "#64748b", "rand": "#e2e8f0", "flaeche": "#f8fafc",
+    "hintergrund": "#f1f5f9", "nav": "#0f172a",
+    "gruen": "#16a34a", "gruen_hell": "#dcfce7", "gruen_dunkel": "#166534",
+    "rot": "#dc2626", "rot_hell": "#fee2e2", "rot_dunkel": "#991b1b",
+    "gelb_hell": "#fef9c3", "gelb_dunkel": "#854d0e", "orange": "#f59e0b",
+}
+BLAU = FARBEN["akzent"]
+ROT = FARBEN["rot"]
+GRUEN = FARBEN["gruen"]
+GRAU = FARBEN["grau"]
+ORANGE = FARBEN["orange"]
+
+matplotlib.rcParams.update({
+    "font.family": "DejaVu Sans",
+    "font.size": 9,
+    "axes.edgecolor": "#cbd5e1",
+    "axes.labelcolor": "#334155",
+    "axes.titlecolor": FARBEN["text"],
+    "axes.titleweight": "bold",
+    "axes.spines.top": False,
+    "axes.spines.right": False,
+    "axes.grid": False,
+    "grid.color": "#e2e8f0",
+    "grid.alpha": 1.0,
+    "xtick.color": "#64748b",
+    "ytick.color": "#64748b",
+    "legend.frameon": False,
+    "figure.facecolor": "white",
+    "axes.facecolor": "white",
+})
 
 
 @lru_cache(maxsize=512)
@@ -60,7 +89,7 @@ def zeichne(plot: dict, fig: Figure):
     fn = {
         "biegung": _biegung, "knickung": _knickung, "torsion": _torsion,
         "querschnitt": _querschnitt, "stab": _stab, "pressung": _pressung,
-        "mohr": _mohr, "balken": _balken, "passfeder": _passfeder,
+        "mohr": _mohr, "balken": _balken, "passfeder": _passfeder, "zahnrad": _zahnrad,
     }.get(typ)
     if fn:
         fn(plot, fig)
@@ -284,9 +313,9 @@ def _passfeder(p, fig):
     ax = fig.add_subplot(1, 1, 1)
     d, b, h, t1 = p["d"], p["b"], p["h"], p["t1"]
     R = d / 2
-    ax.add_patch(Circle((0, 0), R * 1.6, facecolor="#dfe6e9", edgecolor=GRAU, lw=1.5))  # Nabe
+    ax.add_patch(Circle((0, 0), R * 1.6, facecolor="#e2e8f0", edgecolor=GRAU, lw=1.5))  # Nabe
     ax.add_patch(Circle((0, 0), R, facecolor=BLAU, alpha=0.4, edgecolor=BLAU, lw=2))   # Welle
-    ax.add_patch(Rectangle((-b / 2, R - t1), b, h, facecolor="#f39c12", edgecolor="black", lw=1.2))
+    ax.add_patch(Rectangle((-b / 2, R - t1), b, h, facecolor=ORANGE, edgecolor="black", lw=1.2))
     ax.text(0, R - t1 + h + R * 0.1, f"Passfeder {b:g}×{h:g}", ha="center", fontsize=9)
     ax.text(0, 0, f"Ø{d:g}", ha="center", va="center", fontsize=9)
     lim = R * 1.8
@@ -295,3 +324,52 @@ def _passfeder(p, fig):
     ax.set_aspect("equal")
     ax.axis("off")
     ax.set_title("Wellen-Naben-Verbindung", fontsize=10)
+
+
+def _zahnkontur(z, d, mn, mx, phase):
+    """Vereinfachte Zahnkontur (Trapezzähne) als Punktliste."""
+    rf, ra = d / 2 - 1.25 * mn, d / 2 + mn
+    tau = 2 * math.pi / z
+    pts = []
+    for k in range(z):
+        c = phase + k * tau
+        for r, w in ((rf, -0.5), (rf, -0.32), (ra, -0.14), (ra, 0.14), (rf, 0.32)):
+            pts.append((mx + r * math.cos(c + w * tau), r * math.sin(c + w * tau)))
+    return pts
+
+
+def _zahnrad(p, fig):
+    ax = fig.add_subplot(1, 2, 1)
+    d1, d2, a, mn = p["d1"], p["d2"], p["a"], p["mn"]
+    z1, z2 = p["z1"], p["z2"]
+    ax.add_patch(Polygon(_zahnkontur(z1, d1, mn, 0, 0), closed=True, facecolor=BLAU, alpha=0.45,
+                         edgecolor=BLAU, lw=1))
+    ax.add_patch(Polygon(_zahnkontur(z2, d2, mn, a, math.pi + math.pi / z2), closed=True,
+                         facecolor=ORANGE, alpha=0.45, edgecolor="#d97706", lw=1))
+    for mx, d in ((0, d1), (a, d2)):
+        ax.add_patch(Circle((mx, 0), d / 2, fill=False, color=GRAU, ls="--", lw=0.8))
+        ax.plot([mx], [0], "+", color="black")
+    ax.annotate("", xy=(a, -d2 / 2 - 2 * mn), xytext=(0, -d2 / 2 - 2 * mn),
+                arrowprops=dict(arrowstyle="<->", color=GRAU))
+    ax.text(a / 2, -d2 / 2 - 2.5 * mn, f"a = {a:.4g} mm", ha="center", va="top", fontsize=8)
+    ax.text(0, 0, f"  z1={z1}", fontsize=8, va="bottom")
+    ax.text(a, 0, f"  z2={z2}", fontsize=8, va="bottom")
+    ax.set_xlim(-d1 / 2 - 2 * mn, a + d2 / 2 + 2 * mn)
+    ax.set_ylim(-d2 / 2 - 5 * mn, d2 / 2 + 2 * mn)
+    ax.set_aspect("equal")
+    ax.axis("off")
+    ax.set_title("Radpaar (Teilkreise gestrichelt)", fontsize=9)
+
+    ax2 = fig.add_subplot(1, 2, 2)
+    namen = list(p["sicherheiten"].keys())
+    werte = [min(v, 10) for v in p["sicherheiten"].values()]
+    erf = [p["erf"][n] for n in namen]
+    farben = [GRUEN if v >= e else ROT for v, e in zip(werte, erf)]
+    ax2.bar(namen, werte, color=farben)
+    for i, (v, e) in enumerate(zip(werte, erf)):
+        ax2.plot([i - 0.4, i + 0.4], [e, e], color="black", ls="--", lw=1.2)
+        ax2.text(i, v, f"{v:.2f}", ha="center", va="bottom", fontsize=8)
+    ax2.set_ylabel("Sicherheit")
+    ax2.set_title("Sicherheiten (-- = erforderlich)", fontsize=9)
+    ax2.grid(alpha=0.3, axis="y")
+    ax2.tick_params(labelsize=8)

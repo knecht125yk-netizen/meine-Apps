@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Meine Apps</title>
+  <link rel="icon" href="maschinenbau-rechner/icon.svg" type="image/svg+xml">
+  <style>
+    :root { --akzent: #2563eb; --text: #0f172a; --grau: #64748b; --rand: #e2e8f0; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; font: 16px/1.5 "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+           color: var(--text); background: #f1f5f9; display: grid; place-items: center; padding: 32px 16px; }
+    main { width: 100%; max-width: 760px; }
+    h1 { font-size: 30px; margin: 0 0 6px; }
+    p.unter { margin: 0 0 28px; color: var(--grau); }
+    .liste { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+    a.app { display: block; padding: 22px; border-radius: 14px; background: #fff; border: 1px solid var(--rand);
+            text-decoration: none; color: inherit; box-shadow: 0 4px 16px rgba(15, 23, 42, .05);
+            transition: transform .12s, box-shadow .12s, border-color .12s; }
+    a.app:hover, a.app:focus-visible { transform: translateY(-2px); border-color: var(--akzent);
+            box-shadow: 0 10px 24px rgba(37, 99, 235, .12); outline: none; }
+    a.app strong { display: block; font-size: 18px; margin-bottom: 4px; }
+    a.app span { display: block; color: var(--grau); font-size: 14.5px; }
+    a.app em { display: inline-block; margin-top: 12px; font-style: normal; font-weight: 600; color: var(--akzent); font-size: 14px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Meine Apps</h1>
+    <p class="unter">Läuft direkt im Browser – keine Installation nötig.</p>
+    <div class="liste">
+      <a class="app" href="maschinenbau-rechner/">
+        <strong>Maschinenbau-Rechner</strong>
+        <span>Festigkeit, Knickung, Schrauben, Wellen, Passfedern, Zahnräder – mit Rechenweg, Export als PDF und Word.</span>
+        <em>Öffnen →</em>
+      </a>
+      <a class="app" href="trainings-app/">
+        <strong>Trainings-App</strong>
+        <span>Kopfrechnen, Englisch und Kommunikationstraining. Auch offline und auf dem iPhone.</span>
+        <em>Öffnen →</em>
+      </a>
+    </div>
+  </main>
+</body>
+</html>

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Maschinenbau-Rechner</title>
+  <meta name="description" content="Festigkeitsberechnungen und Maschinenelemente mit vollständigem Rechenweg – direkt im Browser, ohne Installation.">
+  <meta name="theme-color" content="#0f172a">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="katex/katex.min.css">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="katex/katex.min.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <a class="springen" href="#inhalt">Zum Inhalt springen</a>
+
+  <header class="kopfleiste">
+    <button id="menue" class="menue-knopf" type="button" aria-label="Menü öffnen">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+    <span class="kopf-titel">Maschinenbau-Rechner</span>
+  </header>
+
+  <aside class="seitenleiste">
+    <div class="logo">
+      <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><use href="icon.svg#zahnrad"/></svg>
+      <div>
+        <strong>Maschinenbau-Rechner</strong>
+        <span>Festigkeit · Maschinenelemente</span>
+      </div>
+    </div>
+    <nav id="navigation" aria-label="Berechnungen"></nav>
+    <div class="projekt">
+      <label for="projekt">Projekt / Bearbeiter</label>
+      <input id="projekt" type="text" placeholder="erscheint im Export" autocomplete="off">
+    </div>
+  </aside>
+  <div id="abdeckung" class="abdeckung" aria-hidden="true"></div>
+
+  <main id="inhalt" tabindex="-1"></main>
+
+  <div id="laden" class="laden" role="status">
+    <div class="laden-box">
+      <svg class="laden-zahnrad" viewBox="0 0 32 32" width="56" height="56" aria-hidden="true"><use href="icon.svg#zahnrad"/></svg>
+      <strong>Maschinenbau-Rechner</strong>
+      <p id="lade-text">Wird gestartet …</p>
+      <p id="lade-detail" class="lade-detail">Beim ersten Aufruf werden einmalig ca. 10 MB geladen, danach startet der Rechner deutlich schneller.</p>
+    </div>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <noscript><p class="meldung fehler">Für den Rechner muss JavaScript aktiviert sein.</p></noscript>
+</body>
+</html>

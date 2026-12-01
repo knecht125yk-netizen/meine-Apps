@@ -16,20 +16,34 @@ Festigkeitsberechnungen für den Maschinenbau mit sichtbarem Rechenweg. Jede For
 | **Schrauben** | M3 bis M30, Festigkeitsklassen 4.6 bis 12.9: Klemmkraft, Vorspannkraft, F_M,zul, Anziehdrehmoment |
 | **Wellen** | Biegung und Torsion (P, n → M_t), Vergleichsspannung, Mindestdurchmesser |
 | **Passfedern** | DIN 6885 Form A mit automatischer Maßwahl, Flächenpressung, erforderliche Länge |
+| **Zahnräder** | Stirnradpaar gerade/schräg verzahnt (Modul nach DIN 780): Teil-, Kopf-, Fußkreise, Achsabstand, Profil- und Sprungüberdeckung, Umfangs-, Radial- und Axialkraft, **Zahnfuß- und Flankentragfähigkeit** (vereinfacht nach DIN 3990) für Ritzel und Rad, eigene Zahnrad-Werkstofftabelle (σ_Hlim, σ_Flim), Skizze des Radpaars |
 | **Flächenträgheitsmomente** | Rechteck, Rund, Rohr, I-Profil, U-Profil (mit Querschnittsskizze) |
 | **Sicherheitsnachweis** | allgemeiner Nachweis gegen Re oder Rm |
 | **Werkstofftabelle** | 14 gängige Stähle und Aluminiumlegierungen mit E, G, Re/Rp0,2, Rm, ν, ρ, Tetmajer-Werten |
 
-Jede Eingabe hat **Schieberegler und Zahlenfeld**. Bei Kräften und Längen arbeitet der Regler logarithmisch, damit man große Bereiche gut einstellen kann. Oben rechts auf jeder Seite stehen die Buttons **PDF exportieren** und **Word exportieren**. Der Export enthält Eingaben, Formeln, eingesetzte Werte, Zwischenergebnisse, den Nachweis und das Diagramm. Unten links kannst du einen Projekt- oder Bearbeiternamen für den Export eintragen.
+Die Oberfläche ist nach Themen gruppiert (Grundbeanspruchungen, Festigkeit & Stabilität, Maschinenelemente, Querschnitte & Werkstoffe). Jede Eingabe hat **Schieberegler und Zahlenfeld**. Bei Kräften und Längen arbeitet der Regler logarithmisch, damit man große Bereiche gut einstellen kann. Oben rechts auf jeder Seite stehen die Buttons **PDF exportieren** und **Word exportieren**. Der Export enthält Eingaben, Formeln, eingesetzte Werte, Zwischenergebnisse, den Nachweis und das Diagramm. Unten links kannst du einen Projekt- oder Bearbeiternamen für den Export eintragen.
 
 ## Starten
 
-**Variante A: fertige .exe (empfohlen)**
+**Variante A: online im Browser (ohne Installation)**
+Der Rechner läuft auch als Webseite, z. B. am Firmen-PC, auf dem nichts installiert werden darf:
+`https://knecht125yk-netizen.github.io/meine-Apps/maschinenbau-rechner/`
+
+- Funktionen, Formeln, Diagramme und PDF/Word-Export sind identisch mit der Desktop-Version. Im Browser läuft dieselbe Python-Rechenlogik mit [Pyodide](https://pyodide.org).
+- **Alle Eingaben bleiben im Browser.** Gerechnet wird lokal auf dem eigenen Rechner, es werden keine Werte an einen Server geschickt.
+- Beim ersten Aufruf werden einmalig ca. 10 MB geladen (Start nach wenigen Sekunden), die Diagramme kommen kurz danach. Der Export lädt beim ersten Klick noch die PDF-/Word-Bibliotheken nach.
+- Alles liegt selbst gehostet auf GitHub Pages; die Seite lädt nichts von fremden Servern (CDNs) nach. Das ist wichtig für Firmennetze mit Filter.
+- Die Eingaben jeder Seite und der Projektname werden im Browser gespeichert. „Zurücksetzen“ stellt die Standardwerte wieder her.
+- Benötigt einen aktuellen Browser (Edge, Chrome, Firefox oder Safari).
+
+Die Seite veröffentlicht der Workflow `.github/workflows/pages.yml` (siehe unten: *Web-Version*).
+
+**Variante B: fertige .exe**
 1. Auf GitHub den Tab **Actions** öffnen und den Workflow **„Windows-Apps bauen“** wählen.
 2. Den neuesten erfolgreichen Lauf öffnen und unten bei *Artifacts* **Maschinenbau-Rechner** herunterladen.
 3. ZIP entpacken und `Maschinenbau-Rechner.exe` starten. Windows SmartScreen fragt evtl. nach; dann auf „Weitere Informationen“ und „Trotzdem ausführen“ klicken.
 
-**Variante B: aus dem Quellcode (Python 3.11+)**
+**Variante C: aus dem Quellcode (Python 3.11+)**
 ```bash
 cd maschinenbau-rechner
 pip install -r requirements.txt
@@ -37,6 +51,23 @@ python app.py
 ```
 
 Tests: `python -m pytest`
+
+## Web-Version
+
+| Datei | Aufgabe |
+|---|---|
+| `web/index.html`, `web/style.css`, `web/app.js` | Oberfläche im Browser (Navigation, Eingaben, Ergebnis, Export-Knöpfe) |
+| `web/worker.js` | startet Pyodide im Hintergrund (Web Worker), damit die Oberfläche flüssig bleibt |
+| `web/bruecke.py` | Python-Brücke zwischen Oberfläche und `mbrechner` (JSON rein, JSON/SVG/Datei raus) |
+| `web/bauen.py` | baut die fertige Seite: kopiert Pyodide, KaTeX, reportlab und python-docx (feste Versionen mit Prüfsummen) |
+| `mbrechner/seiten.py` | Seiten- und Eingabedefinitionen, gemeinsam für Desktop und Web |
+
+Lokal bauen und ansehen:
+```bash
+python web/bauen.py ../_site/maschinenbau-rechner
+python -m http.server -d ../_site 8000     # dann http://localhost:8000/maschinenbau-rechner/
+```
+Neue Rechnungen werden nur einmal in `formeln.py` und `seiten.py` angelegt und erscheinen automatisch in beiden Versionen.
 
 ## Annahmen und Grenzen
 - Einheiten: N, mm, N/mm². Momente werden in N·m eingegeben.
@@ -46,4 +77,5 @@ Tests: `python -m pytest`
 - Torsion wird nur für Kreis- und Kreisringquerschnitte berechnet, weil es für Rechteck, I- und U-Profile keine einfache geschlossene Formel gibt.
 - Die Schraubenberechnung ist vereinfacht nach VDI 2230 (Kraftverhältnis Φ = 0, kein Setzen, keine Temperatureinflüsse, D_Km ≈ 1,3·d) und ersetzt keinen vollständigen VDI-Nachweis.
 - Wellen werden statisch nachgewiesen. Ein Dauerfestigkeitsnachweis nach DIN 743 ist nicht enthalten.
+- Zahnräder: Evolventen-Nullverzahnung (x = 0, α_n = 20°), Kopffaktor Y_FS als Näherungsformel, Y_ST = 2, Breiten- und Stirnfaktoren K_Hβ, K_Fβ, K_Hα, K_Fα = 1, Lebensdauer-, Schmier- und Rauheitsfaktoren = 1. Kv wird als Eingabe vorgegeben. Werkstoffwerte σ_Hlim/σ_Flim sind Richtwerte der Qualität MQ. Für verbindliche Getriebeauslegungen DIN 3990 bzw. ISO 6336 vollständig anwenden.
 - I- und U-Profile werden parametrisch ohne Ausrundungsradien gerechnet, die Werte liegen daher leicht unter den Tabellenwerten.
