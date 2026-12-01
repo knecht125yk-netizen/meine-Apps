@@ -37,7 +37,7 @@ python -m http.server 8000
 Danach `http://localhost:8000` öffnen.
 
 **Online über GitHub Pages:**
-Der Workflow `.github/workflows/pages.yml` testet die App und veröffentlicht den Ordner `trainings-app/` automatisch, sobald Änderungen im Standard-Branch (`main`) landen. Bitte einmalig in den Repository-Einstellungen unter **Settings → Pages → Source: „GitHub Actions“** auswählen.
+Der Workflow `.github/workflows/pages.yml` testet die App und veröffentlicht den Ordner `trainings-app/` automatisch unter `…github.io/meine-Apps/trainings-app/`, sobald Änderungen im Standard-Branch landen. Bitte einmalig in den Repository-Einstellungen unter **Settings → Pages → Source: „GitHub Actions“** auswählen.
 > ⚠️ GitHub Pages ist für **private** Repositories nur mit einem kostenpflichtigen Plan (z. B. GitHub Pro) verfügbar. Alternativen: das Repository öffentlich machen, nur die Trainings-App in ein eigenes öffentliches Repo kopieren, oder den Ordner per Drag-and-drop bei Netlify Drop bzw. Cloudflare Pages hochladen (kostenlos).
 
 **Auf dem iPhone installieren:** Die Pages-Adresse in **Safari** öffnen, auf **Teilen** tippen und dann **„Zum Home-Bildschirm“** wählen. Danach startet die App im Vollbild und funktioniert offline.

@@ -1,0 +1,74 @@
+// Rechenkern im Hintergrund: Pyodide (Python im Browser) mit der Rechenlogik der Desktop-App.
+// Kommunikation mit app.js über Nachrichten {id, typ, ...}.
+import { loadPyodide } from "./pyodide/pyodide.mjs";
+
+let py = null;
+let bruecke = null;
+let konfig = null;
+let plotBereit = null;   // Promise: matplotlib geladen
+let exportBereit = null; // Promise: reportlab + python-docx geladen
+
+const status = (text, phase) => postMessage({ typ: "status", text, phase });
+
+async function start() {
+  konfig = await (await fetch("./konfig.json", { cache: "no-cache" })).json();
+  status("Rechenkern wird geladen …", "kern");
+  py = await loadPyodide({ indexURL: new URL("./pyodide/", import.meta.url).href });
+
+  // Python-Quellen (mbrechner + Brücke) ins virtuelle Dateisystem schreiben
+  status("Rechenlogik wird vorbereitet …", "kern");
+  py.FS.mkdirTree("/home/pyodide/mbrechner");
+  await Promise.all(konfig.python.map(async (pfad) => {
+    const text = await (await fetch(`./py/${pfad}?v=${konfig.version}`)).text();
+    py.FS.writeFile(`/home/pyodide/${pfad}`, text);
+  }));
+  py.runPython("import sys; sys.path.insert(0, '/home/pyodide')");
+  bruecke = py.pyimport("bruecke");
+  postMessage({ typ: "bereit", meta: JSON.parse(bruecke.meta()) });
+
+  // Diagramme (matplotlib) im Hintergrund nachladen
+  plotBereit = (async () => {
+    status("Diagramme werden geladen …", "plot");
+    await py.loadPackage(["matplotlib"], { messageCallback: () => {} });
+    py.runPython("import mbrechner.darstellung");
+    postMessage({ typ: "plot_bereit" });
+  })();
+  plotBereit.catch((e) => postMessage({ typ: "plot_fehler", text: String(e) }));
+}
+
+function exportVorbereiten() {
+  if (!exportBereit) {
+    exportBereit = (async () => {
+      await plotBereit;
+      await py.loadPackage(konfig.export_pakete, { messageCallback: () => {} });
+      const wheels = konfig.wheels.map((w) => new URL(`./wheels/${w}`, import.meta.url).href);
+      await py.loadPackage(wheels, { messageCallback: () => {} });
+    })();
+    exportBereit.catch(() => { exportBereit = null; });
+  }
+  return exportBereit;
+}
+
+const gestartet = start().catch((e) => postMessage({ typ: "start_fehler", text: String(e && e.message || e) }));
+
+onmessage = async ({ data: m }) => {
+  await gestartet;
+  try {
+    if (m.typ === "rechne") {
+      const daten = JSON.parse(bruecke.rechne(m.index, JSON.stringify(m.werte)));
+      postMessage({ id: m.id, typ: "ergebnis", daten });
+    } else if (m.typ === "plot") {
+      await plotBereit;
+      postMessage({ id: m.id, typ: "plot", svg: bruecke.plot_svg() });
+    } else if (m.typ === "export") {
+      await exportVorbereiten();
+      const erg = bruecke.exportiere(m.art, m.projekt || "");
+      const [name, daten] = erg.toJs();
+      erg.destroy();
+      const bytes = daten.toJs ? daten.toJs() : daten;
+      postMessage({ id: m.id, typ: "datei", name, bytes }, [bytes.buffer]);
+    }
+  } catch (e) {
+    postMessage({ id: m.id, typ: "fehler", text: String(e && e.message || e) });
+  }
+};

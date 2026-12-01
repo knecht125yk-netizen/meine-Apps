@@ -1,75 +1,42 @@
 """Grafische Oberfläche (PySide6) des Maschinenbau-Rechners."""
 from __future__ import annotations
 
+import html
 import math
 import os
 import sys
-from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional, Sequence
+from typing import Dict, List, Optional
 
-from PySide6.QtCore import QLocale, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QFont, QImage, QTextDocument
+from PySide6.QtCore import QLocale, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QImage, QTextDocument
 from PySide6.QtWidgets import (QApplication, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout,
-                               QFrame, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
-                               QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton,
-                               QScrollArea, QSlider, QSplitter, QStackedWidget, QTableWidget,
-                               QTableWidgetItem, QTextBrowser, QVBoxLayout, QWidget)
+                               QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QHeaderView, QLabel,
+                               QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
+                               QPushButton, QScrollArea, QSlider, QSplitter, QStackedWidget,
+                               QTableWidget, QTableWidgetItem, QTextBrowser, QVBoxLayout, QWidget)
 
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
 
-from . import formeln as fm
-from .darstellung import formel_png, zeichne
+from .darstellung import FARBEN as F, formel_png, zeichne
 from .export import als_docx, als_pdf
-from .profile import MASSE, PROFILE, berechne as profil_berechnen
+from .profile import MASSE, berechne as profil_berechnen
 from .rechnung import Rechnung, fmt
+from .seiten import Auswahl, Material, Profil, Seite, Zahl, seiten
 from .werkstoffe import WERKSTOFFE, werkstoff
-
-# ---------------------------------------------------------------------------
-# Parameter-Beschreibungen
-# ---------------------------------------------------------------------------
-
-
-@dataclass
-class Zahl:
-    key: str
-    label: str
-    einheit: str
-    std: float
-    min: float
-    max: float
-    nachkomma: int = 1
-    log: bool = False
-    sichtbar: Optional[Callable[[dict], bool]] = None
-
-
-@dataclass
-class Auswahl:
-    key: str
-    label: str
-    optionen: Sequence[str]
-    std: Optional[str] = None
-    sichtbar: Optional[Callable[[dict], bool]] = None
-
-
-@dataclass
-class Profil:
-    key: str = "querschnitt"
-    nur: Sequence[str] = field(default_factory=lambda: list(PROFILE))
-    std: str = "Rechteck"
-    sichtbar: Optional[Callable[[dict], bool]] = None
-
-
-@dataclass
-class Material:
-    key: str = "werkstoff"
-    std: str = "S235JR"
-    sichtbar: Optional[Callable[[dict], bool]] = None
 
 
 # ---------------------------------------------------------------------------
 # Eingabe-Widgets
 # ---------------------------------------------------------------------------
+
+def _combo() -> QComboBox:
+    """Auswahlfeld, das sich an die verfügbare Breite anpasst statt an den längsten Eintrag."""
+    c = QComboBox()
+    c.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+    c.setMinimumContentsLength(12)
+    return c
+
 
 class ZahlEingabe(QWidget):
     """Schieberegler + Zahlenfeld, synchronisiert."""
@@ -82,19 +49,23 @@ class ZahlEingabe(QWidget):
         self.log = z.log and z.min > 0
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(10)
         self.slider = QSlider(Qt.Horizontal)
         self.slider.setRange(0, self.SCHRITTE)
-        self.slider.setMinimumWidth(120)
+        self.slider.setMinimumWidth(70)
         self.spin = QDoubleSpinBox()
         self.spin.setDecimals(z.nachkomma)
         self.spin.setRange(z.min, z.max)
         self.spin.setSingleStep(10 ** -z.nachkomma if z.nachkomma else 1)
         self.spin.setValue(z.std)
-        self.spin.setMinimumWidth(110)
+        self.spin.setMinimumWidth(92)
         self.spin.setKeyboardTracking(False)
         self.spin.setGroupSeparatorShown(True)
+        self.spin.setButtonSymbols(QDoubleSpinBox.NoButtons)
+        self.spin.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         einheit = QLabel(z.einheit)
-        einheit.setMinimumWidth(48)
+        einheit.setObjectName("einheit")
+        einheit.setMinimumWidth(40)
         lay.addWidget(self.slider, 3)
         lay.addWidget(self.spin, 2)
         lay.addWidget(einheit)
@@ -151,10 +122,11 @@ class ProfilEingabe(QWidget):
         super().__init__()
         lay = QFormLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        self.combo = QComboBox()
+        lay.setVerticalSpacing(10)
+        self.combo = _combo()
         self.combo.addItems(list(p.nur))
         self.combo.setCurrentText(p.std)
-        lay.addRow("Profil", self.combo)
+        lay.addRow(self.combo)
         self.felder: Dict[str, Dict[str, ZahlEingabe]] = {}
         self.zeilen: Dict[str, List[QWidget]] = {}
         for name in p.nur:
@@ -164,6 +136,7 @@ class ProfilEingabe(QWidget):
                 w = ZahlEingabe(Zahl(key, label, "mm", std, mn, mx, 1, log=mn > 0))
                 w.geaendert.connect(self.geaendert)
                 lbl = QLabel(label)
+                lbl.setObjectName("feldname")
                 lay.addRow(lbl, w)
                 self.felder[name][key] = w
                 self.zeilen[name] += [lbl, w]
@@ -189,12 +162,14 @@ class WerkstoffEingabe(QWidget):
         super().__init__()
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        self.combo = QComboBox()
+        lay.setSpacing(4)
+        self.combo = _combo()
         for w in WERKSTOFFE:
-            self.combo.addItem(f"{w.name}  ({w.gruppe})", w.name)
+            self.combo.addItem(f"{w.name}  ·  {w.gruppe}", w.name)
         self.combo.setCurrentIndex([w.name for w in WERKSTOFFE].index(m.std))
         self.info = QLabel()
-        self.info.setStyleSheet("color:#555; font-size:11px;")
+        self.info.setObjectName("hinweis")
+        self.info.setWordWrap(True)
         lay.addWidget(self.combo)
         lay.addWidget(self.info)
         self.combo.currentIndexChanged.connect(self._neu)
@@ -202,11 +177,31 @@ class WerkstoffEingabe(QWidget):
 
     def _neu(self, *_):
         w = self.wert()
-        self.info.setText(f"E = {fmt(w.E)} N/mm² · Re = {fmt(w.Re)} N/mm² · Rm = {fmt(w.Rm)} N/mm²")
+        self.info.setText(f"E = {fmt(w.E)}  ·  Re = {fmt(w.Re)}  ·  Rm = {fmt(w.Rm)}  N/mm²")
         self.geaendert.emit()
 
     def wert(self):
         return werkstoff(self.combo.currentData())
+
+
+def _karte(widget: QWidget, titel: str = "") -> QFrame:
+    """Widget in eine weiße Karte mit Titel und leichtem Schatten packen."""
+    k = QFrame()
+    k.setObjectName("karte")
+    lay = QVBoxLayout(k)
+    lay.setContentsMargins(18, 14, 18, 16)
+    lay.setSpacing(10)
+    if titel:
+        t = QLabel(titel.upper())
+        t.setObjectName("kartentitel")
+        lay.addWidget(t)
+    lay.addWidget(widget, 1)
+    schatten = QGraphicsDropShadowEffect(k)
+    schatten.setBlurRadius(18)
+    schatten.setOffset(0, 2)
+    schatten.setColor(QColor(15, 23, 42, 22))
+    k.setGraphicsEffect(schatten)
+    return k
 
 
 # ---------------------------------------------------------------------------
@@ -214,49 +209,64 @@ class WerkstoffEingabe(QWidget):
 # ---------------------------------------------------------------------------
 
 class RechenSeite(QWidget):
-    def __init__(self, titel: str, beschreibung: str, params: list, rechne: Callable[[dict], Rechnung],
-                 hauptfenster: "Hauptfenster"):
+    def __init__(self, seite: Seite, hauptfenster: "Hauptfenster"):
         super().__init__()
-        self.titel = titel
-        self.params = params
-        self.rechne = rechne
+        self.titel = seite.titel
+        self.params = seite.params
+        self.rechne = seite.rechne
         self.haupt = hauptfenster
         self.widgets: Dict[str, QWidget] = {}
         self.zeilen: Dict[str, List[QWidget]] = {}
         self.rechnung: Optional[Rechnung] = None
 
         aussen = QVBoxLayout(self)
+        aussen.setContentsMargins(28, 22, 28, 22)
+        aussen.setSpacing(16)
+
+        # Kopfzeile
         kopf = QHBoxLayout()
-        t = QLabel(titel)
+        texte = QVBoxLayout()
+        texte.setSpacing(2)
+        g = QLabel(seite.gruppe.upper())
+        g.setObjectName("gruppe")
+        t = QLabel(seite.titel)
         t.setObjectName("seitentitel")
-        kopf.addWidget(t)
-        kopf.addStretch()
+        b = QLabel(seite.beschreibung)
+        b.setObjectName("beschreibung")
+        b.setWordWrap(True)
+        texte.addWidget(g)
+        texte.addWidget(t)
+        texte.addWidget(b)
+        kopf.addLayout(texte, 1)
         self.btn_pdf = QPushButton("PDF exportieren")
         self.btn_docx = QPushButton("Word exportieren")
+        self.btn_docx.setObjectName("sekundaer")
+        for btn in (self.btn_docx, self.btn_pdf):
+            btn.setCursor(Qt.PointingHandCursor)
+            kopf.addWidget(btn, 0, Qt.AlignBottom)
         self.btn_pdf.clicked.connect(lambda: self.exportieren("pdf"))
         self.btn_docx.clicked.connect(lambda: self.exportieren("docx"))
-        kopf.addWidget(self.btn_pdf)
-        kopf.addWidget(self.btn_docx)
         aussen.addLayout(kopf)
-        if beschreibung:
-            b = QLabel(beschreibung)
-            b.setWordWrap(True)
-            b.setStyleSheet("color:#555;")
-            aussen.addWidget(b)
 
         split = QSplitter(Qt.Horizontal)
+        split.setChildrenCollapsible(False)
+        split.setHandleWidth(16)
         aussen.addWidget(split, 1)
 
         # Eingaben
-        eingabe_box = QGroupBox("Eingaben")
-        form = QFormLayout(eingabe_box)
-        form.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        for p in params:
+        eingabe = QWidget()
+        eingabe.setObjectName("formular")
+        form = QFormLayout(eingabe)
+        form.setContentsMargins(0, 0, 6, 0)
+        form.setLabelAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        form.setHorizontalSpacing(16)
+        form.setVerticalSpacing(12)
+        for p in self.params:
             if isinstance(p, Zahl):
                 w = ZahlEingabe(p)
                 lbl = QLabel(p.label)
             elif isinstance(p, Auswahl):
-                w = QComboBox()
+                w = _combo()
                 w.addItems(list(p.optionen))
                 if p.std:
                     w.setCurrentText(p.std)
@@ -270,6 +280,7 @@ class RechenSeite(QWidget):
                 lbl = QLabel("Werkstoff")
             else:
                 continue
+            lbl.setObjectName("feldname")
             if hasattr(w, "geaendert"):
                 w.geaendert.connect(self._planen)
             form.addRow(lbl, w)
@@ -277,22 +288,28 @@ class RechenSeite(QWidget):
             self.zeilen[p.key] = [lbl, w]
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        scroll.setWidget(eingabe_box)
-        scroll.setMinimumWidth(430)
-        split.addWidget(scroll)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.setWidget(eingabe)
+        links = _karte(scroll, "Eingaben")
+        links.setMinimumWidth(470)
+        split.addWidget(links)
 
         # Ergebnisse + Diagramm
         rechts = QSplitter(Qt.Vertical)
+        rechts.setChildrenCollapsible(False)
+        rechts.setHandleWidth(16)
         self.ausgabe = QTextBrowser()
         self.ausgabe.setOpenExternalLinks(False)
-        rechts.addWidget(self.ausgabe)
-        self.figur = Figure(figsize=(6, 4), dpi=96)
+        self.ausgabe.setFrameShape(QFrame.NoFrame)
+        rechts.addWidget(_karte(self.ausgabe, "Ergebnis"))
+        self.figur = Figure(figsize=(6, 4), dpi=96, facecolor="white")
         self.canvas = FigureCanvasQTAgg(self.figur)
-        self.canvas.setMinimumHeight(260)
-        rechts.addWidget(self.canvas)
-        rechts.setSizes([480, 360])
+        self.canvas.setMinimumHeight(240)
+        rechts.addWidget(_karte(self.canvas, "Diagramm"))
+        rechts.setSizes([480, 380])
         split.addWidget(rechts)
-        split.setSizes([460, 820])
+        split.setSizes([470, 820])
 
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
@@ -343,42 +360,60 @@ class RechenSeite(QWidget):
 
     def _fehler(self, text):
         self.rechnung = None
-        self.ausgabe.setHtml(f"<p style='color:#c0392b; font-size:14px'><b>Eingabe prüfen:</b> {text}</p>")
+        self.ausgabe.setHtml(
+            f"<table width='100%' cellpadding='12'><tr><td style='background:{F['rot_hell']};"
+            f"color:{F['rot_dunkel']};font-size:14px'><b>Eingabe prüfen</b><br>{html.escape(text)}"
+            f"</td></tr></table>")
         self.figur.clear()
         self.canvas.draw_idle()
         self.btn_pdf.setEnabled(False)
         self.btn_docx.setEnabled(False)
 
-    def _bild(self, latex, farbe="black") -> str:
+    def _bild(self, latex, farbe=F["text"]) -> str:
         name = f"formel://{abs(hash((latex, farbe)))}"
-        img = QImage.fromData(formel_png(latex, 15, 110, farbe))
+        img = QImage.fromData(formel_png(latex, 14, 110, farbe))
         self.ausgabe.document().addResource(QTextDocument.ImageResource, QUrl(name), img)
         return f"<img src='{name}'>"
 
     def _html(self, r: Rechnung) -> str:
-        h = ["<style>td{padding:4px 8px;} .e{font-size:15px;font-weight:bold;color:#1f6fb2;}"
-             " .k{color:#777;font-size:11px;} h3{margin-top:10px;color:#1f6fb2;}</style>"]
+        h = [f"<style>body{{color:{F['text']};}} .k{{color:{F['grau']};font-size:11px;}}"
+             f" .t{{color:{F['grau']};font-size:11px;font-weight:bold;}}</style>"]
         if r.nachweise:
             ok = r.alle_erfuellt
-            farbe = "#2e8b57" if ok else "#c0392b"
-            text = "Alle Nachweise erfüllt ✔" if ok else "Nachweis NICHT erfüllt ✘"
-            h.append(f"<div style='background:{farbe};color:white;padding:8px;font-size:16px;'>"
-                     f"<b>{text}</b></div>")
+            n_ok = sum(n.erfuellt for n in r.nachweise)
+            bg, fg = (F["gruen_hell"], F["gruen_dunkel"]) if ok else (F["rot_hell"], F["rot_dunkel"])
+            text = "✔  Alle Nachweise erfüllt" if ok else "✘  Nachweis nicht erfüllt"
+            h.append(f"<table width='100%' cellpadding='10' cellspacing='0'><tr>"
+                     f"<td style='background:{bg};color:{fg};font-size:15px'><b>{text}</b></td>"
+                     f"<td align='right' style='background:{bg};color:{fg}'>{n_ok} von {len(r.nachweise)}</td>"
+                     f"</tr></table><br>")
+            h.append("<table width='100%' cellpadding='6' cellspacing='0'>")
             for n in r.nachweise:
-                h.append(f"<p><b>{n.beschreibung}:</b> {self._bild(n.formel)} &nbsp; "
-                         f"<span style='color:{'#2e8b57' if n.erfuellt else '#c0392b'};font-size:14px'>"
-                         f"<b>{n.text()}</b></span></p>")
-        h.append("<h3>Rechenweg</h3><table width='100%'>")
+                fg = F["gruen"] if n.erfuellt else F["rot"]
+                badge_bg = F["gruen_hell"] if n.erfuellt else F["rot_hell"]
+                badge = "OK" if n.erfuellt else "NICHT OK"
+                h.append(f"<tr><td><b>{html.escape(n.beschreibung)}</b><br>{self._bild(n.formel)}</td>"
+                         f"<td align='right' valign='middle' style='font-size:17px;color:{fg}'>"
+                         f"<b>{fmt(n.vorhanden)}</b><br><span class='k'>erf. ≥ {fmt(n.erforderlich)}</span></td>"
+                         f"<td align='center' valign='middle' width='74' style='background:{badge_bg};"
+                         f"color:{fg};font-size:11px'><b>{badge}</b></td></tr>")
+                h.append("<tr><td colspan='3' style='font-size:4px'>&nbsp;</td></tr>")
+            h.append("</table>")
+        h.append("<p class='t'>RECHENWEG</p><table width='100%' cellpadding='6' cellspacing='0'>")
         for i, s in enumerate(r.schritte, 1):
-            h.append(f"<tr><td colspan='2'><b>{i}. {s.beschreibung}</b></td></tr>"
-                     f"<tr><td>{self._bild(s.formel)}</td>"
-                     f"<td align='right' class='e'>{s.ergebnis_text()}</td></tr>")
-            if s.eingesetzt:
-                h.append(f"<tr><td colspan='2' class='k'>{s.eingesetzt}</td></tr>")
-            h.append("<tr><td colspan='2'><hr></td></tr>")
+            bg = F["flaeche"] if i % 2 else "#ffffff"
+            h.append(f"<tr><td width='28' valign='top' style='background:{bg};color:{F['akzent']}'><b>{i}</b></td>"
+                     f"<td style='background:{bg}'><b>{html.escape(s.beschreibung)}</b><br>{self._bild(s.formel)}"
+                     + (f"<br><span class='k'>{html.escape(s.eingesetzt)}</span>" if s.eingesetzt else "")
+                     + f"</td><td align='right' valign='middle' style='background:{bg};font-size:15px;"
+                       f"color:{F['akzent']}'><b>{s.ergebnis_text()}</b></td></tr>")
         h.append("</table>")
         if r.hinweise:
-            h.append("<h3>Hinweise</h3><ul>" + "".join(f"<li>{x}</li>" for x in r.hinweise) + "</ul>")
+            h.append("<p class='t'>HINWEISE</p><table width='100%' cellpadding='8' cellspacing='0'>")
+            for x in r.hinweise:
+                h.append(f"<tr><td style='background:{F['gelb_hell']};color:{F['gelb_dunkel']}'>"
+                         f"{html.escape(x)}</td></tr><tr><td style='font-size:3px'>&nbsp;</td></tr>")
+            h.append("</table>")
         return "".join(h)
 
     # -- Export --------------------------------------------------------------
@@ -414,13 +449,21 @@ class WerkstoffSeite(QWidget):
     def __init__(self):
         super().__init__()
         lay = QVBoxLayout(self)
+        lay.setContentsMargins(28, 22, 28, 22)
+        lay.setSpacing(16)
+        g = QLabel("QUERSCHNITTE & WERKSTOFFE")
+        g.setObjectName("gruppe")
         t = QLabel("Werkstofftabelle")
         t.setObjectName("seitentitel")
-        lay.addWidget(t)
         info = QLabel("Typische Mindestwerte für Nenndicken ≤ 16 mm. Für verbindliche Auslegungen "
                       "Normen bzw. Datenblätter verwenden. G = E / (2·(1+ν)).")
+        info.setObjectName("beschreibung")
         info.setWordWrap(True)
-        lay.addWidget(info)
+        kopf = QVBoxLayout()
+        kopf.setSpacing(2)
+        for w in (g, t, info):
+            kopf.addWidget(w)
+        lay.addLayout(kopf)
         spalten = ["Werkstoff", "Gruppe", "E [N/mm²]", "G [N/mm²]", "Re / Rp0,2 [N/mm²]",
                    "Rm [N/mm²]", "ν", "ρ [g/cm³]", "Tetmajer", "Bemerkung"]
         tab = QTableWidget(len(WERKSTOFFE), len(spalten))
@@ -434,137 +477,83 @@ class WerkstoffSeite(QWidget):
                 tab.setItem(i, j, item)
         tab.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         tab.horizontalHeader().setStretchLastSection(True)
+        tab.verticalHeader().setVisible(False)
+        tab.setShowGrid(False)
         tab.setAlternatingRowColors(True)
         tab.setSortingEnabled(True)
-        lay.addWidget(tab)
-
-
-# ---------------------------------------------------------------------------
-# Seitendefinitionen
-# ---------------------------------------------------------------------------
-
-def _seiten():
-    LF = fm.LASTFAELLE
-    euler_namen = [v[0] for v in fm.EULERFAELLE.values()]
-    return [
-        ("Biegung", "Biegespannung, Durchbiegung und Biegelinie für Einfeld- und Kragträger.", [
-            Auswahl("lastfall", "Lastfall", LF),
-            Zahl("F", "Einzellast F", "N", 1000, 1, 1e6, 0, log=True, sichtbar=lambda w: "Einzellast" in w["lastfall"]),
-            Zahl("q", "Streckenlast q", "N/mm", 2, 0.01, 1000, 2, log=True, sichtbar=lambda w: "Strecken" in w["lastfall"]),
-            Zahl("l", "Länge l", "mm", 1000, 10, 20000, 0, log=True),
-            Zahl("a", "Lastabstand a", "mm", 500, 0, 20000, 0, sichtbar=lambda w: w["lastfall"] == LF[0]),
-            Profil(), Material(), Zahl("S", "erf. Sicherheit S", "", 1.5, 1, 5, 2),
-        ], lambda w: fm.biegung(w["lastfall"], w["F"] if "Einzellast" in w["lastfall"] else w["q"],
-                                w["l"], w["a"], w["querschnitt"], w["werkstoff"], w["S"])),
-        ("Knickung", "Euler (elastisch) und Tetmajer/Johnson (unelastisch) mit Schlankheitsgrad.", [
-            Auswahl("fall", "Eulerfall", euler_namen, euler_namen[1]),
-            Zahl("l", "Stablänge l", "mm", 1500, 10, 20000, 0, log=True),
-            Zahl("F", "Druckkraft F", "N", 10000, 1, 5e6, 0, log=True),
-            Profil(std="Rohr"), Material(), Zahl("S", "erf. Sicherheit S", "", 3.0, 1, 10, 2),
-        ], lambda w: fm.knickung(euler_namen.index(w["fall"]) + 1, w["l"], w["F"], w["querschnitt"],
-                                 w["werkstoff"], w["S"])),
-        ("Zug / Druck", "Normalspannung, Dehnung und Längenänderung. Druck = negative Kraft.", [
-            Zahl("F", "Kraft F (Zug +, Druck −)", "N", 10000, -1e6, 1e6, 0),
-            Zahl("l", "Länge l", "mm", 1000, 1, 20000, 0, log=True),
-            Profil(std="Rund"), Material(), Zahl("S", "erf. Sicherheit S", "", 1.5, 1, 5, 2),
-        ], lambda w: fm.zug_druck(w["F"], w["l"], w["querschnitt"], w["werkstoff"], w["S"])),
-        ("Torsion", "Torsionsspannung und Verdrehwinkel für Voll- und Hohlwellen.", [
-            Zahl("Mt", "Torsionsmoment Mt", "N·m", 100, 0.1, 1e5, 1, log=True),
-            Zahl("l", "Länge l", "mm", 500, 1, 10000, 0, log=True),
-            Profil(nur=["Rund", "Rohr"], std="Rund"), Material(std="E335"),
-            Zahl("S", "erf. Sicherheit S", "", 1.5, 1, 5, 2),
-        ], lambda w: fm.torsion(w["Mt"], w["l"], w["querschnitt"], w["werkstoff"], w["S"])),
-        ("Schub / Abscheren", "Abscherung von Bolzen/Stiften und Querkraftschub in Trägern.", [
-            Auswahl("art", "Art", fm.SCHUBARTEN),
-            Zahl("F", "Querkraft F", "N", 5000, 1, 1e6, 0, log=True),
-            Zahl("n", "Anzahl Scherflächen n", "", 1, 1, 10, 0, sichtbar=lambda w: w["art"] == fm.SCHUBARTEN[0]),
-            Profil(std="Rund"), Material(), Zahl("S", "erf. Sicherheit S", "", 1.5, 1, 5, 2),
-        ], lambda w: fm.schub(w["art"], w["F"], w["querschnitt"], w["werkstoff"], int(w["n"]), w["S"])),
-        ("Flächenpressung", "Pressung an ebenen Flächen und projizierten Flächen (Bolzen, Lager).", [
-            Auswahl("art", "Art", fm.PRESSUNGSARTEN),
-            Zahl("F", "Kraft F", "N", 10000, 1, 1e6, 0, log=True),
-            Zahl("b", "Breite b / Durchmesser d", "mm", 20, 0.5, 1000, 1, log=True),
-            Zahl("l", "Länge l", "mm", 30, 0.5, 2000, 1, log=True),
-            Zahl("pzul", "zulässige Pressung p_zul", "N/mm²", 100, 1, 1000, 0, log=True),
-        ], lambda w: fm.flaechenpressung(w["art"], w["F"], w["b"], w["l"], w["pzul"])),
-        ("Vergleichsspannung", "Von-Mises-Vergleichsspannung (GEH) mit Hauptspannungen und Mohrschem Kreis.", [
-            Zahl("sx", "Normalspannung σx", "N/mm²", 120, -1000, 1000, 1),
-            Zahl("sy", "Normalspannung σy", "N/mm²", 0, -1000, 1000, 1),
-            Zahl("tau", "Schubspannung τ", "N/mm²", 40, -600, 600, 1),
-            Material(), Zahl("S", "erf. Sicherheit S", "", 1.5, 1, 5, 2),
-        ], lambda w: fm.vergleichsspannung(w["sx"], w["sy"], w["tau"], w["werkstoff"], w["S"])),
-        ("Schrauben", "Vorspannkraft, Klemmkraft für Reibschluss und Anziehdrehmoment (vereinfacht nach VDI 2230).", [
-            Auswahl("g", "Gewinde", list(fm.GEWINDE.keys()), "M10"),
-            Auswahl("k", "Festigkeitsklasse", list(fm.FESTIGKEITSKLASSEN.keys()), "8.8"),
-            Zahl("FA", "axiale Betriebskraft (gesamt)", "N", 5000, 0, 1e6, 0),
-            Zahl("FQ", "Querkraft (gesamt)", "N", 3000, 0, 1e6, 0),
-            Zahl("n", "Anzahl Schrauben", "", 2, 1, 50, 0),
-            Zahl("i", "Anzahl Trennfugen", "", 1, 1, 6, 0),
-            Zahl("muT", "Reibzahl Trennfuge μT", "", 0.15, 0.05, 0.6, 2),
-            Zahl("aA", "Anziehfaktor αA", "", 1.6, 1.0, 4.0, 2),
-            Zahl("muG", "Reibzahl Gewinde/Kopf μG", "", 0.12, 0.06, 0.25, 2),
-        ], lambda w: fm.schraube(w["g"], w["k"], w["FA"], w["FQ"], int(w["n"]), w["muT"], int(w["i"]),
-                                 w["aA"], w["muG"], w["muG"])),
-        ("Wellen", "Vollwelle unter Biegung und Torsion, Vergleichsspannung und Mindestdurchmesser.", [
-            Zahl("P", "Leistung P", "kW", 7.5, 0.01, 5000, 2, log=True),
-            Zahl("n", "Drehzahl n", "1/min", 1450, 1, 30000, 0, log=True),
-            Zahl("Mb", "Biegemoment Mb", "N·m", 40, 0, 1e5, 1),
-            Zahl("d", "Wellendurchmesser d", "mm", 30, 3, 500, 1, log=True),
-            Material(std="E335"),
-            Zahl("a0", "Anstrengungsverhältnis α0", "", 0.7, 0.5, 1.0, 2),
-            Zahl("S", "erf. Sicherheit S", "", 2.0, 1, 5, 2),
-        ], lambda w: fm.welle(w["P"], w["n"], w["Mb"], w["d"], w["werkstoff"], w["a0"], w["S"])),
-        ("Passfedern", "Passfeder DIN 6885 Form A – Maße werden automatisch aus dem Wellendurchmesser gewählt.", [
-            Zahl("d", "Wellendurchmesser d", "mm", 40, 6.1, 130, 1),
-            Zahl("Mt", "Torsionsmoment Mt", "N·m", 200, 0.1, 50000, 1, log=True),
-            Zahl("l", "Passfederlänge l", "mm", 50, 5, 500, 0),
-            Zahl("pzul", "zulässige Pressung p_zul", "N/mm²", 90, 10, 300, 0),
-            Auswahl("anz", "Anzahl Passfedern", ["1", "2"]),
-        ], lambda w: fm.passfeder(w["d"], w["Mt"], w["l"], w["pzul"], int(w["anz"]))),
-        ("Zahnräder", "Stirnradpaar (gerade oder schräg verzahnt): Geometrie, Kräfte, Zahnfuß- und "
-                      "Flankentragfähigkeit, vereinfacht nach DIN 3990.", [
-            Zahl("P", "Leistung P", "kW", 5.5, 0.01, 5000, 2, log=True),
-            Zahl("n1", "Drehzahl Ritzel n1", "1/min", 1450, 1, 30000, 0, log=True),
-            Auswahl("m", "Normalmodul mn", [f"{x:g}" for x in fm.MODULREIHE], "2"),
-            Zahl("z1", "Zähnezahl Ritzel z1", "", 20, 6, 200, 0),
-            Zahl("z2", "Zähnezahl Rad z2", "", 61, 6, 400, 0),
-            Zahl("b", "Zahnbreite b", "mm", 25, 1, 1000, 1, log=True),
-            Zahl("beta", "Schrägungswinkel β", "°", 0, 0, 45, 1),
-            Auswahl("w1", "Werkstoff Ritzel", list(fm.ZAHNRADWERKSTOFFE), "16MnCr5 (einsatzgehärtet)"),
-            Auswahl("w2", "Werkstoff Rad", list(fm.ZAHNRADWERKSTOFFE), "42CrMo4 (flamm-/induktionsgehärtet)"),
-            Zahl("KA", "Anwendungsfaktor KA", "", 1.25, 1.0, 3.0, 2),
-            Zahl("Kv", "Dynamikfaktor Kv", "", 1.1, 1.0, 2.0, 2),
-            Zahl("SF", "erf. Sicherheit Fuß SF", "", 1.5, 1, 5, 2),
-            Zahl("SH", "erf. Sicherheit Flanke SH", "", 1.2, 0.8, 3, 2),
-        ], lambda w: fm.zahnrad(w["P"], w["n1"], float(w["m"]), round(w["z1"]), round(w["z2"]), w["b"],
-                                w["beta"], w["w1"], w["w2"], w["KA"], w["Kv"], w["SF"], w["SH"])),
-        ("Flächenträgheitsmomente", "Querschnittswerte für Rechteck, Rund, Rohr, I- und U-Profil.", [
-            Profil(),
-        ], lambda w: fm.querschnittswerte(w["querschnitt"].profil, w["querschnitt"].masse)),
-        ("Sicherheitsnachweis", "Allgemeiner Nachweis: vorhandene Spannung gegen Werkstoffkennwert.", [
-            Zahl("s", "vorhandene Spannung σ", "N/mm²", 120, 0.1, 2000, 1, log=True),
-            Auswahl("g", "Grenzwert", fm.GRENZEN), Material(),
-            Zahl("S", "erf. Sicherheit S", "", 1.5, 1, 10, 2),
-        ], lambda w: fm.sicherheitsnachweis(w["s"], w["g"], w["werkstoff"], w["S"])),
-    ]
+        tab.setFrameShape(QFrame.NoFrame)
+        lay.addWidget(_karte(tab), 1)
 
 
 # ---------------------------------------------------------------------------
 # Hauptfenster
 # ---------------------------------------------------------------------------
 
-STIL = """
-QWidget { font-size: 13px; }
-QListWidget { font-size: 14px; background: #f4f7fb; border: none; padding-top: 6px; }
-QListWidget::item { padding: 9px 12px; }
-QListWidget::item:selected { background: #1f6fb2; color: white; border-radius: 4px; }
-QLabel#seitentitel { font-size: 20px; font-weight: bold; color: #1f6fb2; }
-QGroupBox { font-weight: bold; border: 1px solid #d0d7de; border-radius: 6px; margin-top: 10px; padding-top: 12px; }
-QGroupBox::title { subcontrol-origin: margin; left: 10px; }
-QPushButton { padding: 6px 14px; background: #1f6fb2; color: white; border-radius: 4px; }
-QPushButton:disabled { background: #b0bec5; }
-QPushButton:hover { background: #185a91; }
-QTextBrowser { background: white; border: 1px solid #d0d7de; }
+STIL = f"""
+* {{ font-family: "Segoe UI", "Inter", "Helvetica Neue", Arial, sans-serif; font-size: 13px; color: {F['text']}; }}
+QMainWindow, QStackedWidget, QStackedWidget > QWidget {{ background: {F['hintergrund']}; }}
+
+/* Seitenleiste */
+QFrame#seitenleiste {{ background: {F['nav']}; }}
+QFrame#seitenleiste QLabel {{ color: #e2e8f0; background: transparent; }}
+QLabel#logo {{ font-size: 15px; font-weight: 700; }}
+QLabel#logo_unter {{ color: #94a3b8; font-size: 11px; }}
+QListWidget#navigation {{ background: transparent; border: none; outline: 0; color: #cbd5e1; }}
+QListWidget#navigation::item {{ padding: 7px 12px; margin: 1px 10px; border-radius: 7px; }}
+QListWidget#navigation::item:hover {{ background: #1e293b; }}
+QListWidget#navigation::item:selected {{ background: {F['akzent']}; color: white; }}
+QLineEdit#projekt {{ background: #1e293b; border: 1px solid #334155; color: #e2e8f0; border-radius: 7px;
+                     padding: 7px 10px; margin: 0 10px; }}
+
+/* Inhalt */
+QLabel#gruppe {{ color: {F['akzent']}; font-size: 11px; font-weight: 700; }}
+QLabel#seitentitel {{ font-size: 24px; font-weight: 700; }}
+QLabel#beschreibung {{ color: {F['grau']}; font-size: 13px; }}
+QFrame#karte {{ background: white; border: 1px solid {F['rand']}; border-radius: 12px; }}
+QFrame#karte QLabel {{ background: transparent; }}
+QWidget#formular, QScrollArea > QWidget > QWidget {{ background: white; }}
+QLabel#kartentitel {{ color: {F['grau']}; font-size: 11px; font-weight: 700; }}
+QLabel#feldname {{ color: #334155; }}
+QLabel#einheit, QLabel#hinweis {{ color: {F['grau']}; font-size: 12px; }}
+
+QPushButton {{ background: {F['akzent']}; color: white; border: none; border-radius: 8px;
+               padding: 9px 16px; font-weight: 600; }}
+QPushButton:hover {{ background: {F['akzent_dunkel']}; }}
+QPushButton:disabled {{ background: #cbd5e1; color: #f8fafc; }}
+QPushButton#sekundaer {{ background: white; color: {F['text']}; border: 1px solid {F['rand']}; }}
+QPushButton#sekundaer:hover {{ background: {F['flaeche']}; }}
+
+QDoubleSpinBox, QComboBox, QLineEdit {{ background: white; border: 1px solid #cbd5e1; border-radius: 7px;
+                                       padding: 5px 9px; min-height: 20px;
+                                       selection-background-color: {F['akzent']}; }}
+QDoubleSpinBox:focus, QComboBox:focus, QLineEdit:focus {{ border: 1px solid {F['akzent']}; }}
+QComboBox::drop-down {{ border: none; width: 22px; }}
+QComboBox QAbstractItemView {{ background: white; border: 1px solid {F['rand']};
+                               selection-background-color: {F['akzent_hell']}; selection-color: {F['text']};
+                               outline: 0; padding: 4px; }}
+
+QSlider::groove:horizontal {{ height: 4px; background: #e2e8f0; border-radius: 2px; }}
+QSlider::sub-page:horizontal {{ background: {F['akzent']}; border-radius: 2px; }}
+QSlider::handle:horizontal {{ background: white; border: 2px solid {F['akzent']}; width: 12px; height: 12px;
+                              margin: -6px 0; border-radius: 8px; }}
+QSlider::handle:horizontal:hover {{ background: {F['akzent_hell']}; }}
+
+QSplitter::handle {{ background: transparent; }}
+QTextBrowser {{ background: white; border: none; }}
+QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
+QScrollBar::handle:vertical {{ background: #cbd5e1; border-radius: 4px; min-height: 30px; }}
+QScrollBar::handle:vertical:hover {{ background: #94a3b8; }}
+QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 2px; }}
+QScrollBar::handle:horizontal {{ background: #cbd5e1; border-radius: 4px; min-width: 30px; }}
+QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
+QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
+
+QTableWidget {{ background: white; alternate-background-color: {F['flaeche']}; border: none;
+                selection-background-color: {F['akzent_hell']}; selection-color: {F['text']}; }}
+QHeaderView::section {{ background: white; color: {F['grau']}; font-weight: 700; border: none;
+                        border-bottom: 1px solid {F['rand']}; padding: 8px 6px; }}
+QStatusBar {{ background: white; color: {F['grau']}; border-top: 1px solid {F['rand']}; }}
+QToolTip {{ background: {F['nav']}; color: white; border: none; padding: 6px; }}
 """
 
 
@@ -572,34 +561,80 @@ class Hauptfenster(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Maschinenbau-Rechner")
-        self.resize(1400, 860)
+        self.resize(1440, 900)
         self.letzter_ordner = os.path.expanduser("~")
         zentral = QWidget()
         lay = QHBoxLayout(zentral)
         lay.setContentsMargins(0, 0, 0, 0)
-        links = QVBoxLayout()
+        lay.setSpacing(0)
+
+        # Seitenleiste
+        leiste = QFrame()
+        leiste.setObjectName("seitenleiste")
+        leiste.setFixedWidth(250)
+        links = QVBoxLayout(leiste)
+        links.setContentsMargins(0, 22, 0, 16)
+        links.setSpacing(4)
+        logo = QLabel("⚙  Maschinenbau-Rechner")
+        logo.setObjectName("logo")
+        unter = QLabel("Festigkeit · Maschinenelemente")
+        unter.setObjectName("logo_unter")
+        for w in (logo, unter):
+            w.setContentsMargins(22, 0, 12, 0)
+            links.addWidget(w)
+        links.addSpacing(14)
         self.liste = QListWidget()
-        self.liste.setFixedWidth(230)
+        self.liste.setObjectName("navigation")
+        self.liste.setFocusPolicy(Qt.NoFocus)
+        self.liste.setVerticalScrollMode(QListWidget.ScrollPerPixel)
         links.addWidget(self.liste, 1)
         self.projekt = QLineEdit()
+        self.projekt.setObjectName("projekt")
         self.projekt.setPlaceholderText("Projekt / Bearbeiter (für Export)")
         links.addWidget(self.projekt)
-        lay.addLayout(links)
-        trenn = QFrame()
-        trenn.setFrameShape(QFrame.VLine)
-        lay.addWidget(trenn)
+        lay.addWidget(leiste)
+
         self.stack = QStackedWidget()
         lay.addWidget(self.stack, 1)
-        for titel, beschr, params, fn in _seiten():
-            self.liste.addItem(QListWidgetItem(titel))
-            self.stack.addWidget(RechenSeite(titel, beschr, params, fn, self))
-        self.liste.addItem(QListWidgetItem("Werkstofftabelle"))
-        self.stack.addWidget(WerkstoffSeite())
-        self.liste.currentRowChanged.connect(self.stack.setCurrentIndex)
-        self.liste.setCurrentRow(0)
+        self._zeile_zu_seite: Dict[int, int] = {}
+
+        gruppe_alt = None
+        for s in seiten():
+            if s.gruppe != gruppe_alt:
+                self._kopf(s.gruppe)
+                gruppe_alt = s.gruppe
+            self._eintrag(s.titel, RechenSeite(s, self))
+        self._eintrag("Werkstofftabelle", WerkstoffSeite())
+
+        self.liste.currentRowChanged.connect(self._wechseln)
+        self.liste.setCurrentRow(min(self._zeile_zu_seite))
         self.setCentralWidget(zentral)
         self.statusBar().showMessage("Werte per Schieberegler oder Zahlenfeld ändern – das Ergebnis "
                                      "aktualisiert sich sofort.")
+
+    def _kopf(self, text):
+        if self.liste.count():
+            abstand = QListWidgetItem("")
+            abstand.setFlags(Qt.NoItemFlags)
+            abstand.setSizeHint(QSize(10, 8))
+            self.liste.addItem(abstand)
+        item = QListWidgetItem(text.upper())
+        item.setFlags(Qt.NoItemFlags)
+        f = QFont()
+        f.setPointSize(8)
+        f.setBold(True)
+        item.setFont(f)
+        item.setForeground(QColor("#64748b"))
+        self.liste.addItem(item)
+
+    def _eintrag(self, titel, widget):
+        self.liste.addItem(QListWidgetItem(titel))
+        self._zeile_zu_seite[self.liste.count() - 1] = self.stack.count()
+        self.stack.addWidget(widget)
+
+    def _wechseln(self, zeile):
+        if zeile in self._zeile_zu_seite:
+            self.stack.setCurrentIndex(self._zeile_zu_seite[zeile])
 
 
 def _deutsch(app):
@@ -619,9 +654,6 @@ def main():
     _deutsch(app)
     app.setStyle("Fusion")
     app.setStyleSheet(STIL)
-    f = QFont()
-    f.setPointSize(10)
-    app.setFont(f)
     fenster = Hauptfenster()
     fenster.show()
     sys.exit(app.exec())

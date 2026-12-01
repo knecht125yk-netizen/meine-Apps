@@ -4,7 +4,7 @@ Sammlung kleiner Programme. Jede App liegt in einem eigenen Ordner und hat dort 
 
 | App | Plattform | Kurzbeschreibung |
 |---|---|---|
-| [Maschinenbau-Rechner](maschinenbau-rechner/) | Windows (.exe) | Biegung, Knickung, Zug/Druck, Torsion, Schub, Flächenpressung, von Mises, Schrauben, Wellen, Passfedern, Zahnräder, Profile, Werkstoffe. Formeln werden angezeigt, Export als PDF und Word |
+| [Maschinenbau-Rechner](maschinenbau-rechner/) | Windows (.exe) **und** Web (Browser, ohne Installation) | Biegung, Knickung, Zug/Druck, Torsion, Schub, Flächenpressung, von Mises, Schrauben, Wellen, Passfedern, Zahnräder, Profile, Werkstoffe. Formeln werden angezeigt, Export als PDF und Word |
 | [Kassenbuch & Rechnungen](kassenbuch/) | Windows (.exe) | Kleinunternehmer (§ 19 UStG): Kunden, Artikel, Angebote → Rechnungen, fortlaufende Nummern, Kassenbuch, Export als PDF, CSV und Excel |
 | [Programmsperre](programmsperre/) | Windows (.exe) | Sperrt ausgewählte Programme per PIN (nicht den PC), läuft im Infobereich, Autostart |
 | [To-Do-Widget](todo-widget/) | Windows (.exe) | Schwebendes Symbol mit ausklappbarer To-Do-Liste (Priorität, Fälligkeit) |
@@ -19,8 +19,18 @@ Die EXE-Dateien baut GitHub automatisch, ohne dass am eigenen PC etwas installie
 
 Der Workflow (`.github/workflows/windows-build.yml`) führt vor dem Bauen die Tests jeder App aus.
 
-## Trainings-App online stellen
-Siehe [trainings-app/README.md](trainings-app/README.md). Der Workflow `pages.yml` veröffentlicht die App über GitHub Pages.
+## Web-Apps online (GitHub Pages)
+Der Workflow `.github/workflows/pages.yml` testet die Web-Apps und veröffentlicht sie gemeinsam über GitHub Pages:
+
+| Adresse | Inhalt |
+|---|---|
+| `https://knecht125yk-netizen.github.io/meine-Apps/` | Startseite mit Links |
+| `…/meine-Apps/maschinenbau-rechner/` | Maschinenbau-Rechner im Browser |
+| `…/meine-Apps/trainings-app/` | Trainings-App |
+
+**Einmalig einrichten:** im Repository unter **Settings → Pages → Build and deployment → Source** „**GitHub Actions**“ auswählen. Danach wird bei jeder Änderung im Standard-Branch automatisch neu veröffentlicht (oder manuell unter *Actions → Web-Apps testen & veröffentlichen → Run workflow*).
+
+> Das Repository ist öffentlich, damit ist auch die Seite öffentlich erreichbar. Die Rechner speichern oder senden keine Daten an einen Server.
 
 ## Entwickeln
 Für alle Windows-Apps: Python 3.11+ und `pip install -r requirements.txt` im jeweiligen Ordner, danach `python app.py`. Tests mit `python -m pytest`.
