@@ -220,3 +220,47 @@ def test_sicherheitsnachweis():
 def test_querschnittswerte_rechnung():
     r = f.querschnittswerte("Rohr", {"D": 40, "d": 30})
     assert r.wert("I_p") > 0
+
+
+# --- Zahnräder -------------------------------------------------------------
+
+def test_zahnrad_geradverzahnt():
+    r = f.zahnrad(5.5, 1450, 2, 20, 61, 25, 0, "16MnCr5 (einsatzgehärtet)", "42CrMo4 (vergütet)")
+    assert r.wert("u") == approx(61 / 20)
+    assert r.wert("d_1") == approx(40)
+    assert r.wert("d_a2") == approx(126)
+    assert r.wert("d_f1") == approx(35)
+    assert r.wert("a") == approx(81)
+    T1 = 9550 * 5.5 / 1450
+    assert r.wert("F_t") == approx(2 * T1 * 1000 / 40)
+    assert r.wert("F_r") == approx(r.wert("F_t") * math.tan(math.radians(20)))
+    assert r.wert("F_a") == approx(0, rel=1e-9) or abs(r.wert("F_a")) < 1e-9
+    assert r.wert("Z_E") == pytest.approx(189.8, abs=0.1)     # Stahl/Stahl
+    assert r.wert("Z_H") == pytest.approx(2.495, abs=0.002)   # β = 0, x = 0
+    assert 1.5 < r.wert(r"\varepsilon_\alpha") < 1.8          # typisch für z = 20/61
+    assert r.wert(r"\varepsilon_\beta") == approx(0, rel=1e-9) or r.wert(r"\varepsilon_\beta") < 1e-12
+    assert len(r.nachweise) == 4
+
+
+def test_zahnrad_schraeg_kraefte_und_geometrie():
+    r = f.zahnrad(10, 1000, 3, 25, 50, 40, 15, "C45E (vergütet)", "C45E (vergütet)")
+    mt = 3 / math.cos(math.radians(15))
+    assert r.wert("m_t") == approx(mt)
+    assert r.wert("d_2") == approx(50 * mt)
+    assert r.wert("F_a") == approx(r.wert("F_t") * math.tan(math.radians(15)))
+    assert r.wert(r"\varepsilon_\beta") == approx(40 * math.sin(math.radians(15)) / (3 * math.pi))
+    # Schrägverzahnung senkt die Flankenpressung gegenüber gerader Verzahnung
+    gerade = f.zahnrad(10, 1000, 3, 25, 50, 40, 0, "C45E (vergütet)", "C45E (vergütet)")
+    assert r.wert("F_t") < gerade.wert("F_t")
+
+
+def test_zahnrad_hinweise_und_fehler():
+    r = f.zahnrad(1, 1000, 2, 12, 40, 20, 0, "C45E (vergütet)", "C45E (vergütet)")
+    assert any("Unterschnitt" in h for h in r.hinweise)
+    with pytest.raises(ValueError):
+        f.zahnrad(1, 1000, 2, 4, 40, 20, 0, "C45E (vergütet)", "C45E (vergütet)")
+
+
+def test_zahnrad_ueberlast_nicht_erfuellt():
+    r = f.zahnrad(200, 500, 1, 20, 40, 10, 0, "EN-GJL-250 (Grauguss)", "EN-GJL-250 (Grauguss)")
+    assert not r.alle_erfuellt

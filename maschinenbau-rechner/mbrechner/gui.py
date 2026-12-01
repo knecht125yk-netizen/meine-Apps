@@ -521,6 +521,23 @@ def _seiten():
             Zahl("pzul", "zulässige Pressung p_zul", "N/mm²", 90, 10, 300, 0),
             Auswahl("anz", "Anzahl Passfedern", ["1", "2"]),
         ], lambda w: fm.passfeder(w["d"], w["Mt"], w["l"], w["pzul"], int(w["anz"]))),
+        ("Zahnräder", "Stirnradpaar (gerade oder schräg verzahnt): Geometrie, Kräfte, Zahnfuß- und "
+                      "Flankentragfähigkeit, vereinfacht nach DIN 3990.", [
+            Zahl("P", "Leistung P", "kW", 5.5, 0.01, 5000, 2, log=True),
+            Zahl("n1", "Drehzahl Ritzel n1", "1/min", 1450, 1, 30000, 0, log=True),
+            Auswahl("m", "Normalmodul mn", [f"{x:g}" for x in fm.MODULREIHE], "2"),
+            Zahl("z1", "Zähnezahl Ritzel z1", "", 20, 6, 200, 0),
+            Zahl("z2", "Zähnezahl Rad z2", "", 61, 6, 400, 0),
+            Zahl("b", "Zahnbreite b", "mm", 25, 1, 1000, 1, log=True),
+            Zahl("beta", "Schrägungswinkel β", "°", 0, 0, 45, 1),
+            Auswahl("w1", "Werkstoff Ritzel", list(fm.ZAHNRADWERKSTOFFE), "16MnCr5 (einsatzgehärtet)"),
+            Auswahl("w2", "Werkstoff Rad", list(fm.ZAHNRADWERKSTOFFE), "42CrMo4 (flamm-/induktionsgehärtet)"),
+            Zahl("KA", "Anwendungsfaktor KA", "", 1.25, 1.0, 3.0, 2),
+            Zahl("Kv", "Dynamikfaktor Kv", "", 1.1, 1.0, 2.0, 2),
+            Zahl("SF", "erf. Sicherheit Fuß SF", "", 1.5, 1, 5, 2),
+            Zahl("SH", "erf. Sicherheit Flanke SH", "", 1.2, 0.8, 3, 2),
+        ], lambda w: fm.zahnrad(w["P"], w["n1"], float(w["m"]), round(w["z1"]), round(w["z2"]), w["b"],
+                                w["beta"], w["w1"], w["w2"], w["KA"], w["Kv"], w["SF"], w["SH"])),
         ("Flächenträgheitsmomente", "Querschnittswerte für Rechteck, Rund, Rohr, I- und U-Profil.", [
             Profil(),
         ], lambda w: fm.querschnittswerte(w["querschnitt"].profil, w["querschnitt"].masse)),

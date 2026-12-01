@@ -25,7 +25,9 @@ def alle_rechnungen():
            f.flaechenpressung(f.PRESSUNGSARTEN[1], 1000, 10, 20, 100),
            f.vergleichsspannung(100, 20, 30, S235), f.schraube("M10", "8.8", 1000, 2000, 2),
            f.welle(5, 1000, 30, 30, S235), f.passfeder(40, 200, 50),
-           f.sicherheitsnachweis(100, f.GRENZEN[1], S235, 2)]
+           f.sicherheitsnachweis(100, f.GRENZEN[1], S235, 2),
+           f.zahnrad(5.5, 1450, 2, 20, 61, 25, 0, "16MnCr5 (einsatzgehärtet)", "42CrMo4 (vergütet)"),
+           f.zahnrad(10, 1000, 3, 25, 50, 40, 15, "C45E (vergütet)", "C45E (vergütet)")]
     rs += [f.querschnittswerte(p, berechne(p, {"b": 20, "h": 40, "d": 20, "D": 40, "s": 5, "t": 8}).masse)
            for p in ("Rechteck", "Rund", "Rohr", "I-Profil", "U-Profil")]
     return rs
@@ -38,7 +40,7 @@ def test_alle_formeln_sind_gueltiges_mathtext():
             mathtext.math_to_image(f"${latex}$", io.BytesIO(), prop=FontProperties(size=12), format="png")
 
 
-@pytest.mark.parametrize("idx", [0, 4, 9, 13, 16])
+@pytest.mark.parametrize("idx", [0, 4, 9, 13, 16, 21, 22])
 def test_export_pdf_und_docx(tmp_path, idx):
     r = alle_rechnungen()[idx]
     als_pdf(r, str(tmp_path / "r.pdf"))

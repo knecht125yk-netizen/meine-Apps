@@ -564,6 +564,185 @@ def passfeder(d: float, Mt: float, l: float, p_zul: float = 90.0, anzahl: int = 
 
 
 # ---------------------------------------------------------------------------
+# Zahnräder – Stirnradpaar, vereinfacht nach DIN 3990
+# ---------------------------------------------------------------------------
+
+# Zahnradwerkstoff -> (E, ν, σ_Hlim, σ_Flim) in N/mm²; Richtwerte Qualität MQ,
+# Stahl mit E = 206000 N/mm² wie in DIN 3990 (ergibt Z_E = 189,8 für Stahl/Stahl)
+ZAHNRADWERKSTOFFE = {
+    "EN-GJL-250 (Grauguss)": (110000, 0.25, 360, 70),
+    "EN-GJS-600 (Sphäroguss)": (169000, 0.28, 560, 220),
+    "E335 (normalgeglüht)": (206000, 0.30, 470, 210),
+    "C45E (vergütet)": (206000, 0.30, 600, 220),
+    "42CrMo4 (vergütet)": (206000, 0.30, 730, 300),
+    "34CrNiMo6 (vergütet)": (206000, 0.30, 800, 320),
+    "42CrMo4 (flamm-/induktionsgehärtet)": (206000, 0.30, 1100, 350),
+    "31CrMoV9 (nitriert)": (206000, 0.30, 1200, 400),
+    "16MnCr5 (einsatzgehärtet)": (206000, 0.30, 1470, 430),
+    "18CrNiMo7-6 (einsatzgehärtet)": (206000, 0.30, 1500, 500),
+}
+
+
+# Moduln nach DIN 780, Reihe 1
+MODULREIHE = [0.5, 0.6, 0.8, 1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 16, 20, 25]
+
+
+def zahnrad(P_kW: float, n1: float, m: float, z1: int, z2: int, b: float, beta_grad: float,
+            wst1: str, wst2: str, K_A: float = 1.25, K_v: float = 1.1,
+            SF_erf: float = 1.5, SH_erf: float = 1.2) -> Rechnung:
+    """Stirnradpaar mit Evolventen-Nullverzahnung (x = 0, α_n = 20°).
+
+    P in kW, n1 (Ritzel) in 1/min, Normalmodul m und Zahnbreite b in mm, β in Grad.
+    """
+    z1, z2 = int(z1), int(z2)
+    if z1 < 6 or z2 < 6:
+        raise ValueError("Zähnezahlen müssen mindestens 6 sein.")
+    if not 0 <= beta_grad <= 45:
+        raise ValueError("Schrägungswinkel β muss zwischen 0° und 45° liegen.")
+    E1, nu1, sH1, sF1 = ZAHNRADWERKSTOFFE[wst1]
+    E2, nu2, sH2, sF2 = ZAHNRADWERKSTOFFE[wst2]
+
+    r = Rechnung("Zahnräder – Stirnradpaar")
+    r.eingabe("Leistung", "P", P_kW, "kW")
+    r.eingabe("Drehzahl Ritzel", "n_1", n1, "1/min")
+    r.eingabe("Normalmodul", "m_n", m, "mm")
+    r.eingabe("Zähnezahl Ritzel / Rad", "z_1 / z_2", f"{z1} / {z2}")
+    r.eingabe("Zahnbreite", "b", b, "mm")
+    r.eingabe("Schrägungswinkel", "β", beta_grad, "°")
+    r.eingabe("Normaleingriffswinkel", "α_n", 20, "°")
+    r.eingabe("Werkstoff Ritzel", "", f"{wst1} (σ_Hlim = {fmt(sH1)}, σ_Flim = {fmt(sF1)} N/mm²)")
+    r.eingabe("Werkstoff Rad", "", f"{wst2} (σ_Hlim = {fmt(sH2)}, σ_Flim = {fmt(sF2)} N/mm²)")
+    r.eingabe("Anwendungsfaktor / Dynamikfaktor", "K_A / K_v", f"{fmt(K_A)} / {fmt(K_v)}")
+    r.eingabe("erf. Sicherheit Fuß / Flanke", "S_F / S_H", f"{fmt(SF_erf)} / {fmt(SH_erf)}")
+
+    beta = math.radians(beta_grad)
+    an = math.radians(20)
+
+    # -- Geometrie ----------------------------------------------------------
+    u = r.schritt("Übersetzung", r"u = i = \frac{z_2}{z_1}", "u", z2 / z1, "", f"u = {z2} / {z1}")
+    n2 = r.schritt("Drehzahl Rad", r"n_2 = \frac{n_1}{u}", "n_2", n1 / u, "1/min")
+    mt = r.schritt("Stirnmodul", r"m_t = \frac{m_n}{\cos\beta}", "m_t", m / math.cos(beta), "mm")
+    at = math.atan(math.tan(an) / math.cos(beta))
+    r.schritt("Stirneingriffswinkel", r"\alpha_t = \arctan\left(\frac{\tan\alpha_n}{\cos\beta}\right)",
+              r"\alpha_t", math.degrees(at), "°")
+    d1 = r.schritt("Teilkreisdurchmesser Ritzel", r"d_1 = m_t\,z_1", "d_1", mt * z1, "mm",
+                   f"d1 = {fmt(mt)} · {z1}")
+    d2 = r.schritt("Teilkreisdurchmesser Rad", r"d_2 = m_t\,z_2", "d_2", mt * z2, "mm",
+                   f"d2 = {fmt(mt)} · {z2}")
+    da1 = r.schritt("Kopfkreisdurchmesser Ritzel", r"d_{a1} = d_1 + 2\,m_n", "d_a1", d1 + 2 * m, "mm")
+    da2 = r.schritt("Kopfkreisdurchmesser Rad", r"d_{a2} = d_2 + 2\,m_n", "d_a2", d2 + 2 * m, "mm")
+    df1 = r.schritt("Fußkreisdurchmesser Ritzel", r"d_{f1} = d_1 - 2{,}5\,m_n", "d_f1", d1 - 2.5 * m, "mm")
+    df2 = r.schritt("Fußkreisdurchmesser Rad", r"d_{f2} = d_2 - 2{,}5\,m_n", "d_f2", d2 - 2.5 * m, "mm")
+    db1, db2 = d1 * math.cos(at), d2 * math.cos(at)
+    a = r.schritt("Achsabstand", r"a = \frac{d_1 + d_2}{2}", "a", (d1 + d2) / 2, "mm")
+    eps_a = r.schritt("Profilüberdeckung",
+                      r"\varepsilon_\alpha = \frac{\sqrt{d_{a1}^2 - d_{b1}^2} + \sqrt{d_{a2}^2 - d_{b2}^2}"
+                      r" - 2\,a\,\sin\alpha_t}{2\,\pi\,m_t\,\cos\alpha_t}",
+                      r"\varepsilon_\alpha",
+                      (math.sqrt(da1 ** 2 - db1 ** 2) + math.sqrt(da2 ** 2 - db2 ** 2) - 2 * a * math.sin(at))
+                      / (2 * math.pi * mt * math.cos(at)), "",
+                      f"mit d_b = d · cos α_t: d_b1 = {fmt(db1)} mm, d_b2 = {fmt(db2)} mm")
+    eps_b = r.schritt("Sprungüberdeckung", r"\varepsilon_\beta = \frac{b\,\sin\beta}{\pi\,m_n}",
+                      r"\varepsilon_\beta", b * math.sin(beta) / (math.pi * m), "")
+
+    # -- Kräfte -------------------------------------------------------------
+    T1 = r.schritt("Drehmoment Ritzel", r"T_1 = 9550 \cdot \frac{P}{n_1}", "T_1", 9550 * P_kW / n1, "N·m",
+                   f"T1 = 9550 · {fmt(P_kW)} / {fmt(n1)}")
+    r.schritt("Drehmoment Rad (verlustfrei)", r"T_2 = T_1\,u", "T_2", T1 * u, "N·m")
+    Ft = r.schritt("Umfangskraft", r"F_t = \frac{2\,T_1}{d_1}", "F_t", 2 * T1 * 1000 / d1, "N",
+                   f"Ft = 2 · {fmt(T1 * 1000)} N·mm / {fmt(d1)} mm")
+    Fr = r.schritt("Radialkraft", r"F_r = F_t\,\tan\alpha_t", "F_r", Ft * math.tan(at), "N")
+    Fa = r.schritt("Axialkraft", r"F_a = F_t\,\tan\beta", "F_a", Ft * math.tan(beta), "N")
+    v = r.schritt("Umfangsgeschwindigkeit", r"v = \frac{\pi\,d_1\,n_1}{60000}", "v",
+                  math.pi * d1 * n1 / 60000, "m/s")
+    K = K_A * K_v
+
+    # -- Zahnfuß ------------------------------------------------------------
+    zn1 = z1 / math.cos(beta) ** 3
+    zn2 = z2 / math.cos(beta) ** 3
+    r.schritt("Ersatzzähnezahl Ritzel", r"z_{n1} = \frac{z_1}{\cos^3\beta}", "z_n1", zn1, "")
+    r.schritt("Ersatzzähnezahl Rad", r"z_{n2} = \frac{z_2}{\cos^3\beta}", "z_n2", zn2, "")
+    YFS1 = r.schritt("Kopffaktor Ritzel (x = 0)", r"Y_{FS1} = 3{,}47 + \frac{13{,}2}{z_{n1}}", "Y_FS1",
+                     3.47 + 13.2 / zn1, "")
+    YFS2 = r.schritt("Kopffaktor Rad (x = 0)", r"Y_{FS2} = 3{,}47 + \frac{13{,}2}{z_{n2}}", "Y_FS2",
+                     3.47 + 13.2 / zn2, "")
+    Ye = r.schritt("Überdeckungsfaktor (Fuß)", r"Y_\varepsilon = 0{,}25 + \frac{0{,}75}{\varepsilon_\alpha}",
+                   r"Y_\varepsilon", 0.25 + 0.75 / eps_a, "")
+    Yb = r.schritt("Schrägenfaktor (Fuß)",
+                   r"Y_\beta = 1 - \varepsilon_\beta\,\frac{\beta}{120^\circ}\quad(\varepsilon_\beta \leq 1,\ \beta \leq 30^\circ)",
+                   r"Y_\beta", 1 - min(eps_b, 1.0) * min(beta_grad, 30) / 120, "")
+    basis = Ft / (b * m) * Ye * Yb * K
+    sF1v = r.schritt("Zahnfußspannung Ritzel",
+                     r"\sigma_{F1} = \frac{F_t}{b\,m_n}\,Y_{FS1}\,Y_\varepsilon\,Y_\beta\,K_A\,K_v",
+                     r"\sigma_F1", basis * YFS1, "N/mm²",
+                     f"σF1 = {fmt(Ft)} / ({fmt(b)} · {fmt(m)}) · {fmt(YFS1)} · {fmt(Ye)} · {fmt(Yb)} · {fmt(K)}")
+    sF2v = r.schritt("Zahnfußspannung Rad",
+                     r"\sigma_{F2} = \sigma_{F1}\,\frac{Y_{FS2}}{Y_{FS1}}", r"\sigma_F2", basis * YFS2, "N/mm²")
+
+    # -- Zahnflanke ---------------------------------------------------------
+    ZE = r.schritt("Elastizitätsfaktor",
+                   r"Z_E = \sqrt{\frac{1}{\pi\left(\frac{1-\nu_1^2}{E_1} + \frac{1-\nu_2^2}{E_2}\right)}}",
+                   "Z_E", math.sqrt(1 / (math.pi * ((1 - nu1 ** 2) / E1 + (1 - nu2 ** 2) / E2))), "√(N/mm²)")
+    bb = math.atan(math.tan(beta) * math.cos(at))
+    ZH = r.schritt("Zonenfaktor (x = 0)",
+                   r"Z_H = \sqrt{\frac{2\,\cos\beta_b}{\cos^2\alpha_t\,\tan\alpha_t}}", "Z_H",
+                   math.sqrt(2 * math.cos(bb) / (math.cos(at) ** 2 * math.tan(at))), "",
+                   f"mit β_b = arctan(tan β · cos α_t) = {fmt(math.degrees(bb))}°")
+    if eps_b < 1:
+        Ze_wert = math.sqrt((4 - eps_a) / 3 * (1 - eps_b) + eps_b / eps_a)
+        Ze_formel = (r"Z_\varepsilon = \sqrt{\frac{4 - \varepsilon_\alpha}{3}\,(1 - \varepsilon_\beta)"
+                     r" + \frac{\varepsilon_\beta}{\varepsilon_\alpha}}")
+    else:
+        Ze_wert = math.sqrt(1 / eps_a)
+        Ze_formel = r"Z_\varepsilon = \sqrt{\frac{1}{\varepsilon_\alpha}}\quad(\varepsilon_\beta \geq 1)"
+    Ze = r.schritt("Überdeckungsfaktor (Flanke)", Ze_formel, r"Z_\varepsilon", Ze_wert, "")
+    Zb = r.schritt("Schrägenfaktor (Flanke)", r"Z_\beta = \sqrt{\cos\beta}", r"Z_\beta",
+                   math.sqrt(math.cos(beta)), "")
+    sH = r.schritt("Flankenpressung (Hertz)",
+                   r"\sigma_H = Z_E\,Z_H\,Z_\varepsilon\,Z_\beta\,\sqrt{\frac{F_t}{b\,d_1}\,\frac{u+1}{u}\,K_A\,K_v}",
+                   r"\sigma_H",
+                   ZE * ZH * Ze * Zb * math.sqrt(Ft / (b * d1) * (u + 1) / u * K), "N/mm²")
+
+    # -- Nachweise ----------------------------------------------------------
+    inf = float("inf")
+    SF1 = 2 * sF1 / sF1v if sF1v else inf
+    SF2 = 2 * sF2 / sF2v if sF2v else inf
+    SH1 = sH1 / sH if sH else inf
+    SH2 = sH2 / sH if sH else inf
+    r.nachweis("Zahnfuß Ritzel", SF1, SF_erf, r"S_{F1} = \frac{\sigma_{Flim1}\,Y_{ST}}{\sigma_{F1}}",
+               f"S = {fmt(sF1)} · 2 / {fmt(sF1v)}")
+    r.nachweis("Zahnfuß Rad", SF2, SF_erf, r"S_{F2} = \frac{\sigma_{Flim2}\,Y_{ST}}{\sigma_{F2}}",
+               f"S = {fmt(sF2)} · 2 / {fmt(sF2v)}")
+    r.nachweis("Zahnflanke Ritzel (Grübchen)", SH1, SH_erf, r"S_{H1} = \frac{\sigma_{Hlim1}}{\sigma_H}",
+               f"S = {fmt(sH1)} / {fmt(sH)}")
+    r.nachweis("Zahnflanke Rad (Grübchen)", SH2, SH_erf, r"S_{H2} = \frac{\sigma_{Hlim2}}{\sigma_H}",
+               f"S = {fmt(sH2)} / {fmt(sH)}")
+
+    # -- Hinweise -----------------------------------------------------------
+    if zn1 < 17:
+        r.hinweise.append(f"Ersatzzähnezahl z_n1 = {fmt(zn1)} < 17: Unterschnitt am Ritzel. "
+                          "Profilverschiebung (x > 0) oder mehr Zähne vorsehen.")
+    if eps_a < 1.1:
+        r.hinweise.append(f"Profilüberdeckung ε_α = {fmt(eps_a)} < 1,1: kein sicherer Eingriff.")
+    if b / d1 > 1.2:
+        r.hinweise.append(f"Breitenverhältnis b/d1 = {fmt(b / d1)} > 1,2: hohe Breitenlastverteilung (K_Hβ) zu erwarten.")
+    if math.gcd(z1, z2) > 1:
+        r.hinweise.append(f"z1 und z2 haben den gemeinsamen Teiler {math.gcd(z1, z2)}: "
+                          "teilerfremde Zähnezahlen verteilen den Verschleiß gleichmäßiger.")
+    if v > 20:
+        r.hinweise.append(f"Umfangsgeschwindigkeit {fmt(v)} m/s: K_v prüfen, hohe Verzahnungsqualität und "
+                          "Einspritzschmierung nötig.")
+    r.hinweise.append("Vereinfacht nach DIN 3990 (Nullverzahnung, Y_ST = 2, K_Fα = K_Hα = K_Fβ = K_Hβ = 1, "
+                      "Lebensdauer- und Schmierfaktoren = 1). Werkstoffwerte sind Richtwerte der Qualität MQ.")
+    r.hinweise.append("Übliche Mindestsicherheiten: Zahnfuß S_F ≥ 1,4…2,0, Zahnflanke S_H ≥ 1,0…1,3.")
+
+    r.plot = {"typ": "zahnrad", "z1": z1, "z2": z2, "mn": m, "d1": d1, "d2": d2, "a": a,
+              "sicherheiten": {"S_F1": SF1, "S_F2": SF2, "S_H1": SH1, "S_H2": SH2},
+              "erf": {"S_F1": SF_erf, "S_F2": SF_erf, "S_H1": SH_erf, "S_H2": SH_erf}}
+    return r
+
+
+# ---------------------------------------------------------------------------
 # Querschnittswerte und allgemeiner Sicherheitsnachweis
 # ---------------------------------------------------------------------------
 
