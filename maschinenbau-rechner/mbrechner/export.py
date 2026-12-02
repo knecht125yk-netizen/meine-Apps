@@ -1,13 +1,41 @@
-"""Export einer Rechnung als PDF (reportlab) und Word (python-docx)."""
+"""Export einer Rechnung als PDF (reportlab) und Word (python-docx).
+
+Mit ``teile`` lässt sich wählen, welche Abschnitte exportiert werden (siehe TEILE).
+Jede Seite trägt Logo und Programmname im Kopf und „Seite X von Y“ in der Fußzeile.
+"""
 from __future__ import annotations
 
 import datetime as _dt
 import io
+from pathlib import Path
+from typing import Iterable, Optional
 
-from .darstellung import diagramm_png, formel_png
+from . import COPYRIGHT, NAME
+from .legende import anzeige_teile, erklaerungen
 from .rechnung import Rechnung, fmt
 
-PROGRAMM = "Maschinenbau-Rechner"
+PROGRAMM = NAME
+LOGO = Path(__file__).with_name("logo.png")
+
+# Exportierbare Abschnitte: (Schlüssel, Bezeichnung)
+TEILE = [
+    ("eingaben", "Eingaben"),
+    ("ergebnis", "Ergebnis (Kennwerte und Nachweis)"),
+    ("rechenweg", "Rechenweg"),
+    ("tabelle", "Übersichtstabelle"),
+    ("diagramm", "Diagramm / Skizze"),
+    ("hinweise", "Hinweise"),
+    ("formelzeichen", "Formelzeichen-Erklärung"),
+]
+ALLE_TEILE = [k for k, _ in TEILE]
+
+
+def verfuegbare_teile(r: Rechnung):
+    """Nur Abschnitte, die diese Rechnung auch hat."""
+    da = {"eingaben": bool(r.eingaben), "ergebnis": bool(r.nachweise or r.kennwerte),
+          "rechenweg": bool(r.schritte), "tabelle": bool(r.tabelle), "diagramm": bool(r.plot),
+          "hinweise": bool(r.hinweise), "formelzeichen": bool(_formelzeichen(r))}
+    return [(k, t) for k, t in TEILE if da[k]]
 
 
 def _datum():
@@ -20,20 +48,38 @@ def _bildgroesse(png: bytes):
         return im.size
 
 
+def _formelzeichen(r: Rechnung):
+    """Alle Formelzeichen der Rechnung mit Erklärung, ohne Doppelte."""
+    gesehen, out = set(), []
+    for x in list(r.schritte) + list(r.nachweise):
+        for key, _, text in erklaerungen(x.formel, r.kontext):
+            if key not in gesehen:
+                gesehen.add(key)
+                out.append((anzeige_teile(key), text))
+    return out
+
+
+def _auswahl(teile: Optional[Iterable[str]]):
+    return set(ALLE_TEILE if teile is None else teile)
+
+
 # ---------------------------------------------------------------------------
 # PDF
 # ---------------------------------------------------------------------------
 
-def als_pdf(r: Rechnung, pfad: str, projekt: str = ""):
+def als_pdf(r: Rechnung, pfad: str, projekt: str = "", teile: Optional[Iterable[str]] = None):
+    from .darstellung import diagramm_png, formel_png   # erst hier: matplotlib wird im Browser spät geladen
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
     from reportlab.lib.units import mm
-    from reportlab.platypus import (Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
-                                    KeepTogether)
+    from reportlab.pdfgen import canvas as rl_canvas
+    from reportlab.platypus import (Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table,
+                                    TableStyle)
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.ttfonts import TTFont
 
+    teile = _auswahl(teile)
     font, font_b = "Helvetica", "Helvetica-Bold"
     # Unicode-Schrift (für σ, τ, ², ≥ …) – DejaVu liegt matplotlib bei
     try:
@@ -46,12 +92,13 @@ def als_pdf(r: Rechnung, pfad: str, projekt: str = ""):
     except Exception:
         pass
 
+    blau = colors.HexColor("#2563eb")
     st = getSampleStyleSheet()
     normal = ParagraphStyle("n", parent=st["Normal"], fontName=font, fontSize=9.5, leading=12)
     klein = ParagraphStyle("k", parent=normal, fontSize=8, textColor=colors.grey)
     h1 = ParagraphStyle("h1", parent=st["Heading1"], fontName=font_b, fontSize=16, spaceAfter=4)
     h2 = ParagraphStyle("h2", parent=st["Heading2"], fontName=font_b, fontSize=12, spaceBefore=10,
-                        spaceAfter=4, textColor=colors.HexColor("#2563eb"))
+                        spaceAfter=4, textColor=blau)
 
     def formelbild(latex, max_b=110 * mm, hoehe_skala=0.24):
         png = formel_png(latex, 15, 200)
@@ -63,35 +110,41 @@ def als_pdf(r: Rechnung, pfad: str, projekt: str = ""):
             b = max_b
         return Image(io.BytesIO(png), width=b, height=hh)
 
+    def tabellenstil(kopf=True):
+        s = [("FONT", (0, 0), (-1, -1), font, 9), ("GRID", (0, 0), (-1, -1), 0.3, colors.lightgrey),
+             ("VALIGN", (0, 0), (-1, -1), "MIDDLE")]
+        if kopf:
+            s += [("FONT", (0, 0), (-1, 0), font_b, 9), ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eff6ff"))]
+        return s
+
+    nr = [0]
+
+    def ueberschrift(text):
+        nr[0] += 1
+        return Paragraph(f"{nr[0]}. {text}", h2)
+
     elemente = [Paragraph(r.titel, h1),
-                Paragraph(f"{PROGRAMM} · erstellt am {_datum()}" + (f" · {projekt}" if projekt else ""), klein),
+                Paragraph(f"erstellt am {_datum()}" + (f" · {projekt}" if projekt else ""), klein),
                 Spacer(1, 6)]
 
-    elemente.append(Paragraph("1. Eingaben", h2))
-    daten = [["Größe", "Symbol", "Wert"]] + [[e.name, e.symbol, e.text()] for e in r.eingaben]
-    t = Table(daten, colWidths=[75 * mm, 25 * mm, 70 * mm])
-    t.setStyle(TableStyle([
-        ("FONT", (0, 0), (-1, -1), font, 9), ("FONT", (0, 0), (-1, 0), font_b, 9),
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eff6ff")),
-        ("GRID", (0, 0), (-1, -1), 0.3, colors.lightgrey), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-    ]))
-    elemente.append(t)
+    if "eingaben" in teile and r.eingaben:
+        elemente.append(ueberschrift("Eingaben"))
+        daten = [["Größe", "Symbol", "Wert"]] + [[e.name, e.symbol, e.text()] for e in r.eingaben]
+        t = Table(daten, colWidths=[75 * mm, 25 * mm, 70 * mm])
+        t.setStyle(TableStyle(tabellenstil()))
+        elemente.append(t)
 
-    elemente.append(Paragraph("2. Berechnung", h2))
-    for i, s in enumerate(r.schritte, 1):
-        zeilen = [[Paragraph(f"<b>2.{i} {s.beschreibung}</b>", normal), ""],
-                  [formelbild(s.formel), Paragraph(f"<b>{s.ergebnis_text()}</b>", normal)]]
-        if s.eingesetzt:
-            zeilen.append([Paragraph(s.eingesetzt, klein), ""])
-        tb = Table(zeilen, colWidths=[120 * mm, 50 * mm])
-        tb.setStyle(TableStyle([("SPAN", (0, 0), (1, 0)), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                                ("ALIGN", (1, 1), (1, 1), "RIGHT"),
-                                ("LINEBELOW", (0, -1), (-1, -1), 0.3, colors.lightgrey),
-                                ("BOTTOMPADDING", (0, -1), (-1, -1), 5)]))
-        elemente.append(KeepTogether(tb))
-
-    if r.nachweise:
-        elemente.append(Paragraph("3. Nachweis", h2))
+    if "ergebnis" in teile and (r.kennwerte or r.nachweise):
+        elemente.append(ueberschrift("Ergebnis"))
+        if r.kennwerte:
+            zellen = [[Paragraph(f"<font size=8 color='#64748b'>{k}</font><br/><b>{v}</b>", normal)
+                       for k, v in r.kennwerte]]
+            t = Table(zellen, colWidths=[170 * mm / len(r.kennwerte)] * len(r.kennwerte))
+            t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#eff6ff")),
+                                   ("BOX", (0, 0), (-1, -1), 0.3, colors.HexColor("#bfdbfe")),
+                                   ("INNERGRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#bfdbfe")),
+                                   ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6)]))
+            elemente += [t, Spacer(1, 6)]
         for n in r.nachweise:
             farbe = "#16a34a" if n.erfuellt else "#dc2626"
             zeilen = [[Paragraph(f"<b>{n.beschreibung}</b>", normal), ""],
@@ -101,18 +154,31 @@ def als_pdf(r: Rechnung, pfad: str, projekt: str = ""):
             tb = Table(zeilen, colWidths=[80 * mm, 90 * mm])
             tb.setStyle(TableStyle([("SPAN", (0, 0), (1, 0)), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                                     ("BOX", (0, 0), (-1, -1), 0.8, colors.HexColor(farbe))]))
-            elemente.append(KeepTogether(tb))
-            elemente.append(Spacer(1, 4))
+            elemente += [KeepTogether(tb), Spacer(1, 4)]
 
-    if r.tabelle:
+    if "rechenweg" in teile and r.schritte:
+        elemente.append(ueberschrift("Rechenweg"))
+        for i, s in enumerate(r.schritte, 1):
+            zeilen = [[Paragraph(f"<b>{nr[0]}.{i} {s.beschreibung}</b>", normal), ""],
+                      [formelbild(s.formel), Paragraph(f"<b>{s.ergebnis_text()}</b>", normal)]]
+            if s.eingesetzt:
+                zeilen.append([Paragraph(s.eingesetzt, klein), ""])
+            tb = Table(zeilen, colWidths=[120 * mm, 50 * mm])
+            tb.setStyle(TableStyle([("SPAN", (0, 0), (1, 0)), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                                    ("ALIGN", (1, 1), (1, 1), "RIGHT"),
+                                    ("LINEBELOW", (0, -1), (-1, -1), 0.3, colors.lightgrey),
+                                    ("BOTTOMPADDING", (0, -1), (-1, -1), 5)]))
+            elemente.append(KeepTogether(tb))
+
+    if "tabelle" in teile and r.tabelle:
         tab = r.tabelle
-        elemente.append(Paragraph(tab["titel"], h2))
+        elemente.append(ueberschrift(tab["titel"]))
         daten = [tab["spalten"]] + tab["zeilen"]
         breite = 170 * mm / len(tab["spalten"])
         tt = Table(daten, colWidths=[breite] * len(tab["spalten"]), repeatRows=1)
         stil = [("FONT", (0, 0), (-1, -1), font, 8.5), ("FONT", (0, 0), (-1, 0), font_b, 8.5),
                 ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eff6ff")),
-                ("ALIGN", (2, 0), (-1, -1), "RIGHT"),
+                ("ALIGN", (2 if len(tab["spalten"]) > 3 else 1, 0), (-1, -1), "RIGHT"),
                 ("LINEBELOW", (0, 0), (-1, -1), 0.3, colors.lightgrey)]
         if tab.get("markiert") is not None:
             z = tab["markiert"] + 1
@@ -121,60 +187,138 @@ def als_pdf(r: Rechnung, pfad: str, projekt: str = ""):
         tt.setStyle(TableStyle(stil))
         elemente.append(tt)
 
-    if r.hinweise:
-        elemente.append(Paragraph("Hinweise", h2))
+    if "diagramm" in teile and r.plot:
+        png = diagramm_png(r.plot)
+        if png:
+            elemente.append(ueberschrift("Diagramm / Skizze"))
+            w, h = _bildgroesse(png)
+            b = 165 * mm
+            elemente.append(Image(io.BytesIO(png), width=b, height=b * h / w))
+
+    if "hinweise" in teile and r.hinweise:
+        elemente.append(ueberschrift("Hinweise"))
         for h in r.hinweise:
             elemente.append(Paragraph("• " + h, normal))
 
-    png = diagramm_png(r.plot)
-    if png:
-        elemente.append(Paragraph("Diagramm / Skizze", h2))
-        w, h = _bildgroesse(png)
-        b = 165 * mm
-        elemente.append(Image(io.BytesIO(png), width=b, height=b * h / w))
+    zeichen = _formelzeichen(r) if "formelzeichen" in teile else []
+    if zeichen:
+        elemente.append(ueberschrift("Formelzeichen"))
+        t = Table([["Zeichen", "Bedeutung"]] +
+                  [[Paragraph(f"{b}<sub>{i}</sub>" if i else b, normal), Paragraph(txt, normal)]
+                   for (b, i), txt in zeichen],
+                  colWidths=[30 * mm, 140 * mm], repeatRows=1)
+        t.setStyle(TableStyle(tabellenstil()))
+        elemente.append(t)
 
-    def fusszeile(c, doc):
-        c.saveState()
-        c.setFont(font, 7.5)
-        c.setFillColor(colors.grey)
-        c.drawString(20 * mm, 10 * mm, f"{PROGRAMM} – {r.titel}")
-        c.drawRightString(190 * mm, 10 * mm, f"Seite {doc.page}")
-        c.restoreState()
+    titel = r.titel
+
+    class SeitenCanvas(rl_canvas.Canvas):
+        """Merkt sich alle Seiten und zeichnet Kopf/Fuß erst am Ende – für „Seite X von Y“."""
+
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            self._seiten = []
+
+        def showPage(self):
+            self._seiten.append(dict(self.__dict__))
+            self._startPage()
+
+        def save(self):
+            gesamt = len(self._seiten)
+            for zustand in self._seiten:
+                self.__dict__.update(zustand)
+                self._kopf_fuss(gesamt)
+                super().showPage()
+            super().save()
+
+        def _kopf_fuss(self, gesamt):
+            b, h = A4
+            self.saveState()
+            if LOGO.exists():
+                self.drawImage(str(LOGO), 20 * mm, h - 17 * mm, 8 * mm, 8 * mm, mask="auto")
+            self.setFont(font_b, 11)
+            self.setFillColor(colors.HexColor("#0f172a"))
+            self.drawString(30.5 * mm, h - 13.5 * mm, PROGRAMM)
+            self.setFont(font, 8)
+            self.setFillColor(colors.grey)
+            if projekt:
+                self.drawRightString(b - 20 * mm, h - 13.5 * mm, projekt)
+            self.setStrokeColor(colors.HexColor("#e2e8f0"))
+            self.line(20 * mm, h - 19.5 * mm, b - 20 * mm, h - 19.5 * mm)
+            self.line(20 * mm, 14 * mm, b - 20 * mm, 14 * mm)
+            self.setFont(font, 7.5)
+            self.drawString(20 * mm, 10 * mm, f"{PROGRAMM} · {COPYRIGHT} · {titel}")
+            self.drawRightString(b - 20 * mm, 10 * mm, f"Seite {self._pageNumber} von {gesamt}")
+            self.restoreState()
 
     doc = SimpleDocTemplate(pfad, pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm,
-                            topMargin=18 * mm, bottomMargin=18 * mm, title=r.titel, author=PROGRAMM)
-    doc.build(elemente, onFirstPage=fusszeile, onLaterPages=fusszeile)
+                            topMargin=25 * mm, bottomMargin=20 * mm, title=r.titel, author=PROGRAMM)
+    doc.build(elemente, canvasmaker=SeitenCanvas)
 
 
 # ---------------------------------------------------------------------------
 # Word
 # ---------------------------------------------------------------------------
 
-def als_docx(r: Rechnung, pfad: str, projekt: str = ""):
+def _feld(absatz, befehl: str):
+    """Word-Feld (z. B. PAGE, NUMPAGES) in einen Absatz einfügen."""
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    feld = OxmlElement("w:fldSimple")
+    feld.set(qn("w:instr"), befehl)
+    lauf = OxmlElement("w:r")
+    t = OxmlElement("w:t")
+    t.text = "1"
+    lauf.append(t)
+    feld.append(lauf)
+    absatz._p.append(feld)
+
+
+def als_docx(r: Rechnung, pfad: str, projekt: str = "", teile: Optional[Iterable[str]] = None):
+    from .darstellung import diagramm_png, formel_png
     from docx import Document
-    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT
     from docx.shared import Cm, Pt, RGBColor
 
+    teile = _auswahl(teile)
     doc = Document()
     stil = doc.styles["Normal"]
     stil.font.name = "Calibri"
     stil.font.size = Pt(10)
+    grau = RGBColor(0x64, 0x74, 0x8b)
     for s in doc.sections:
         s.left_margin = s.right_margin = Cm(2)
+        # Kopf: Logo + Name, rechts Projekt
+        kopf = s.header.paragraphs[0]
+        kopf.paragraph_format.tab_stops.add_tab_stop(Cm(17), WD_TAB_ALIGNMENT.RIGHT)
+        if LOGO.exists():
+            kopf.add_run().add_picture(str(LOGO), height=Cm(0.7))
+        lauf = kopf.add_run(f"  {PROGRAMM}")
+        lauf.bold = True
+        lauf.font.size = Pt(11)
+        if projekt:
+            lauf = kopf.add_run(f"\t{projekt}")
+            lauf.font.size = Pt(8)
+            lauf.font.color.rgb = grau
+        # Fuß: Programm · Copyright · Titel, rechts Seite X von Y
+        fuss = s.footer.paragraphs[0]
+        fuss.paragraph_format.tab_stops.add_tab_stop(Cm(17), WD_TAB_ALIGNMENT.RIGHT)
+        for text, feld in ((f"{PROGRAMM} · {COPYRIGHT} · {r.titel}\tSeite ", "PAGE"), (" von ", "NUMPAGES")):
+            lauf = fuss.add_run(text)
+            lauf.font.size = Pt(8)
+            lauf.font.color.rgb = grau
+            _feld(fuss, feld)
 
     doc.add_heading(r.titel, level=1)
-    p = doc.add_paragraph(f"{PROGRAMM} · erstellt am {_datum()}" + (f" · {projekt}" if projekt else ""))
+    p = doc.add_paragraph(f"erstellt am {_datum()}" + (f" · {projekt}" if projekt else ""))
     p.runs[0].font.color.rgb = RGBColor(0x80, 0x80, 0x80)
     p.runs[0].font.size = Pt(8)
 
-    doc.add_heading("1. Eingaben", level=2)
-    t = doc.add_table(rows=1, cols=3)
-    t.style = "Light Grid Accent 1"
-    for zelle, text in zip(t.rows[0].cells, ["Größe", "Symbol", "Wert"]):
-        zelle.text = text
-    for e in r.eingaben:
-        z = t.add_row().cells
-        z[0].text, z[1].text, z[2].text = e.name, e.symbol, e.text()
+    nr = [0]
+
+    def ueberschrift(text):
+        nr[0] += 1
+        doc.add_heading(f"{nr[0]}. {text}", level=2)
 
     def formel(par, latex):
         png = formel_png(latex, 15, 200)
@@ -186,21 +330,26 @@ def als_docx(r: Rechnung, pfad: str, projekt: str = ""):
             breite = Cm(13)
         par.add_run().add_picture(io.BytesIO(png), width=breite, height=hoehe)
 
-    doc.add_heading("2. Berechnung", level=2)
-    for i, s in enumerate(r.schritte, 1):
-        p = doc.add_paragraph()
-        p.add_run(f"2.{i} {s.beschreibung}").bold = True
-        p = doc.add_paragraph()
-        formel(p, s.formel)
-        run = p.add_run(f"    =  {s.ergebnis_text()}")
-        run.bold = True
-        if s.eingesetzt:
-            p = doc.add_paragraph(s.eingesetzt)
-            p.runs[0].font.size = Pt(8)
-            p.runs[0].font.color.rgb = RGBColor(0x60, 0x60, 0x60)
+    if "eingaben" in teile and r.eingaben:
+        ueberschrift("Eingaben")
+        t = doc.add_table(rows=1, cols=3)
+        t.style = "Light Grid Accent 1"
+        for zelle, text in zip(t.rows[0].cells, ["Größe", "Symbol", "Wert"]):
+            zelle.text = text
+        for e in r.eingaben:
+            z = t.add_row().cells
+            z[0].text, z[1].text, z[2].text = e.name, e.symbol, e.text()
 
-    if r.nachweise:
-        doc.add_heading("3. Nachweis", level=2)
+    if "ergebnis" in teile and (r.kennwerte or r.nachweise):
+        ueberschrift("Ergebnis")
+        if r.kennwerte:
+            t = doc.add_table(rows=2, cols=len(r.kennwerte))
+            t.style = "Light Grid Accent 1"
+            for i, (k, v) in enumerate(r.kennwerte):
+                t.rows[0].cells[i].text = k
+                t.rows[1].cells[i].text = v
+                for run in t.rows[1].cells[i].paragraphs[0].runs:
+                    run.bold = True
         for n in r.nachweise:
             p = doc.add_paragraph()
             p.add_run(n.beschreibung).bold = True
@@ -212,9 +361,23 @@ def als_docx(r: Rechnung, pfad: str, projekt: str = ""):
             if n.eingesetzt:
                 doc.add_paragraph(n.eingesetzt).runs[0].font.size = Pt(8)
 
-    if r.tabelle:
+    if "rechenweg" in teile and r.schritte:
+        ueberschrift("Rechenweg")
+        for i, s in enumerate(r.schritte, 1):
+            p = doc.add_paragraph()
+            p.add_run(f"{nr[0]}.{i} {s.beschreibung}").bold = True
+            p = doc.add_paragraph()
+            formel(p, s.formel)
+            run = p.add_run(f"    =  {s.ergebnis_text()}")
+            run.bold = True
+            if s.eingesetzt:
+                p = doc.add_paragraph(s.eingesetzt)
+                p.runs[0].font.size = Pt(8)
+                p.runs[0].font.color.rgb = RGBColor(0x60, 0x60, 0x60)
+
+    if "tabelle" in teile and r.tabelle:
         tab = r.tabelle
-        doc.add_heading(tab["titel"], level=2)
+        ueberschrift(tab["titel"])
         t = doc.add_table(rows=1, cols=len(tab["spalten"]))
         t.style = "Light Grid Accent 1"
         for zelle, text in zip(t.rows[0].cells, tab["spalten"]):
@@ -227,16 +390,31 @@ def als_docx(r: Rechnung, pfad: str, projekt: str = ""):
                     for run in zelle.paragraphs[0].runs:
                         run.bold = True
 
-    if r.hinweise:
-        doc.add_heading("Hinweise", level=2)
+    if "diagramm" in teile and r.plot:
+        png = diagramm_png(r.plot)
+        if png:
+            ueberschrift("Diagramm / Skizze")
+            doc.add_picture(io.BytesIO(png), width=Cm(16))
+            doc.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+    if "hinweise" in teile and r.hinweise:
+        ueberschrift("Hinweise")
         for h in r.hinweise:
             doc.add_paragraph(h, style="List Bullet")
 
-    png = diagramm_png(r.plot)
-    if png:
-        doc.add_heading("Diagramm / Skizze", level=2)
-        doc.add_picture(io.BytesIO(png), width=Cm(16))
-        doc.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
+    zeichen = _formelzeichen(r) if "formelzeichen" in teile else []
+    if zeichen:
+        ueberschrift("Formelzeichen")
+        t = doc.add_table(rows=1, cols=2)
+        t.style = "Light Grid Accent 1"
+        t.rows[0].cells[0].text, t.rows[0].cells[1].text = "Zeichen", "Bedeutung"
+        for (b, i), txt in zeichen:
+            c = t.add_row().cells
+            absatz = c[0].paragraphs[0]
+            absatz.add_run(b)
+            if i:
+                absatz.add_run(i).font.subscript = True
+            c[1].text = txt
 
     doc.save(pfad)
 
@@ -251,4 +429,4 @@ def text_zusammenfassung(r: Rechnung) -> str:
     return "\n".join(zeilen)
 
 
-__all__ = ["als_pdf", "als_docx", "text_zusammenfassung", "fmt"]
+__all__ = ["als_pdf", "als_docx", "text_zusammenfassung", "fmt", "TEILE", "verfuegbare_teile"]

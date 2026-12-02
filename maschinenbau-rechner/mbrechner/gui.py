@@ -1,4 +1,4 @@
-"""Grafische Oberfläche (PySide6) des Maschinenbau-Rechners."""
+"""Grafische Oberfläche (PySide6) des Engineering Centers."""
 from __future__ import annotations
 
 import html
@@ -7,9 +7,10 @@ import os
 import sys
 from typing import Dict, List, Optional
 
-from PySide6.QtCore import QLocale, QSize, QStandardPaths, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QEvent, QLocale, QSize, QStandardPaths, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QImage, QTextDocument
-from PySide6.QtWidgets import (QApplication, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QGridLayout,
+                               QToolTip, QDoubleSpinBox, QFileDialog, QFormLayout,
                                QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QHeaderView, QLabel,
                                QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
                                QPushButton, QScrollArea, QSlider, QSplitter, QStackedWidget,
@@ -21,10 +22,12 @@ from matplotlib.figure import Figure
 from . import animation
 from .darstellung import FARBEN as F, formel_png, zeichne
 from .einstellungen import Einstellungen
-from .export import als_docx, als_pdf
+from . import COPYRIGHT, NAME, UNTERTITEL
+from .export import als_docx, als_pdf, verfuegbare_teile
+from .legende import anzeige_teile, eingabe_hilfe, erklaerungen
 from .profile import MASSE, berechne as profil_berechnen
 from .rechnung import Rechnung, fmt
-from .seiten import Auswahl, Material, Profil, Seite, Zahl, seiten
+from .seiten import Auswahl, GRUPPEN, Material, Profil, Seite, Zahl, optionen, seiten, slug
 from .werkstoffe import WERKSTOFFE, werkstoff
 
 
@@ -312,6 +315,11 @@ class RechenSeite(QWidget):
             else:
                 continue
             lbl.setObjectName("feldname")
+            hilfe = eingabe_hilfe(slug(seite.titel), p.key)
+            if hilfe:
+                lbl.setText(lbl.text() + "  ⓘ")
+                lbl.setToolTip(f"<div style='max-width:320px'>{html.escape(hilfe)}</div>")
+                lbl.setCursor(Qt.WhatsThisCursor)
             if hasattr(w, "geaendert"):
                 w.geaendert.connect(self._planen)
             form.addRow(lbl, w)
@@ -359,6 +367,11 @@ class RechenSeite(QWidget):
         rechts.setHandleWidth(16)
         self.ausgabe = QTextBrowser()
         self.ausgabe.setOpenExternalLinks(False)
+        self.ausgabe.setOpenLinks(False)
+        self.ausgabe.anchorClicked.connect(self._link)
+        self.ausgabe.viewport().installEventFilter(self)
+        self._legenden = {}
+        self._rechenweg_offen = False
         self.ausgabe.setFrameShape(QFrame.NoFrame)
         rechts.addWidget(_karte(self.ausgabe, "Ergebnis"))
         self.dia = None
@@ -366,12 +379,13 @@ class RechenSeite(QWidget):
         if animation.verfuegbar():
             self.dia = animation.DiagrammAnsicht()
             self.dia.aktion.connect(self._diagramm_aktion)
-            rechts.addWidget(_karte(self.dia, "Diagramm"))
+            self.dia_karte = _karte(self.dia, "Diagramm")
         else:   # Rückfall: statisches matplotlib-Diagramm
             self.figur = Figure(figsize=(6, 4), dpi=96, facecolor="white")
             self.canvas = FigureCanvasQTAgg(self.figur)
             self.canvas.setMinimumHeight(240)
-            rechts.addWidget(_karte(self.canvas, "Diagramm"))
+            self.dia_karte = _karte(self.canvas, "Diagramm")
+        rechts.addWidget(self.dia_karte)
         rechts.setSizes([420, 440])
         split.addWidget(rechts)
         split.setSizes([470, 820])
@@ -458,7 +472,28 @@ class RechenSeite(QWidget):
         if a.get("typ") == "auswahl" and isinstance(w, QComboBox) and w.findText(a.get("wert", "")) >= 0:
             w.setCurrentText(a["wert"])
 
+    def _optionen_anpassen(self):
+        """Auswahlfelder mit abhängigen Einträgen (Baugrößen je Baureihe) aktualisieren."""
+        angebot = optionen(self.seite, {p.key: (self.widgets[p.key].currentText() if isinstance(p, Auswahl) else None)
+                                         for p in self.params})
+        for key, liste in angebot.items():
+            combo = self.widgets[key]
+            alt = [combo.itemText(i) for i in range(combo.count())]
+            if alt == liste or not liste:
+                continue
+            wert = combo.currentText()
+            if wert not in liste:   # nächstgelegene Baugröße wählen
+                import re
+                zahl = lambda t: float((re.findall(r"\d+(?:[.,]\d+)?", t) or ["0"])[0].replace(",", "."))
+                wert = min(liste, key=lambda o: abs(zahl(o) - zahl(wert))) if wert else liste[0]
+            combo.blockSignals(True)
+            combo.clear()
+            combo.addItems(liste)
+            combo.setCurrentText(wert)
+            combo.blockSignals(False)
+
     def aktualisieren(self):
+        self._optionen_anpassen()
         try:
             werte = self.werte()
         except ValueError as e:
@@ -476,6 +511,7 @@ class RechenSeite(QWidget):
             return
         self.rechnung = r
         self.ausgabe.setHtml(self._html(r))
+        self.dia_karte.setVisible(bool(r.plot))
         if self.dia is not None:
             if r.plot:
                 self.dia.setzen(r.plot)
@@ -505,11 +541,45 @@ class RechenSeite(QWidget):
         name = f"formel://{abs(hash((latex, farbe)))}"
         img = QImage.fromData(formel_png(latex, 14, 110, farbe))
         self.ausgabe.document().addResource(QTextDocument.ImageResource, QUrl(name), img)
-        return f"<img src='{name}'>"
+        zeichen = erklaerungen(latex, self.rechnung.kontext if self.rechnung else "")
+        if not zeichen:
+            return f"<img src='{name}'>"
+        nr = len(self._legenden)
+        zeilen = "".join(f"<tr><td style='padding-right:10px'><i><b>{html.escape(anzeige_teile(k)[0])}</b>"
+                         f"<sub>{html.escape(anzeige_teile(k)[1])}</sub></i></td><td>{html.escape(t)}</td></tr>"
+                         for k, _, t in zeichen)
+        self._legenden[nr] = f"<table cellspacing='0' cellpadding='2'>{zeilen}</table>"
+        return f"<a href='leg:{nr}' style='text-decoration:none'><img src='{name}'></a>"
+
+    def eventFilter(self, obj, e):
+        """Tooltip mit den Formelzeichen, wenn die Maus über einer Formel steht."""
+        if obj is self.ausgabe.viewport() and e.type() == QEvent.ToolTip:
+            anker = self.ausgabe.anchorAt(e.pos())
+            if anker.startswith("leg:") and int(anker[4:]) in self._legenden:
+                QToolTip.showText(e.globalPos(), self._legenden[int(anker[4:])], self.ausgabe)
+            else:
+                QToolTip.hideText()
+            return True
+        return super().eventFilter(obj, e)
+
+    def _link(self, url: QUrl):
+        if url.toString() == "rechenweg:umschalten":
+            self._rechenweg_offen = not self._rechenweg_offen
+            pos = self.ausgabe.verticalScrollBar().value()
+            self.ausgabe.setHtml(self._html(self.rechnung))
+            self.ausgabe.verticalScrollBar().setValue(pos)
 
     def _html(self, r: Rechnung) -> str:
+        self._legenden = {}
         h = [f"<style>body{{color:{F['text']};}} .k{{color:{F['grau']};font-size:11px;}}"
-             f" .t{{color:{F['grau']};font-size:11px;font-weight:bold;}}</style>"]
+             f" .t{{color:{F['grau']};font-size:11px;font-weight:bold;}} a{{text-decoration:none;}}</style>"]
+        if r.kennwerte:
+            h.append("<table width='100%' cellpadding='9' cellspacing='4'><tr>")
+            for k, v in r.kennwerte:
+                h.append(f"<td style='background:{F['akzent_hell']}'><span style='color:{F['akzent_dunkel']};"
+                         f"font-size:11px'><b>{html.escape(k)}</b></span><br>"
+                         f"<span style='font-size:17px'><b>{html.escape(v)}</b></span></td>")
+            h.append("</tr></table><br>")
         if r.nachweise:
             ok = r.alle_erfuellt
             n_ok = sum(n.erfuellt for n in r.nachweise)
@@ -531,8 +601,16 @@ class RechenSeite(QWidget):
                          f"color:{fg};font-size:11px'><b>{badge}</b></td></tr>")
                 h.append("<tr><td colspan='3' style='font-size:4px'>&nbsp;</td></tr>")
             h.append("</table>")
-        h.append("<p class='t'>RECHENWEG</p><table width='100%' cellpadding='6' cellspacing='0'>")
-        for i, s in enumerate(r.schritte, 1):
+        zeigen = not r.rechenweg_zu or self._rechenweg_offen
+        if r.rechenweg_zu:
+            pfeil = "▾" if zeigen else "▸"
+            text = "Rechenweg ausblenden" if zeigen else f"Rechenweg anzeigen ({len(r.schritte)} Schritte)"
+            h.append(f"<p><a href='rechenweg:umschalten' style='color:{F['akzent']};font-weight:bold'>"
+                     f"{pfeil} {text}</a></p>")
+        else:
+            h.append("<p class='t'>RECHENWEG</p>")
+        h.append("<table width='100%' cellpadding='6' cellspacing='0'>")
+        for i, s in enumerate(r.schritte if zeigen else [], 1):
             bg = F["flaeche"] if i % 2 else "#ffffff"
             h.append(f"<tr><td width='28' valign='top' style='background:{bg};color:{F['akzent']}'><b>{i}</b></td>"
                      f"<td style='background:{bg}'><b>{html.escape(s.beschreibung)}</b><br>{self._bild(s.formel)}"
@@ -562,9 +640,54 @@ class RechenSeite(QWidget):
         return "".join(h)
 
     # -- Export --------------------------------------------------------------
+    def _export_auswahl(self, art):
+        """Fragt, welche Teile exportiert werden sollen. None = abgebrochen."""
+        sl = slug(self.titel)
+        merk = self.haupt.einst.daten.setdefault("export", {})
+        verfuegbar = verfuegbare_teile(self.rechnung)
+        dlg = QDialog(self)
+        dlg.setWindowTitle(f"{'PDF' if art == 'pdf' else 'Word'} exportieren")
+        lay = QVBoxLayout(dlg)
+        titel = QLabel("Was soll exportiert werden?")
+        titel.setStyleSheet("font-size:16px;font-weight:700;")
+        info = QLabel("Die Auswahl wird für diese Seite gemerkt.")
+        info.setObjectName("beschreibung")
+        lay.addWidget(titel)
+        lay.addWidget(info)
+        boxen = []
+        for k, t in verfuegbar:
+            c = QCheckBox(t)
+            c.setChecked(k in merk.get(sl, [k for k, _ in verfuegbar]))
+            c.setProperty("teil", k)
+            lay.addWidget(c)
+            boxen.append(c)
+        knoepfe = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        knoepfe.button(QDialogButtonBox.Ok).setText("Exportieren")
+        knoepfe.button(QDialogButtonBox.Cancel).setText("Abbrechen")
+        knoepfe.button(QDialogButtonBox.Cancel).setObjectName("sekundaer")
+        knoepfe.accepted.connect(dlg.accept)
+        knoepfe.rejected.connect(dlg.reject)
+        pruefen = lambda *_: knoepfe.button(QDialogButtonBox.Ok).setEnabled(any(b.isChecked() for b in boxen))
+        for b in boxen:
+            b.toggled.connect(pruefen)
+        pruefen()
+        lay.addSpacing(8)
+        lay.addWidget(knoepfe)
+        if dlg.exec() != QDialog.Accepted:
+            return None
+        teile = [b.property("teil") for b in boxen if b.isChecked()]
+        merk[sl] = teile
+        self.haupt.einst_speichern()
+        return teile
+
     def exportieren(self, art):
         if not self.rechnung:
             return
+        teile = None
+        if self.rechnung.export_auswahl:
+            teile = self._export_auswahl(art)
+            if teile is None:
+                return
         name = self.rechnung.titel.replace(" – ", "_").replace(" ", "_").replace("/", "-")
         filt = "PDF (*.pdf)" if art == "pdf" else "Word (*.docx)"
         start = os.path.join(self.haupt.letzter_ordner, f"{name}.{art}")
@@ -576,7 +699,7 @@ class RechenSeite(QWidget):
         self.haupt.letzter_ordner = os.path.dirname(pfad)
         try:
             QApplication.setOverrideCursor(Qt.WaitCursor)
-            (als_pdf if art == "pdf" else als_docx)(self.rechnung, pfad, self.haupt.projekt.text())
+            (als_pdf if art == "pdf" else als_docx)(self.rechnung, pfad, self.haupt.projekt.text(), teile)
         except PermissionError:
             QApplication.restoreOverrideCursor()
             QMessageBox.warning(self, "Export", "Datei ist gesperrt (evtl. noch geöffnet?).")
@@ -657,6 +780,11 @@ QLabel#beschreibung {{ color: {F['grau']}; font-size: 13px; }}
 QFrame#karte {{ background: white; border: 1px solid {F['rand']}; border-radius: 12px; }}
 QFrame#karte QLabel {{ background: transparent; }}
 QWidget#formular, QScrollArea > QWidget > QWidget {{ background: white; }}
+QLabel#starttitel {{ font-size: 30px; font-weight: 700; }}
+QWidget#startinhalt {{ background: {F['hintergrund']}; }}
+QPushButton#startlink {{ background: transparent; color: {F['text']}; border: none; text-align: left;
+                        padding: 7px 8px; font-weight: 600; font-size: 14px; border-radius: 7px; }}
+QPushButton#startlink:hover {{ background: {F['flaeche']}; color: {F['akzent']}; }}
 QLabel#kartentitel {{ color: {F['grau']}; font-size: 11px; font-weight: 700; }}
 QLabel#feldname {{ color: #334155; }}
 QLabel#einheit, QLabel#hinweis {{ color: {F['grau']}; font-size: 12px; }}
@@ -711,15 +839,103 @@ QToolTip {{ background: {F['nav']}; color: white; border: none; padding: 6px; }}
 """
 
 
+def _logo(groesse: int):
+    from PySide6.QtGui import QPixmap
+    pfad = os.path.join(os.path.dirname(__file__), "logo.png")
+    pm = QPixmap(pfad)
+    return pm.scaled(groesse, groesse, Qt.KeepAspectRatio, Qt.SmoothTransformation) if not pm.isNull() else pm
+
+
+class StartSeite(QWidget):
+    """Startseite mit Kategorien (Gruppen) und den zuletzt verwendeten Bereichen."""
+
+    def __init__(self, haupt: "Hauptfenster"):
+        super().__init__()
+        self.haupt = haupt
+        aussen = QVBoxLayout(self)
+        aussen.setContentsMargins(0, 0, 0, 0)
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QFrame.NoFrame)
+        aussen.addWidget(self.scroll)
+
+    def aufbauen(self):
+        inhalt = QWidget()
+        inhalt.setObjectName("startinhalt")
+        lay = QVBoxLayout(inhalt)
+        lay.setContentsMargins(32, 28, 32, 24)
+        lay.setSpacing(18)
+        kopf = QHBoxLayout()
+        kopf.setSpacing(18)
+        bild = QLabel()
+        bild.setPixmap(_logo(60))
+        kopf.addWidget(bild, 0, Qt.AlignTop)
+        texte = QVBoxLayout()
+        t = QLabel(NAME)
+        t.setObjectName("starttitel")
+        b = QLabel("Festigkeitsberechnungen, Maschinenelemente und Fluidtechnik mit vollständigem Rechenweg, "
+                   "interaktiven Diagrammen und Export als PDF oder Word.")
+        b.setObjectName("beschreibung")
+        b.setWordWrap(True)
+        texte.addWidget(t)
+        texte.addWidget(b)
+        kopf.addLayout(texte, 1)
+        lay.addLayout(kopf)
+
+        gruppen: Dict[str, list] = {}
+        for s in self.haupt._seiten:
+            gruppen.setdefault(s.gruppe, []).append((s.titel, s.beschreibung))
+        gruppen.setdefault("Querschnitte & Werkstoffe", []).append(("Werkstofftabelle", "Kennwerte gängiger Stähle und Aluminiumlegierungen"))
+        raster = QGridLayout()
+        raster.setSpacing(16)
+        for i, (g, liste) in enumerate(gruppen.items()):
+            box = QWidget()
+            bl = QVBoxLayout(box)
+            bl.setContentsMargins(0, 0, 0, 0)
+            bl.setSpacing(2)
+            unter = QLabel(f"{len(liste)} {'Bereich' if len(liste) == 1 else 'Bereiche'}")
+            unter.setObjectName("hinweis")
+            bl.addWidget(unter)
+            bl.addSpacing(6)
+            for titel, beschreibung in liste:
+                k = QPushButton(titel)
+                k.setObjectName("startlink")
+                k.setToolTip(beschreibung)
+                k.setCursor(Qt.PointingHandCursor)
+                k.clicked.connect(lambda _=False, t=titel: self.haupt.zeige(t))
+                bl.addWidget(k)
+            bl.addStretch()
+            raster.addWidget(_karte(box, g), i // 3, i % 3)
+        lay.addLayout(raster)
+        lay.addStretch()
+        fuss = QHBoxLayout()
+        for text in (NAME, COPYRIGHT):
+            l = QLabel(text)
+            l.setObjectName("hinweis")
+            fuss.addWidget(l)
+            fuss.addStretch() if text == NAME else None
+        lay.addLayout(fuss)
+        self.scroll.setWidget(inhalt)
+
+
 class Hauptfenster(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Maschinenbau-Rechner")
+        self.setWindowTitle(NAME)
         self.resize(1440, 900)
         self.letzter_ordner = os.path.expanduser("~")
         self._seiten = seiten()
         ordner = QStandardPaths.writableLocation(QStandardPaths.AppDataLocation) or os.path.expanduser("~/.mbrechner")
-        self.einst = Einstellungen(os.path.join(ordner, "einstellungen.json"), self._seiten)
+        datei = os.path.join(ordner, "einstellungen.json")
+        alt = os.path.join(os.path.dirname(ordner), "Maschinenbau-Rechner", "einstellungen.json")
+        if not os.path.exists(datei) and os.path.exists(alt):   # Einstellungen vom früheren Namen übernehmen
+            try:
+                os.makedirs(ordner, exist_ok=True)
+                import shutil
+                shutil.copy2(alt, datei)
+            except OSError:
+                pass
+        self.einst = Einstellungen(datei, self._seiten)
         self._merk_timer = QTimer(self)
         self._merk_timer.setSingleShot(True)
         self._merk_timer.setInterval(800)
@@ -736,13 +952,22 @@ class Hauptfenster(QMainWindow):
         links = QVBoxLayout(leiste)
         links.setContentsMargins(0, 22, 0, 16)
         links.setSpacing(4)
-        logo = QLabel("⚙  Maschinenbau-Rechner")
+        kopf = QHBoxLayout()
+        kopf.setContentsMargins(20, 0, 12, 0)
+        kopf.setSpacing(10)
+        bild = QLabel()
+        bild.setPixmap(_logo(30))
+        texte = QVBoxLayout()
+        texte.setSpacing(0)
+        logo = QLabel(NAME)
         logo.setObjectName("logo")
-        unter = QLabel("Festigkeit · Maschinenelemente")
+        unter = QLabel(UNTERTITEL)
         unter.setObjectName("logo_unter")
-        for w in (logo, unter):
-            w.setContentsMargins(22, 0, 12, 0)
-            links.addWidget(w)
+        texte.addWidget(logo)
+        texte.addWidget(unter)
+        kopf.addWidget(bild)
+        kopf.addLayout(texte, 1)
+        links.addLayout(kopf)
         links.addSpacing(14)
         self.liste = QListWidget()
         self.liste.setObjectName("navigation")
@@ -768,11 +993,21 @@ class Hauptfenster(QMainWindow):
         k_sichern.clicked.connect(self.einstellungen_sichern)
         k_laden.clicked.connect(self.einstellungen_laden)
         links.addLayout(knoepfe)
+        rechte = QLabel(COPYRIGHT)
+        rechte.setObjectName("logo_unter")
+        rechte.setContentsMargins(22, 8, 12, 0)
+        links.addWidget(rechte)
         lay.addWidget(leiste)
 
         self.stack = QStackedWidget()
         lay.addWidget(self.stack, 1)
         self._zeile_zu_seite: Dict[int, int] = {}
+
+        start = QListWidgetItem("⌂  Startseite")
+        self.liste.addItem(start)
+        self._zeile_zu_seite[0] = self.stack.count()
+        self.startseite = StartSeite(self)
+        self.stack.addWidget(self.startseite)
 
         gruppe_alt = None
         self.rechenseiten = []
@@ -786,7 +1021,8 @@ class Hauptfenster(QMainWindow):
         self._eintrag("Werkstofftabelle", WerkstoffSeite())
 
         self.liste.currentRowChanged.connect(self._wechseln)
-        self.liste.setCurrentRow(min(self._zeile_zu_seite))
+        self.liste.setCurrentRow(0)
+        self.startseite.aufbauen()
         self.setCentralWidget(zentral)
         self.statusBar().showMessage("Werte per Schieberegler oder Zahlenfeld ändern – das Ergebnis "
                                      "aktualisiert sich sofort.")
@@ -861,6 +1097,13 @@ class Hauptfenster(QMainWindow):
         self._zeile_zu_seite[self.liste.count() - 1] = self.stack.count()
         self.stack.addWidget(widget)
 
+    def zeige(self, titel: str):
+        """Seite über ihren Titel öffnen (z. B. von der Startseite)."""
+        for i in range(self.liste.count()):
+            if self.liste.item(i).text() == titel:
+                self.liste.setCurrentRow(i)
+                return
+
     def _wechseln(self, zeile):
         if zeile in self._zeile_zu_seite:
             self.stack.setCurrentIndex(self._zeile_zu_seite[zeile])
@@ -879,7 +1122,7 @@ def _deutsch(app):
 def main():
     QLocale.setDefault(QLocale(QLocale.German, QLocale.Germany))
     app = QApplication(sys.argv)
-    app.setApplicationName("Maschinenbau-Rechner")
+    app.setApplicationName(NAME)
     _deutsch(app)
     app.setStyle("Fusion")
     app.setStyleSheet(STIL)

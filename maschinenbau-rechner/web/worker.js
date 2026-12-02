@@ -19,8 +19,10 @@ async function start() {
   status("Rechenlogik wird vorbereitet …", "kern");
   py.FS.mkdirTree("/home/pyodide/mbrechner");
   await Promise.all(konfig.python.map(async (pfad) => {
-    const text = await (await fetch(`./py/${pfad}?v=${konfig.version}`)).text();
-    py.FS.writeFile(`/home/pyodide/${pfad}`, text);
+    const antwort = await fetch(`./py/${pfad}?v=${konfig.version}`);
+    // Bilder (Logo für den Export) binär, Python-Quellen als Text
+    const inhalt = pfad.endsWith(".png") ? new Uint8Array(await antwort.arrayBuffer()) : await antwort.text();
+    py.FS.writeFile(`/home/pyodide/${pfad}`, inhalt);
   }));
   py.runPython("import sys; sys.path.insert(0, '/home/pyodide')");
   bruecke = py.pyimport("bruecke");
@@ -65,7 +67,7 @@ onmessage = async ({ data: m }) => {
       postMessage({ id: m.id, typ: "plot", svg: bruecke.plot_svg() });
     } else if (m.typ === "export") {
       await exportVorbereiten();
-      const erg = bruecke.exportiere(m.art, m.projekt || "");
+      const erg = bruecke.exportiere(m.art, m.projekt || "", m.teile ? JSON.stringify(m.teile) : "");
       const [name, daten] = erg.toJs();
       erg.destroy();
       const bytes = daten.toJs ? daten.toJs() : daten;

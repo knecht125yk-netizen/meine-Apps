@@ -6,7 +6,7 @@ Momente werden in N·m eingegeben und intern in N·mm umgerechnet.
 from __future__ import annotations
 
 import math
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from .profile import Querschnitt, berechne as profil_berechnen, FORMELN as PROFIL_FORMELN
 from .rechnung import Rechnung, fmt
@@ -760,6 +760,63 @@ HYDRAULIK_BAUGROESSEN = {
     25: 12, 32: 18, 40: 22, 50: 28, 63: 36, 80: 45, 100: 56, 125: 70, 140: 80, 160: 90,
     180: 100, 200: 110, 220: 125, 250: 140, 280: 160, 320: 180,
 }
+# Baureihen: Kolben-Ø -> Kolbenstangen-Ø. Die Normreihen legen Kolben und Stange fest, die
+# genannten Hersteller-Baureihen sind danach gebaut. Werte ohne Norm sind Richtwerte.
+EIGENE_ABMESSUNGEN = "Eigene Abmessungen eingeben"
+PNEUMATIK_BAUREIHEN = {
+    "Festo DSBC · SMC CP96/C96 (ISO 15552)": {
+        32: 12, 40: 16, 50: 20, 63: 20, 80: 25, 100: 25, 125: 32, 160: 40, 200: 40, 250: 50, 320: 63},
+    "Festo ADN · SMC C55 (ISO 21287, kompakt)": {
+        20: 10, 25: 10, 32: 12, 40: 12, 50: 16, 63: 16, 80: 20, 100: 25},
+    "Festo DSNU · SMC C85 (ISO 6432, rund)": {8: 4, 10: 4, 12: 6, 16: 6, 20: 8, 25: 10},
+    "SMC CQ2 (kompakt, dickere Stange – Richtwerte)": {
+        12: 6, 16: 8, 20: 10, 25: 12, 32: 16, 40: 16, 50: 20, 63: 20, 80: 25, 100: 30},
+    EIGENE_ABMESSUNGEN: {},
+}
+HYDRAULIK_BAUREIHEN = {
+    "Rexroth CDT3 · Parker HMI (ISO 6020-2, Stange klein)": {
+        25: 12, 32: 14, 40: 18, 50: 22, 63: 28, 80: 36, 100: 45, 125: 56, 160: 70, 200: 90},
+    "Rexroth CDT3 · Parker HMI (ISO 6020-2, Stange groß)": {
+        25: 18, 32: 22, 40: 28, 50: 36, 63: 45, 80: 56, 100: 70, 125: 90, 160: 110, 200: 140},
+    "ISO 3320 typisch (φ ≈ 1,4 … 1,6 – Richtwerte)": HYDRAULIK_BAUGROESSEN,
+    EIGENE_ABMESSUNGEN: {},
+}
+# Referenz für die Übersicht bei eigenen Abmessungen
+_REFERENZ = {False: "Festo DSBC · SMC CP96/C96 (ISO 15552)",
+             True: "Rexroth CDT3 · Parker HMI (ISO 6020-2, Stange klein)"}
+
+
+def baureihen(medium: str) -> dict:
+    return HYDRAULIK_BAUREIHEN if medium.lower().startswith("hyd") else PNEUMATIK_BAUREIHEN
+
+
+def groessen_texte(medium: str, baureihe: str):
+    """Auswahltexte der Baugrößen einer Baureihe, z. B. „Ø 50 (Stange Ø 20)“."""
+    return [groesse_text(D, d) for D, d in baureihen(medium).get(baureihe, {}).items()]
+
+
+def alle_groessen_texte(medium: str):
+    texte = []
+    for reihe in baureihen(medium):
+        for t in groessen_texte(medium, reihe):
+            if t not in texte:
+                texte.append(t)
+    return texte
+
+
+def groesse_text(D: int, d: int) -> str:
+    return f"Ø {D} (Stange Ø {d})"
+
+
+def groesse_lesen(text: str):
+    """„Ø 50 (Stange Ø 20)“ → (50, 20)."""
+    import re
+    m = re.match(r"Ø\s*(\d+(?:[.,]\d+)?)\s*\(Stange Ø\s*(\d+(?:[.,]\d+)?)\)", text or "")
+    if not m:
+        raise ValueError("Bitte eine Baugröße wählen.")
+    return float(m.group(1).replace(",", ".")), float(m.group(2).replace(",", "."))
+
+
 RICHTUNGEN = ["Ausfahren (Druckkraft)", "Einfahren (Zugkraft)"]
 P_ATM = 1.013  # bar
 
@@ -774,8 +831,9 @@ def _zylinderkraft(p_bar, D, d, eta):
     return AK, AR, 0.1 * p_bar * AK * eta, 0.1 * p_bar * AR * eta
 
 
-def zylinder(medium: str, p_bar: float, D: int, d: int, hub: float, F_erf: float, richtung: str,
-             eta: float, S_erf: float = 1.2, spiele_min: float = 10.0, Q_lmin: float = 20.0) -> Rechnung:
+def zylinder(medium: str, p_bar: float, D: float, d: float, hub: float, F_erf: float, richtung: str,
+             eta: float, S_erf: float = 1.2, spiele_min: float = 10.0, Q_lmin: float = 20.0,
+             baureihe: Optional[str] = None) -> Rechnung:
     """Doppeltwirkender Pneumatik- oder Hydraulikzylinder.
 
     p in bar (Überdruck), Durchmesser und Hub in mm, Kräfte in N, η = Wirkungsgrad (Reibung).
@@ -790,7 +848,9 @@ def zylinder(medium: str, p_bar: float, D: int, d: int, hub: float, F_erf: float
     if p_bar <= 0:
         raise ValueError("Der Druck muss größer als 0 sein.")
     aus = richtung == RICHTUNGEN[0]
-    r = Rechnung(f"{'Hydraulik' if hydraulik else 'Pneumatik'}zylinder – Ø {D}")
+    r = Rechnung(f"{'Hydraulik' if hydraulik else 'Pneumatik'}zylinder – Ø {D:g}")
+    if baureihe:
+        r.eingabe("Baureihe", "", baureihe)
     r.eingabe("Betriebsdruck (Überdruck)", "p", p_bar, "bar")
     r.eingabe("Kolbendurchmesser", "D", D, "mm")
     r.eingabe("Kolbenstangendurchmesser", "d", d, "mm")
@@ -870,22 +930,100 @@ def zylinder(medium: str, p_bar: float, D: int, d: int, hub: float, F_erf: float
     if aus is False:
         r.hinweise.append("Zugkraft wirkt auf die kleinere Ringfläche – Einfahren ist schwächer als Ausfahren.")
 
-    # Übersicht über alle Baugrößen beim gleichen Druck
-    tabelle = HYDRAULIK_BAUGROESSEN if hydraulik else PNEUMATIK_BAUGROESSEN
+    # Übersicht über die Baugrößen der Baureihe beim gleichen Druck
+    reihen = HYDRAULIK_BAUREIHEN if hydraulik else PNEUMATIK_BAUREIHEN
+    reihe = baureihe if baureihe in reihen and reihen[baureihe] else _REFERENZ[hydraulik]
+    tabelle = dict(reihen[reihe])
+    if D not in tabelle:   # eigene Abmessungen: zur Einordnung mit aufnehmen
+        tabelle[D] = d
+        tabelle = dict(sorted(tabelle.items()))
     zeilen, groessen = [], []
     for Di, di in tabelle.items():
         _, _, fa, fe = _zylinderkraft(p_bar, Di, di, eta)
         fi = fa if aus else fe
         ni = max(1, math.ceil(S_erf * F_erf / fi - 1e-9))
-        zeilen.append([f"Ø {Di}", f"Ø {di}", fmt(fa), fmt(fe), str(ni)])
+        zeilen.append([f"Ø {Di:g}", f"Ø {di:g}", fmt(round(fa)), fmt(round(fe)), str(ni)])
         groessen.append({"D": Di, "d": di, "F_aus": fa, "F_ein": fe, "n": ni})
     markiert = list(tabelle).index(D) if D in tabelle else None
-    r.tabelle = {"titel": f"Übersicht aller Baugrößen bei {fmt(p_bar)} bar "
-                          f"({'Ausfahren' if aus else 'Einfahren'}, F_erf = {fmt(F_erf)} N, S = {fmt(S_erf)})",
+    r.tabelle = {"titel": f"Kräfte je Baugröße bei {fmt(p_bar)} bar – {reihe.split(' (')[0]}"
+                          f" (Anzahl für {fmt(F_erf)} N {'Druck' if aus else 'Zug'}, S = {fmt(S_erf)})",
                  "spalten": ["Kolben", "Stange", "F aus [N]", "F ein [N]", "Anzahl"],
                  "zeilen": zeilen, "markiert": markiert}
     plot["groessen"] = groessen
+    plot["klickbar"] = bool(baureihe and reihen.get(baureihe))
     r.plot = plot
+    # Wichtigste Ergebnisse als Kacheln, Rechenweg zunächst eingeklappt
+    r.kennwerte = [("Kraft Ausfahren", f"{fmt(round(F_aus))} N"), ("Kraft Einfahren", f"{fmt(round(F_ein))} N"),
+                   ("benötigte Zylinder", f"{n} Stück")]
+    if hydraulik:
+        r.kennwerte.append(("Geschwindigkeit aus / ein", f"{fmt(plot['v_aus'])} / {fmt(plot['v_ein'])} m/s"))
+    else:
+        r.kennwerte.append(("Luftverbrauch", f"{fmt(r.wert('V_min'))} Nl/min"))
+    r.rechenweg_zu = True
+    r.export_auswahl = True
+    return r
+
+
+# ---------------------------------------------------------------------------
+# Einheiten umrechnen: Kraft / Gewicht und Druck
+# ---------------------------------------------------------------------------
+
+UMRECHNUNG_ARTEN = ["Kraft / Gewicht", "Druck"]
+G_NORM = 9.80665
+# Kraft- und Masseneinheiten: (Bezeichnung, ist Masse?, Faktor in N bzw. kg)
+KRAFT_EINHEITEN = {
+    "N (Newton)": (False, 1.0), "kN (Kilonewton)": (False, 1e3), "MN (Meganewton)": (False, 1e6),
+    "daN (Dekanewton)": (False, 10.0), "kp (Kilopond)": (False, G_NORM), "lbf (Pound-force)": (False, 4.4482216152605),
+    "kg (Kilogramm)": (True, 1.0), "g (Gramm)": (True, 1e-3), "t (Tonne)": (True, 1e3),
+    "lb (Pfund, Masse)": (True, 0.45359237),
+}
+# Druckeinheiten: Faktor in Pa
+DRUCK_EINHEITEN = {
+    "bar": 1e5, "mbar": 100.0, "Pa (Pascal)": 1.0, "kPa": 1e3, "MPa": 1e6, "N/mm²": 1e6,
+    "psi": 6894.757293168, "at (kp/cm²)": 98066.5, "atm (physikalisch)": 101325.0,
+}
+
+
+def umrechnung(art: str, wert: float, einheit_kraft: str, einheit_druck: str, g: float = 9.81) -> Rechnung:
+    """Kraft ↔ Gewicht (Masse) und Druck in gängige Einheiten umrechnen."""
+    r = Rechnung(f"Umrechnung – {art}")
+    if art == UMRECHNUNG_ARTEN[0]:
+        masse, faktor = KRAFT_EINHEITEN[einheit_kraft]
+        r.eingabe("Wert", "", wert, einheit_kraft.split(" ")[0])
+        r.eingabe("Erdbeschleunigung", "g", g, "m/s²")
+        if masse:
+            m = r.schritt("Masse in kg", r"m = m_{ein} \cdot f", "m", wert * faktor, "kg",
+                          f"m = {fmt(wert)} {einheit_kraft.split(' ')[0]} · {fmt(faktor)}")
+            F = r.schritt("Gewichtskraft", r"F_G = m \cdot g", "F_G", m * g, "N", f"F = {fmt(m)} kg · {fmt(g)} m/s²")
+        else:
+            F = r.schritt("Kraft in N", r"F = F_{ein} \cdot f", "F", wert * faktor, "N",
+                          f"F = {fmt(wert)} {einheit_kraft.split(' ')[0]} · {fmt(faktor)}")
+            m = r.schritt("entsprechende Masse", r"m = \frac{F}{g}", "m", F / g, "kg", f"m = {fmt(F)} N / {fmt(g)} m/s²")
+        zeilen = []
+        for name, (ist_masse, f) in KRAFT_EINHEITEN.items():
+            v = m / f if ist_masse else F / f
+            zeilen.append([name, fmt(v), "Masse" if ist_masse else "Kraft"])
+        r.tabelle = {"titel": f"Alle Einheiten (Gewichtskraft mit g = {fmt(g)} m/s²)",
+                     "spalten": ["Einheit", "Wert", "Art"], "zeilen": zeilen,
+                     "markiert": list(KRAFT_EINHEITEN).index(einheit_kraft)}
+        r.kennwerte = [("Kraft", f"{fmt(F)} N"), ("Kraft", f"{fmt(F / 1e3)} kN"), ("Masse", f"{fmt(m)} kg"),
+                       ("Masse", f"{fmt(m / 1e3)} t")]
+        r.hinweise.append("Masse (kg) und Gewichtskraft (N) hängen über F = m · g zusammen. Normfallbeschleunigung "
+                          "g = 9,80665 m/s²; in der Praxis wird oft mit 9,81 m/s² gerechnet. 1 kp = 9,80665 N.")
+    else:
+        faktor = DRUCK_EINHEITEN[einheit_druck]
+        r.eingabe("Wert", "", wert, einheit_druck.split(" ")[0])
+        pa = r.schritt("Druck in Pascal", r"p = p_{ein} \cdot f", "p_Pa", wert * faktor, "Pa",
+                       f"p = {fmt(wert)} {einheit_druck.split(' ')[0]} · {fmt(faktor)}")
+        r.schritt("Druck in bar", r"p_{bar} = \frac{p}{10^5}", "p_bar", pa / 1e5, "bar")
+        r.schritt("Druck in N/mm²", r"p_{N/mm^2} = \frac{p}{10^6}", "p_N", pa / 1e6, "N/mm²")
+        zeilen = [[name, fmt(pa / f)] for name, f in DRUCK_EINHEITEN.items()]
+        r.tabelle = {"titel": "Alle Einheiten", "spalten": ["Einheit", "Wert"], "zeilen": zeilen,
+                     "markiert": list(DRUCK_EINHEITEN).index(einheit_druck)}
+        r.kennwerte = [("Druck", f"{fmt(pa / 1e5)} bar"), ("Druck", f"{fmt(pa / 1e6)} MPa = N/mm²"),
+                       ("Druck", f"{fmt(pa / DRUCK_EINHEITEN['psi'])} psi")]
+        r.hinweise.append("1 bar = 0,1 MPa = 0,1 N/mm² = 10⁵ Pa. Pneumatik- und Hydraulikdrücke sind meist "
+                          "Überdrücke (gegenüber der Umgebung).")
     return r
 
 
