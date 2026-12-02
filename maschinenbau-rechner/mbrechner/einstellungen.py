@@ -13,23 +13,14 @@ from __future__ import annotations
 
 import json
 import os
-import re
 from typing import Dict, Optional
 
 from .profile import MASSE
-from .seiten import Auswahl, Material, Profil, Seite, Zahl
+from .seiten import Auswahl, Material, Profil, Seite, Zahl, slug  # noqa: F401 (slug wird weitergereicht)
 from .werkstoffe import WERKSTOFFE
 
 FORMAT = "maschinenbau-rechner-einstellungen"
 VERSION = 1
-
-
-def slug(titel: str) -> str:
-    """Wie in der Web-Version: „Zug / Druck“ → „zug-druck“."""
-    t = titel.lower()
-    for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
-        t = t.replace(a, b)
-    return re.sub(r"[^a-z0-9]+", "-", t).strip("-")
 
 
 def werkswerte(seite: Seite) -> dict:

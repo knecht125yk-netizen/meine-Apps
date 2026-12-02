@@ -1,4 +1,6 @@
-# Maschinenbau-Rechner (Windows)
+# Engineering Center
+
+*© 2026 Yannick Knecht*
 
 Festigkeitsberechnungen für den Maschinenbau mit sichtbarem Rechenweg. Jede Formel wird als Formel angezeigt, Ergebnisse aktualisieren sich live, und die komplette Rechnung lässt sich als **PDF** oder **Word (.docx)** exportieren.
 
@@ -17,13 +19,21 @@ Festigkeitsberechnungen für den Maschinenbau mit sichtbarem Rechenweg. Jede For
 | **Wellen** | Biegung und Torsion (P, n → M_t), Vergleichsspannung, Mindestdurchmesser |
 | **Passfedern** | DIN 6885 Form A mit automatischer Maßwahl, Flächenpressung, erforderliche Länge |
 | **Zahnräder** | Stirnradpaar gerade/schräg verzahnt (Modul nach DIN 780): Teil-, Kopf-, Fußkreise, Achsabstand, Profil- und Sprungüberdeckung, Umfangs-, Radial- und Axialkraft, **Zahnfuß- und Flankentragfähigkeit** (vereinfacht nach DIN 3990) für Ritzel und Rad, eigene Zahnrad-Werkstofftabelle (σ_Hlim, σ_Flim), Skizze des Radpaars |
-| **Pneumatikzylinder** | doppeltwirkend, Baugrößen nach ISO 6432 / ISO 15552 (Ø 8 … 320): Kolben- und Ringfläche, Aus- und Einfahrkraft, **benötigte Anzahl Zylinder** für eine geforderte Kraft, Luftverbrauch, Übersichtstabelle aller Baugrößen beim eingestellten Druck |
-| **Hydraulikzylinder** | doppeltwirkend, Kolben-Ø nach ISO 3320 (Ø 25 … 320) mit typischer Kolbenstange: Kräfte, benötigte Anzahl, Aus-/Einfahrgeschwindigkeit und -zeit, hydraulische Leistung, Ölvolumen, Übersichtstabelle |
+| **Pneumatikzylinder** | doppeltwirkend, Auswahl nach **Baureihe**: Festo DSBC / SMC CP96 (ISO 15552), Festo ADN / SMC C55 (ISO 21287, kompakt), Festo DSNU / SMC C85 (ISO 6432, rund), SMC CQ2 oder eigene Abmessungen. Kolben- und Ringfläche, Aus- und Einfahrkraft, **benötigte Anzahl Zylinder**, Luftverbrauch, kompakte Kraftübersicht der Baureihe beim eingestellten Druck |
+| **Hydraulikzylinder** | doppeltwirkend, Baureihe Rexroth CDT3 / Parker HMI (ISO 6020-2, kleine oder große Stange), ISO 3320 typisch oder eigene Abmessungen (z. B. HEISS, Hänchen): Kräfte, Anzahl, Geschwindigkeiten, Hubzeiten, Leistung, Ölvolumen |
+| **Einheiten umrechnen** | Masse und Kraft (kg, g, t, lb ↔ N, kN, MN, daN, kp, lbf, mit wählbarem g) sowie Druck (bar, mbar, Pa, kPa, MPa, N/mm², psi, at, atm) |
 | **Flächenträgheitsmomente** | Rechteck, Rund, Rohr, I-Profil, U-Profil (mit Querschnittsskizze) |
 | **Sicherheitsnachweis** | allgemeiner Nachweis gegen Re oder Rm |
 | **Werkstofftabelle** | 14 gängige Stähle und Aluminiumlegierungen mit E, G, Re/Rp0,2, Rm, ν, ρ, Tetmajer-Werten |
 
 Die Oberfläche ist nach Themen gruppiert (Grundbeanspruchungen, Festigkeit & Stabilität, Maschinenelemente, Fluidtechnik, Querschnitte & Werkstoffe). Jede Eingabe hat **Schieberegler und Zahlenfeld**. Bei Kräften und Längen arbeitet der Regler logarithmisch, damit man große Bereiche gut einstellen kann. Oben rechts auf jeder Seite stehen die Buttons **PDF exportieren** und **Word exportieren**. Der Export enthält Eingaben, Formeln, eingesetzte Werte, Zwischenergebnisse, den Nachweis und das Diagramm. Unten links kannst du einen Projekt- oder Bearbeiternamen für den Export eintragen.
+
+## Bedienung
+
+- **Startseite:** Beim Start erscheinen alle Bereiche nach Kategorien, darüber die zuletzt verwendeten.
+- **Erklärungen:** Mit der Maus über ein Formelzeichen fahren (Web: jedes einzelne Zeichen, Desktop: die ganze Formel) zeigt, wofür es steht. Felder mit Abkürzungen haben ein **ⓘ** mit Erklärung. Im Export gibt es zusätzlich eine Tabelle „Formelzeichen“.
+- **Fluidtechnik:** Oben stehen die wichtigsten Ergebnisse als Kacheln (Kräfte, Anzahl, Luftverbrauch bzw. Geschwindigkeit) und der Kraftnachweis. Der ausführliche Rechenweg ist eingeklappt und lässt sich aufklappen. Beim Export wird gefragt, welche Teile hinein sollen (Eingaben, Ergebnis, Rechenweg, Tabelle, Diagramm, Hinweise, Formelzeichen); die Auswahl wird je Seite gemerkt.
+- **Export:** Logo und Name im Kopf, „Seite X von Y“ in der Fußzeile.
 
 ## Eigene Standardwerte und Einstellungen
 
@@ -37,7 +47,7 @@ Oben in der Eingabekarte jeder Seite:
 
 Zusätzlich merkt sich der Rechner automatisch die **zuletzt verwendeten Eingaben** jeder Seite und den Projektnamen.
 
-- **Desktop-App:** gespeichert in `einstellungen.json` im Benutzerordner der App (Windows: `%APPDATA%\Maschinenbau-Rechner`).
+- **Desktop-App:** gespeichert in `einstellungen.json` im Benutzerordner der App (Windows: `%APPDATA%\Engineering Center`). Einstellungen aus der früheren Version „Maschinenbau-Rechner“ werden beim ersten Start automatisch übernommen.
 - **Web-Version:** gespeichert im Browser. Wird dort „Browserdaten löschen“ ausgeführt (manche Firmen-PCs machen das beim Abmelden), sind sie weg.
 - **Einstellungen sichern / Laden** (unten in der Seitenleiste) speichert alles in eine Datei und lädt sie wieder: als Backup, für einen anderen PC und **zwischen Web-Version und Desktop-App** (gleiches Format). Beim Laden werden nur gültige Werte übernommen.
 
@@ -59,8 +69,8 @@ Die Seite veröffentlicht der Workflow `.github/workflows/pages.yml` (siehe unte
 
 **Variante B: fertige .exe**
 1. Auf GitHub den Tab **Actions** öffnen und den Workflow **„Windows-Apps bauen“** wählen.
-2. Den neuesten erfolgreichen Lauf öffnen und unten bei *Artifacts* **Maschinenbau-Rechner** herunterladen.
-3. ZIP entpacken und `Maschinenbau-Rechner.exe` starten. Windows SmartScreen fragt evtl. nach; dann auf „Weitere Informationen“ und „Trotzdem ausführen“ klicken.
+2. Den neuesten erfolgreichen Lauf öffnen und unten bei *Artifacts* **Engineering-Center** herunterladen.
+3. ZIP entpacken und `Engineering-Center.exe` starten. Windows SmartScreen fragt evtl. nach; dann auf „Weitere Informationen“ und „Trotzdem ausführen“ klicken.
 
 **Variante C: aus dem Quellcode (Python 3.11+)**
 ```bash
@@ -100,5 +110,6 @@ Neue Rechnungen werden nur einmal in `formeln.py` und `seiten.py` angelegt und e
 - Die Schraubenberechnung ist vereinfacht nach VDI 2230 (Kraftverhältnis Φ = 0, kein Setzen, keine Temperatureinflüsse, D_Km ≈ 1,3·d) und ersetzt keinen vollständigen VDI-Nachweis.
 - Wellen werden statisch nachgewiesen. Ein Dauerfestigkeitsnachweis nach DIN 743 ist nicht enthalten.
 - Zahnräder: Evolventen-Nullverzahnung (x = 0, α_n = 20°), Kopffaktor Y_FS als Näherungsformel, Y_ST = 2, Breiten- und Stirnfaktoren K_Hβ, K_Fβ, K_Hα, K_Fα = 1, Lebensdauer-, Schmier- und Rauheitsfaktoren = 1. Kv wird als Eingabe vorgegeben. Werkstoffwerte σ_Hlim/σ_Flim sind Richtwerte der Qualität MQ. Für verbindliche Getriebeauslegungen DIN 3990 bzw. ISO 6336 vollständig anwenden.
+- Zylinder-Baureihen: Die Kolben- und Stangendurchmesser der Normreihen (ISO 15552, ISO 21287, ISO 6432, ISO 6020-2) sind durch die Norm festgelegt; Festo DSBC/ADN/DSNU, SMC CP96/C55/C85, Rexroth CDT3 und Parker HMI sind danach gebaut. SMC CQ2 und „ISO 3320 typisch“ sind Richtwerte. Sondervarianten (z. B. verstärkte Kolbenstange, Kurzhub) im Herstellerkatalog prüfen und bei Bedarf „Eigene Abmessungen“ verwenden.
 - Zylinder: doppeltwirkend, statische Kraft F = p · A · η (Reibung über den Wirkungsgrad), ohne Gegendruck, Massenkräfte und Endlagendämpfung. Luftverbrauch in Normlitern (1,013 bar), ohne Totvolumen und Leitungen. Die Kolbenstangen der Hydraulikzylinder sind typische Werte. Hersteller verwenden teils andere Durchmesser. Bei langem Hub die Kolbenstange zusätzlich auf Knickung prüfen.
 - I- und U-Profile werden parametrisch ohne Ausrundungsradien gerechnet, die Werte liegen daher leicht unter den Tabellenwerten.

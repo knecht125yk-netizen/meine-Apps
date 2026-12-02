@@ -15,9 +15,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Maschinenbau-Rechner
+          - name: Engineering-Center
             dir: maschinenbau-rechner
-            args: --collect-data docx --collect-data reportlab --hidden-import matplotlib.backends.backend_qtagg --add-data "mbrechner/diagramme.js;mbrechner"
+            args: --collect-data docx --collect-data reportlab --hidden-import matplotlib.backends.backend_qtagg --add-data "mbrechner/diagramme.js;mbrechner" --add-data "mbrechner/logo.png;mbrechner"
           - name: Kassenbuch
             dir: kassenbuch
             args: --collect-data reportlab --collect-data openpyxl --collect-data facturx

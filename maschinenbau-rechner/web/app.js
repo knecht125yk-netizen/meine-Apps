@@ -96,7 +96,8 @@ const slug = (t) => t.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").re
   .replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const WERKSTOFF_SEITE = { titel: "Werkstofftabelle", gruppe: "Querschnitte & Werkstoffe", tabelle: true };
 
-let aktuell = null;          // {index, seite, werte, felder}
+let aktuell = null;
+const sitzung = {};          // Zustand nur für diese Sitzung (z. B. Rechenweg aufgeklappt)          // {index, seite, werte, felder}
 const zustaende = {};        // Eingabewerte je Seite (bleiben beim Wechseln erhalten)
 
 // Werkseinstellung = im Programm hinterlegte Werte
@@ -161,7 +162,8 @@ function rohWerte() {
 // ---------------------------------------------------------------------------
 function navigationBauen() {
   const nav = $("#navigation");
-  nav.replaceChildren();
+  nav.replaceChildren(h("ul", { class: "nav-start" }, h("li", {}, h("a", { href: "#/start", "data-slug": "start" },
+    h("span", { "aria-hidden": "true", text: "⌂ " }), "Startseite"))));
   const alle = [...META.seiten.map((s, i) => ({ ...s, index: i })), WERKSTOFF_SEITE];
   let gruppe = null;
   let liste = null;
@@ -184,10 +186,9 @@ function route() {
       (index >= 0 || s === slug(WERKSTOFF_SEITE.titel)));
   if (s === slug(WERKSTOFF_SEITE.titel)) { werkstoffSeite(); speicher.schreiben("seite", s); return; }
   if (index < 0) {
-    const letzte = speicher.lesen("seite", "");
-    const ziel = META.seiten.some((x) => slug(x.titel) === letzte) || letzte === slug(WERKSTOFF_SEITE.titel)
-      ? letzte : slug(META.seiten[0].titel);
-    location.replace("#/" + ziel);
+    for (const a of document.querySelectorAll("#navigation a")) a.classList.toggle("aktiv", a.dataset.slug === "start");
+    if (s !== "start") history.replaceState(null, "", "#/start");
+    startseite();
     return;
   }
   speicher.schreiben("seite", s);
@@ -215,8 +216,11 @@ function rechenSeite(index) {
   const seite = META.seiten[index];
   if (!zustaende[index]) zustaende[index] = werteLaden(index, seite);
   diagrammEntfernen();
-  aktuell = { index, seite, werte: zustaende[index], felder: {}, version: 0, ergebnis: null };
-  document.title = `${seite.titel} – Maschinenbau-Rechner`;
+  aktuell = { index, seite, werte: zustaende[index], felder: {}, version: 0, ergebnis: null,
+    rechenwegOffen: !!sitzung[seite.slug + ":rechenweg"] };
+  const zuletzt = speicher.lesen("zuletzt", []).filter((x) => x !== seite.slug);
+  speicher.schreiben("zuletzt", [seite.slug, ...zuletzt].slice(0, 5));
+  document.title = `${seite.titel} – ${META.name}`;
 
   const form = h("form", { class: "formular", onsubmit: (e) => e.preventDefault() });
   for (const p of seite.params) {
@@ -248,6 +252,13 @@ function rechenSeite(index) {
   anfordern();
 }
 
+// Feldname, bei Abkürzungen mit Info-Symbol und Erklärung beim Überfahren
+function beschriftung(id, p) {
+  const l = h("label", { for: id, text: p.label });
+  if (p.hilfe) l.append(" ", h("span", { class: "info", tabindex: "0", "data-hilfe": p.hilfe, "aria-label": p.hilfe, text: "i" }));
+  return l;
+}
+
 function feldBauen(p) {
   const id = "f-" + p.key;
   const w = aktuell.werte;
@@ -256,7 +267,7 @@ function feldBauen(p) {
     const sel = h("select", { id, onchange: (e) => { w[p.key] = e.target.value; geaendert(); } },
       p.optionen.map((o) => h("option", { value: o, text: o })));
     sel.value = w[p.key];
-    return h("div", { class: "feld" }, h("label", { for: id, text: p.label }), sel);
+    return h("div", { class: "feld" }, beschriftung(id, p), sel);
   }
   if (p.typ === "werkstoff") {
     const info = h("p", { class: "feld-info" });
@@ -271,7 +282,7 @@ function feldBauen(p) {
         ms.map((m) => h("option", { value: m.name, text: m.name })))));
     sel.value = w[p.key];
     zeigen();
-    return h("div", { class: "feld" }, h("label", { for: id, text: p.label }), sel, info);
+    return h("div", { class: "feld" }, beschriftung(id, p), sel, info);
   }
   if (p.typ === "profil") {
     const v = w[p.key];
@@ -285,7 +296,7 @@ function feldBauen(p) {
       p.nur.map((o) => h("option", { value: o, text: o })));
     sel.value = v.profil;
     zeigen();
-    return h("div", { class: "feld" }, h("label", { for: id, text: p.label }), sel, masse);
+    return h("div", { class: "feld" }, beschriftung(id, p), sel, masse);
   }
   return h("div");
 }
@@ -335,7 +346,7 @@ function zahlFeld(z, id, lesen, schreiben) {
   });
   return h("div", { class: "feld" },
     h("div", { class: "feld-kopf" },
-      h("label", { for: id, text: z.label }),
+      beschriftung(id, z),
       h("div", { class: "zahl" }, eingabe, z.einheit ? h("span", { class: "einheit", text: z.einheit }) : null)),
     regler, fehler);
 }
@@ -394,9 +405,11 @@ function diagrammAktion(a) {
 function diagrammZeigen(d) {
   const box = $("#diagramm");
   if (!box) return;
+  const karte = box.closest("section");
+  if (karte) karte.hidden = d.ok && !d.plot;   // Seiten ohne Diagramm (z. B. Umrechnung): Karte ausblenden
   if (!d.ok || !d.plot) {
     diagrammEntfernen();
-    box.replaceChildren(h("p", { class: "leer", text: d.ok ? "Kein Diagramm für diese Rechnung." : "–" }));
+    box.replaceChildren(h("p", { class: "leer", text: "–" }));
     return;
   }
   if (Diagramme.kann(d.plot.typ)) {
@@ -436,15 +449,44 @@ async function matplotlibDiagramm() {
 // ---------------------------------------------------------------------------
 // Ergebnisdarstellung
 // ---------------------------------------------------------------------------
-function formel(latex) {
+// Formel darstellen; jedes Formelzeichen trägt data-z und wird beim Überfahren erklärt
+function formel(f) {
   const el = h("span", { class: "formel" });
+  const latex = typeof f === "string" ? f : (f.markiert || f.formel);
   try {
-    katex.render(latex.replace(/\\frac/g, "\\dfrac"), el, { throwOnError: false, strict: "ignore" });
-  } catch { el.textContent = latex; }
+    katex.render(latex.replace(/\\frac/g, "\\dfrac"), el, {
+      throwOnError: false, strict: "ignore", trust: (c) => c.command === "\\htmlData" });
+    if (f.legende) {
+      el._legende = f.legende;
+      for (const z of el.querySelectorAll("[data-z]")) z.classList.add("zeichen");
+    }
+  } catch { el.textContent = typeof f === "string" ? f : f.formel; }
   return el;
 }
 
+// Auswahlfelder mit abhängigen Einträgen (z. B. Baugrößen der gewählten Baureihe) aktualisieren
+function optionenAnpassen(d) {
+  let geaendertWert = false;
+  for (const [key, liste] of Object.entries(d.optionen || {})) {
+    const sel = $("#f-" + key);
+    if (!sel || !liste.length) continue;
+    const alt = [...sel.options].map((o) => o.value);
+    if (alt.join("|") !== liste.join("|")) sel.replaceChildren(...liste.map((o) => h("option", { value: o, text: o })));
+    let wert = aktuell.werte[key];
+    if (!liste.includes(wert)) {   // nächstgelegene Baugröße wählen
+      const zahl = (t) => parseFloat(String(t).replace(/[^0-9.,]/g, " ").trim().split(/\s+/)[0].replace(",", "."));
+      const ziel = zahl(wert);
+      wert = Number.isFinite(ziel) ? liste.reduce((b, o) => Math.abs(zahl(o) - ziel) < Math.abs(zahl(b) - ziel) ? o : b, liste[0]) : liste[0];
+      aktuell.werte[key] = wert;
+      geaendertWert = true;
+    }
+    sel.value = wert;
+  }
+  return geaendertWert;
+}
+
 function ergebnisZeigen(d) {
+  if (optionenAnpassen(d)) { geaendert(); }
   // Felder ein-/ausblenden
   for (const [key, an] of Object.entries(d.sichtbar || {})) {
     const f = aktuell.felder[key];
@@ -473,17 +515,30 @@ function ergebnisZeigen(d) {
         h("div", { class: "nachweis-wert" },
           h("span", { class: "gross", text: n.vorhanden }),
           h("span", { class: "klein", text: `erforderlich ≥ ${n.erforderlich}` })),
-        formel(n.formel),
+        formel(n),
         n.eingesetzt ? h("p", { class: "eingesetzt", text: n.eingesetzt }) : null))));
   }
-  teile.push(h("h3", { class: "abschnitt", text: "Rechenweg" }));
-  teile.push(h("ol", { class: "schritte" }, d.schritte.map((s) =>
+  if (d.kennwerte && d.kennwerte.length) {
+    teile.unshift(h("div", { class: "kennwerte" }, d.kennwerte.map(([k, v]) =>
+      h("div", { class: "kennwert" }, h("span", { text: k }), h("strong", { text: v })))));
+  }
+  const liste = h("ol", { class: "schritte" }, d.schritte.map((s) =>
     h("li", {},
       h("div", { class: "schritt-text" },
         h("p", { class: "schritt-titel", text: s.beschreibung }),
-        formel(s.formel),
+        formel(s),
         s.eingesetzt ? h("p", { class: "eingesetzt", text: s.eingesetzt }) : null),
-      h("span", { class: "wert", text: s.ergebnis })))));
+      h("span", { class: "wert", text: s.ergebnis }))));
+  if (d.rechenweg_zu) {
+    const det = h("details", { class: "rechenweg" },
+      h("summary", {}, h("span", { text: "Rechenweg" }), h("small", { text: `${d.schritte.length} Schritte – zum Aufklappen klicken` })),
+      liste);
+    det.open = aktuell.rechenwegOffen;
+    det.addEventListener("toggle", () => { aktuell.rechenwegOffen = det.open; sitzung[aktuell.seite.slug + ":rechenweg"] = det.open; });
+    teile.push(det);
+  } else {
+    teile.push(h("h3", { class: "abschnitt", text: "Rechenweg" }), liste);
+  }
   if (d.tabelle) {
     const t = d.tabelle;
     teile.push(h("h3", { class: "abschnitt", text: t.titel }));
@@ -502,15 +557,59 @@ function ergebnisZeigen(d) {
 // ---------------------------------------------------------------------------
 // Export, Zurücksetzen
 // ---------------------------------------------------------------------------
+// Vor dem Export fragen, welche Teile hinein sollen (Seiten mit export_auswahl, z. B. Fluidtechnik)
+function exportAuswahl(art) {
+  const d = aktuell.ergebnis, sl = aktuell.seite.slug;
+  const gespeichert = speicher.lesen("export:" + sl, null);
+  const tip = $("#tip");
+  if (tip) tip.classList.remove("sichtbar");
+  return new Promise((fertig) => {
+    const boxen = d.teile.map(([k, t]) => {
+      const c = h("input", { type: "checkbox", value: k });
+      c.checked = gespeichert ? gespeichert.includes(k) : true;
+      return h("label", { class: "export-teil" }, c, h("span", { text: t }));
+    });
+    const dlg = h("dialog", { class: "export-dialog", "aria-labelledby": "export-titel" });
+    const schliessen = (wert) => { dlg.close(); dlg.remove(); fertig(wert); };
+    const los = h("button", { class: "knopf", type: "button" }, `${art === "pdf" ? "PDF" : "Word"} erstellen`);
+    const pruefen = () => { los.disabled = !boxen.some((b) => b.firstChild.checked); };
+    boxen.forEach((b) => b.firstChild.addEventListener("change", pruefen));
+    los.addEventListener("click", () => {
+      const teile = boxen.filter((b) => b.firstChild.checked).map((b) => b.firstChild.value);
+      speicher.schreiben("export:" + sl, teile);
+      schliessen(teile);
+    });
+    dlg.append(
+      h("h2", { id: "export-titel", text: "Was soll exportiert werden?" }),
+      h("p", { class: "beschreibung", text: "Die Auswahl wird für diese Seite gemerkt." }),
+      h("div", { class: "export-teile" }, boxen),
+      h("div", { class: "export-knoepfe" },
+        h("button", { class: "knopf-klein", type: "button", onclick: () => { boxen.forEach((b) => { b.firstChild.checked = true; }); pruefen(); } }, "Alle"),
+        h("button", { class: "knopf-klein", type: "button", onclick: () => { boxen.forEach((b) => { b.firstChild.checked = false; }); pruefen(); } }, "Keine"),
+        h("span", { class: "abstand" }),
+        h("button", { class: "knopf sekundaer", type: "button", onclick: () => schliessen(null) }, "Abbrechen"),
+        los));
+    dlg.addEventListener("cancel", (e) => { e.preventDefault(); schliessen(null); });
+    document.body.append(dlg);
+    pruefen();
+    dlg.showModal();
+  });
+}
+
 async function exportieren(art) {
   const knopf = $(art === "pdf" ? "#export-pdf" : "#export-docx");
   if (!knopf || knopf.disabled) return;
+  let teile = null;
+  if (aktuell.ergebnis && aktuell.ergebnis.export_auswahl) {
+    teile = await exportAuswahl(art);
+    if (!teile) return;
+  }
   const alt = knopf.textContent;
   knopf.disabled = true;
   knopf.classList.add("laedt");
   knopf.textContent = "Wird erstellt …";
   try {
-    const { name, bytes } = await rufe("export", { art, projekt: $("#projekt").value.trim() });
+    const { name, bytes } = await rufe("export", { art, projekt: $("#projekt").value.trim(), teile });
     const typ = art === "pdf" ? "application/pdf"
       : "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
     const url = URL.createObjectURL(new Blob([bytes], { type: typ }));
@@ -576,7 +675,7 @@ function einstellungenSichern() {
     if (werte || std) daten.seiten[sl] = eintrag;
   });
   const url = URL.createObjectURL(new Blob([JSON.stringify(daten, null, 1)], { type: "application/json" }));
-  const a = h("a", { href: url, download: "maschinenbau-rechner-einstellungen.json" });
+  const a = h("a", { href: url, download: "engineering-center-einstellungen.json" });
   document.body.append(a);
   a.click();
   a.remove();
@@ -613,12 +712,105 @@ function hinweis(text, fehler = false) {
 }
 
 // ---------------------------------------------------------------------------
+// Startseite
+// ---------------------------------------------------------------------------
+const GRUPPEN_SYMBOL = {   // einfache Liniensymbole (24×24)
+  "Grundbeanspruchungen": "M3 12h18M6 9l-3 3 3 3M18 9l3 3-3 3M8 6v12M16 6v12",
+  "Festigkeit & Stabilität": "M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4zM9 12l2 2 4-4",
+  "Maschinenelemente": "M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1",
+  "Fluidtechnik": "M2 9h13v6H2zM15 11h7M15 13h7M5 9v6M18 7v10",
+  "Hilfsmittel": "M4 7h13l-3-3M20 17H7l3 3",
+  "Querschnitte & Werkstoffe": "M5 4h14M5 20h14M12 4v16M8 4v2M16 4v2M8 18v2M16 18v2",
+};
+const symbol = (gruppe) => {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("aria-hidden", "true");
+  const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  p.setAttribute("d", GRUPPEN_SYMBOL[gruppe] || GRUPPEN_SYMBOL.Hilfsmittel);
+  svg.append(p);
+  return svg;
+};
+
+function startseite() {
+  diagrammEntfernen();
+  aktuell = null;
+  document.title = META.name;
+  const gruppen = {};
+  for (const s of [...META.seiten, { ...WERKSTOFF_SEITE, slug: slug(WERKSTOFF_SEITE.titel) }])
+    (gruppen[s.gruppe] ||= []).push(s);
+  const zuletzt = speicher.lesen("zuletzt", []).map((sl) => META.seiten.find((x) => x.slug === sl)).filter(Boolean);
+  $("#inhalt").replaceChildren(...[
+    h("section", { class: "start-kopf" },
+      h("img", { src: "icon.svg", alt: "", width: 56, height: 56 }),
+      h("div", {},
+        h("h1", { text: META.name }),
+        h("p", { class: "beschreibung", text: "Festigkeitsberechnungen, Maschinenelemente und Fluidtechnik mit vollständigem "
+          + "Rechenweg, interaktiven Diagrammen und Export als PDF oder Word." }))),
+    zuletzt.length ? h("div", { class: "zuletzt" }, h("span", { text: "Zuletzt verwendet:" }),
+      zuletzt.map((s) => h("a", { class: "chip", href: "#/" + s.slug, text: s.titel }))) : null,
+    h("div", { class: "kategorien" }, Object.entries(gruppen).map(([g, liste]) =>
+      h("section", { class: "kategorie" },
+        h("div", { class: "kategorie-kopf" }, h("span", { class: "kategorie-symbol" }, symbol(g)),
+          h("div", {}, h("h2", { text: g }), h("p", { text: `${liste.length} ${liste.length === 1 ? "Bereich" : "Bereiche"}` }))),
+        h("ul", {}, liste.map((s) => h("li", {}, h("a", { href: "#/" + s.slug },
+          h("strong", { text: s.titel }), s.beschreibung ? h("span", { text: s.beschreibung }) : null))))))),
+    h("footer", { class: "start-fuss" }, h("span", { text: META.name }), h("span", { text: META.copyright }))].filter(Boolean));
+  window.scrollTo(0, 0);
+}
+
+// ---------------------------------------------------------------------------
+// Erklärungen beim Überfahren (Formelzeichen und Abkürzungen)
+// ---------------------------------------------------------------------------
+function tooltipEinrichten() {
+  const tip = h("div", { id: "tip", class: "tip", role: "tooltip" });
+  document.body.append(tip);
+  let aktivEl = null;
+  const zeigen = (el, inhalt) => {
+    aktivEl = el;
+    tip.replaceChildren(...inhalt);
+    tip.classList.add("sichtbar");
+    const r = el.getBoundingClientRect(), t = tip.getBoundingClientRect();
+    let x = r.left + r.width / 2 - t.width / 2, y = r.top - t.height - 8;
+    if (y < 8) y = r.bottom + 8;
+    x = Math.max(8, Math.min(x, innerWidth - t.width - 8));
+    tip.style.left = x + "px";
+    tip.style.top = y + "px";
+  };
+  const verstecken = () => { aktivEl = null; tip.classList.remove("sichtbar"); };
+  const inhaltFuer = (el) => {
+    if (el.dataset.hilfe) return [h("span", { text: el.dataset.hilfe })];
+    const f = el.closest(".formel");
+    const e = f && f._legende && f._legende[el.dataset.z];
+    if (!e) return null;
+    const [basis, index, text] = e;
+    return [h("strong", { class: "tip-zeichen" }, basis, index ? h("sub", { text: index }) : null), h("span", { text: text })];
+  };
+  const ziel = (e) => e.target.closest && e.target.closest(".zeichen, .info");
+  document.addEventListener("mouseover", (e) => {
+    const el = ziel(e);
+    if (!el || el === aktivEl) return;
+    const inhalt = inhaltFuer(el);
+    if (inhalt) zeigen(el, inhalt);
+  });
+  document.addEventListener("mouseout", (e) => { const el = ziel(e); if (el && !el.contains(e.relatedTarget)) verstecken(); });
+  document.addEventListener("focusin", (e) => { const el = ziel(e); const i = el && inhaltFuer(el); if (i) zeigen(el, i); });
+  document.addEventListener("focusout", verstecken);
+  // Touch: Antippen zeigt die Erklärung, Antippen woanders schließt sie
+  document.addEventListener("click", (e) => {
+    const el = ziel(e);
+    if (el) { const i = inhaltFuer(el); if (i) { e.preventDefault(); zeigen(el, i); } }
+    else if (aktivEl) verstecken();
+  });
+  addEventListener("scroll", verstecken, { passive: true });
+}
+
+// ---------------------------------------------------------------------------
 // Werkstofftabelle
 // ---------------------------------------------------------------------------
 function werkstoffSeite() {
   diagrammEntfernen();
   aktuell = null;
-  document.title = "Werkstofftabelle – Maschinenbau-Rechner";
+  document.title = `Werkstofftabelle – ${META.name}`;
   const spalten = [["name", "Werkstoff"], ["gruppe", "Gruppe"], ["E", "E [N/mm²]"], ["G", "G [N/mm²]"],
     ["Re", "Re / Rp0,2 [N/mm²]"], ["Rm", "Rm [N/mm²]"], ["nu", "ν"], ["dichte", "ρ [g/cm³]"],
     ["tetmajer", "Tetmajer"], ["bemerkung", "Bemerkung"]];
@@ -638,6 +830,10 @@ function werkstoffSeite() {
 // Start
 // ---------------------------------------------------------------------------
 function starten() {
+  document.title = META.name;
+  for (const el of document.querySelectorAll("[data-name]")) el.textContent = META.name;
+  for (const el of document.querySelectorAll("[data-copyright]")) el.textContent = META.copyright;
+  tooltipEinrichten();
   navigationBauen();
   const projekt = $("#projekt");
   projekt.value = speicher.lesen("projekt", "");

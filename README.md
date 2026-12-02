@@ -4,7 +4,7 @@ Sammlung kleiner Programme. Jede App liegt in einem eigenen Ordner und hat dort 
 
 | App | Plattform | Kurzbeschreibung |
 |---|---|---|
-| [Maschinenbau-Rechner](maschinenbau-rechner/) | Windows (.exe) **und** Web (Browser, ohne Installation) | Biegung, Knickung, Zug/Druck, Torsion, Schub, Flächenpressung, von Mises, Schrauben, Wellen, Passfedern, Zahnräder, Pneumatik- und Hydraulikzylinder, Profile, Werkstoffe. Formeln werden angezeigt, Export als PDF und Word |
+| [Engineering Center](maschinenbau-rechner/) | Windows (.exe) **und** Web (Browser, ohne Installation) | Biegung, Knickung, Zug/Druck, Torsion, Schub, Flächenpressung, von Mises, Schrauben, Wellen, Passfedern, Zahnräder, Pneumatik- und Hydraulikzylinder (Festo, SMC, Rexroth, Parker), Einheiten-Umrechnung, Profile, Werkstoffe. Formeln werden angezeigt, Export als PDF und Word |
 | [Kassenbuch & Rechnungen](kassenbuch/) | Windows (.exe) | Kleinunternehmer (§ 19 UStG): Kunden, Artikel, Angebote → Rechnungen, fortlaufende Nummern, Kassenbuch, Export als PDF, CSV und Excel |
 | [Programmsperre](programmsperre/) | Windows (.exe) | Sperrt ausgewählte Programme per PIN (nicht den PC), läuft im Infobereich, Autostart |
 | [To-Do-Widget](todo-widget/) | Windows (.exe) | Schwebendes Symbol mit ausklappbarer To-Do-Liste (Priorität, Fälligkeit) |
@@ -25,7 +25,7 @@ Der Workflow `.github/workflows/pages.yml` testet die Web-Apps und veröffentlic
 | Adresse | Inhalt |
 |---|---|
 | `https://knecht125yk-netizen.github.io/meine-Apps/` | Startseite mit Links |
-| `…/meine-Apps/maschinenbau-rechner/` | Maschinenbau-Rechner im Browser |
+| `…/meine-Apps/maschinenbau-rechner/` | Engineering Center im Browser |
 | `…/meine-Apps/trainings-app/` | Trainings-App |
 
 **Einmalig einrichten:** im Repository unter **Settings → Pages → Build and deployment → Source** „**GitHub Actions**“ auswählen. Danach wird bei jeder Änderung im Standard-Branch automatisch neu veröffentlicht (oder manuell unter *Actions → Web-Apps testen & veröffentlichen → Run workflow*).

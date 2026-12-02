@@ -12,9 +12,13 @@ import math
 import os
 import tempfile
 
+from mbrechner import COPYRIGHT, NAME, UNTERTITEL
+from mbrechner.export import verfuegbare_teile
+from mbrechner.legende import eingabe_hilfe, markiert
 from mbrechner.profile import MASSE
 from mbrechner.rechnung import fmt
-from mbrechner.seiten import Auswahl, Material, Profil, Zahl, sichtbarkeit, seiten, werte_umwandeln
+from mbrechner.seiten import (Auswahl, GRUPPEN, Material, Profil, Zahl, optionen, sichtbarkeit, seiten, slug,
+                              werte_umwandeln)
 from mbrechner.werkstoffe import WERKSTOFFE
 
 SEITEN = seiten()
@@ -39,7 +43,13 @@ def _json_sauber(x):
     return x
 
 
-def _param(p) -> dict:
+def _param(p, kontext="") -> dict:
+    d = _param_basis(p)
+    d["hilfe"] = eingabe_hilfe(kontext, p.key)
+    return d
+
+
+def _param_basis(p) -> dict:
     if isinstance(p, Zahl):
         return {"typ": "zahl", "key": p.key, "label": p.label, "einheit": p.einheit, "std": p.std,
                 "min": p.min, "max": p.max, "nachkomma": p.nachkomma, "log": bool(p.log and p.min > 0)}
@@ -56,8 +66,10 @@ def _param(p) -> dict:
 def meta() -> str:
     """Beschreibung aller Seiten, Profile und Werkstoffe für den Aufbau der Oberfläche."""
     return json.dumps({
-        "seiten": [{"titel": s.titel, "beschreibung": s.beschreibung, "gruppe": s.gruppe,
-                    "params": [_param(p) for p in s.params]} for s in SEITEN],
+        "name": NAME, "untertitel": UNTERTITEL, "copyright": COPYRIGHT,
+        "gruppen": list(GRUPPEN) + ["Weitere"],
+        "seiten": [{"titel": s.titel, "beschreibung": s.beschreibung, "gruppe": s.gruppe, "slug": slug(s.titel),
+                    "params": [_param(p, slug(s.titel)) for p in s.params]} for s in SEITEN],
         "masse": {name: [{"key": k, "label": l, "std": std, "min": mn, "max": mx}
                          for k, l, std, mn, mx in masse] for name, masse in MASSE.items()},
         "werkstoffe": [{"name": w.name, "gruppe": w.gruppe, "E": fmt(w.E), "G": fmt(round(w.G)),
@@ -73,23 +85,35 @@ def rechne(index: int, roh_json: str) -> str:
     seite = SEITEN[int(index)]
     roh = json.loads(roh_json)
     sichtbar = sichtbarkeit(seite, roh)   # Bedingungen hängen nur von Auswahl-/Zahlwerten ab
+    angebote = optionen(seite, roh)
     try:
         r = seite.rechne(werte_umwandeln(seite, roh))
     except (ValueError, ZeroDivisionError, KeyError) as e:
         _letzte["rechnung"] = None
-        return json.dumps({"ok": False, "fehler": str(e) or "Ungültige Eingabe", "sichtbar": sichtbar},
+        return json.dumps({"ok": False, "fehler": str(e) or "Ungültige Eingabe", "sichtbar": sichtbar,
+                           "optionen": angebote},
                           ensure_ascii=False)
     _letzte["rechnung"] = r
+
+    def formel(latex):
+        m, leg = markiert(latex, r.kontext)
+        return {"formel": latex, "markiert": m, "legende": leg}
+
     return json.dumps({
         "ok": True,
         "sichtbar": sichtbar,
+        "optionen": angebote,
+        "kennwerte": [list(k) for k in r.kennwerte],
+        "rechenweg_zu": r.rechenweg_zu,
+        "export_auswahl": r.export_auswahl,
+        "teile": [list(t) for t in verfuegbare_teile(r)],
         "titel": r.titel,
         "eingaben": [{"name": e.name, "symbol": e.symbol, "text": e.text()} for e in r.eingaben],
-        "schritte": [{"beschreibung": s.beschreibung, "formel": s.formel, "ergebnis": s.ergebnis_text(),
-                      "eingesetzt": s.eingesetzt} for s in r.schritte],
-        "nachweise": [{"beschreibung": n.beschreibung, "formel": n.formel, "erfuellt": n.erfuellt,
-                       "vorhanden": fmt(n.vorhanden) if _zahl(n.vorhanden) is not None else "∞",
-                       "erforderlich": fmt(n.erforderlich), "text": n.text(), "eingesetzt": n.eingesetzt}
+        "schritte": [dict(formel(s.formel), beschreibung=s.beschreibung, ergebnis=s.ergebnis_text(),
+                          eingesetzt=s.eingesetzt) for s in r.schritte],
+        "nachweise": [dict(formel(n.formel), beschreibung=n.beschreibung, erfuellt=n.erfuellt,
+                           vorhanden=fmt(n.vorhanden) if _zahl(n.vorhanden) is not None else "∞",
+                           erforderlich=fmt(n.erforderlich), text=n.text(), eingesetzt=n.eingesetzt)
                       for n in r.nachweise],
         "hinweise": list(r.hinweise),
         "alle_erfuellt": r.alle_erfuellt,
@@ -113,7 +137,7 @@ def plot_svg() -> str:
     return buf.getvalue()
 
 
-def exportiere(art: str, projekt: str = ""):
+def exportiere(art: str, projekt: str = "", teile_json: str = ""):
     """Letzte Rechnung als PDF oder Word exportieren. Liefert (Dateiname, Bytes)."""
     r = _letzte["rechnung"]
     if not r:
@@ -121,6 +145,7 @@ def exportiere(art: str, projekt: str = ""):
     from mbrechner.export import als_docx, als_pdf
     name = r.titel.replace(" – ", "_").replace(" ", "_").replace("/", "-")
     pfad = os.path.join(tempfile.gettempdir(), f"{name}.{art}")
-    (als_pdf if art == "pdf" else als_docx)(r, pfad, projekt)
+    teile = json.loads(teile_json) if teile_json else None
+    (als_pdf if art == "pdf" else als_docx)(r, pfad, projekt, teile)
     with open(pfad, "rb") as f:
         return f"{name}.{art}", f.read()

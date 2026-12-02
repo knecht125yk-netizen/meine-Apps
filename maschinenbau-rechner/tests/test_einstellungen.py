@@ -37,7 +37,7 @@ def test_standard_und_werte_dauerhaft(tmp_path):
     pfad = str(tmp_path / "a" / "einstellungen.json")
     e = Einstellungen(pfad, SEITEN)
     assert not e.hat_eigenen_standard(ZYL)
-    eigen = dict(werkswerte(ZYL), p=8.0, g="Ø 80 / Kolbenstange Ø 25")
+    eigen = dict(werkswerte(ZYL), p=8.0, g="Ø 80 (Stange Ø 25)")
     e.standard_speichern(ZYL, eigen)
     e.werte_merken(ZYL, dict(eigen, F=1234.0))
     e.projekt = "Halle 3"
@@ -45,7 +45,7 @@ def test_standard_und_werte_dauerhaft(tmp_path):
 
     neu = Einstellungen(pfad, SEITEN)            # „Programm neu gestartet“
     assert neu.hat_eigenen_standard(ZYL)
-    assert neu.standard(ZYL)["g"] == "Ø 80 / Kolbenstange Ø 25"
+    assert neu.standard(ZYL)["g"] == "Ø 80 (Stange Ø 25)"
     assert neu.werte(ZYL)["F"] == 1234.0
     assert neu.projekt == "Halle 3"
     neu.standard_loeschen(ZYL)

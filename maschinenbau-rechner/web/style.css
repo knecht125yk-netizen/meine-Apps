@@ -317,3 +317,87 @@ input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px 
 @media (prefers-reduced-motion: reduce) {
   *, *::before { animation: none !important; transition: none !important; }
 }
+
+
+/* ---------------------------------------------------------------- Copyright */
+.copyright { margin: 12px 0 0; font-size: 11.5px; color: #64748b; }
+
+/* ---------------------------------------------------------------- Erklärungen beim Überfahren */
+.info {
+  display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%;
+  font: 700 10.5px/1 Georgia, serif; font-style: italic; color: var(--akzent); background: var(--akzent-hell);
+  cursor: help; vertical-align: 1px;
+}
+.info:focus-visible { outline: 2px solid var(--akzent); outline-offset: 1px; }
+.formel .zeichen { cursor: help; border-radius: 3px; transition: background .1s; }
+.formel .zeichen:hover { background: #fef3c7; box-shadow: 0 0 0 2px #fef3c7; }
+.tip {
+  position: fixed; z-index: 80; max-width: min(340px, calc(100vw - 16px)); pointer-events: none;
+  background: #0f172a; color: #e2e8f0; padding: 8px 11px; border-radius: 9px; font-size: 13px; line-height: 1.4;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, .25); opacity: 0; transform: translateY(4px); transition: opacity .12s, transform .12s;
+  display: flex; gap: 8px; align-items: baseline;
+}
+.tip.sichtbar { opacity: 1; transform: none; }
+.tip-zeichen { color: #fff; font: italic 600 15px/1 "Times New Roman", serif; white-space: nowrap; }
+.tip-zeichen sub { font-size: 10px; }
+
+/* ---------------------------------------------------------------- Kennwerte, einklappbarer Rechenweg */
+.kennwerte { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.kennwert { background: var(--akzent-hell); border-radius: 12px; padding: 12px 14px; display: grid; gap: 2px; }
+.kennwert span { font-size: 12px; color: var(--akzent-dunkel); font-weight: 600; }
+.kennwert strong { font-size: 18px; color: var(--text); font-variant-numeric: tabular-nums; }
+details.rechenweg { margin-top: 18px; border: 1px solid var(--rand); border-radius: 12px; }
+details.rechenweg > summary {
+  list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: 10px; padding: 12px 16px;
+  font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--grau);
+}
+details.rechenweg > summary::-webkit-details-marker { display: none; }
+details.rechenweg > summary::before { content: "▸"; color: var(--akzent); transition: transform .15s; }
+details.rechenweg[open] > summary::before { transform: rotate(90deg); }
+details.rechenweg > summary small { font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+details.rechenweg > summary:hover { background: var(--flaeche); border-radius: 12px; }
+details.rechenweg > .schritte { padding: 0 12px 8px; }
+
+/* ---------------------------------------------------------------- Export-Auswahl */
+.export-dialog {
+  border: none; border-radius: 16px; padding: 22px 24px; width: min(440px, calc(100vw - 32px));
+  box-shadow: 0 24px 60px rgba(15, 23, 42, .3); color: var(--text);
+}
+.export-dialog::backdrop { background: rgba(15, 23, 42, .45); }
+.export-dialog h2 { margin: 0 0 2px; font-size: 18px; }
+.export-dialog .beschreibung { margin: 0 0 14px; font-size: 13px; color: var(--grau); }
+.export-teile { display: grid; gap: 4px; margin-bottom: 18px; }
+.export-teil { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 9px; cursor: pointer; }
+.export-teil:hover { background: var(--flaeche); }
+.export-teil input { width: 17px; height: 17px; accent-color: var(--akzent); }
+.export-knoepfe { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.export-knoepfe .abstand { flex: 1; }
+
+/* ---------------------------------------------------------------- Startseite */
+.nav-start { list-style: none; margin: 0 0 4px; padding: 0; }
+.nav-start a { display: block; padding: 7px 12px; border-radius: 8px; color: var(--nav-text); text-decoration: none; font-size: 14.5px; }
+.nav-start a:hover { background: var(--nav-hover); color: #fff; }
+.nav-start a.aktiv { background: var(--akzent); color: #fff; font-weight: 600; }
+.start-kopf { display: flex; gap: 18px; align-items: center; margin: 4px 0 20px; }
+.start-kopf h1 { margin: 0; font-size: 32px; letter-spacing: -.02em; }
+.start-kopf .beschreibung { margin: 4px 0 0; color: var(--grau); max-width: 70ch; }
+.zuletzt { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 20px; font-size: 13.5px; color: var(--grau); }
+.chip { padding: 5px 12px; border-radius: 999px; background: #fff; border: 1px solid var(--rand-stark); color: var(--text-2);
+  text-decoration: none; font-weight: 600; font-size: 13px; }
+.chip:hover { border-color: var(--akzent); color: var(--akzent); }
+.kategorien { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; }
+.kategorie { background: #fff; border: 1px solid var(--rand); border-radius: var(--radius); box-shadow: var(--schatten); padding: 18px; }
+.kategorie-kopf { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; }
+.kategorie-symbol { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--akzent-hell); flex: none; }
+.kategorie-symbol svg { width: 24px; height: 24px; fill: none; stroke: var(--akzent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.kategorie h2 { margin: 0; font-size: 17px; }
+.kategorie-kopf p { margin: 0; font-size: 12.5px; color: var(--grau); }
+.kategorie ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.kategorie li a { display: grid; gap: 1px; padding: 8px 10px; border-radius: 9px; text-decoration: none; color: var(--text); }
+.kategorie li a:hover { background: var(--flaeche); }
+.kategorie li a:hover strong { color: var(--akzent); }
+.kategorie li strong { font-size: 14.5px; }
+.kategorie li span { font-size: 12.5px; color: var(--grau); display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.start-fuss { display: flex; justify-content: space-between; gap: 12px; margin-top: 28px; padding-top: 14px;
+  border-top: 1px solid var(--rand); font-size: 12.5px; color: var(--grau); }
+@media (max-width: 520px) { .start-kopf h1 { font-size: 26px; } .kategorien { grid-template-columns: 1fr; } }

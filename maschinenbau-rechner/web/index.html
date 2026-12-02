@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Maschinenbau-Rechner</title>
+  <title>Engineering Center</title>
   <meta name="description" content="Festigkeitsberechnungen und Maschinenelemente mit vollständigem Rechenweg – direkt im Browser, ohne Installation.">
   <meta name="theme-color" content="#0f172a">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -20,15 +20,15 @@
     <button id="menue" class="menue-knopf" type="button" aria-label="Menü öffnen">
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
     </button>
-    <span class="kopf-titel">Maschinenbau-Rechner</span>
+    <span class="kopf-titel" data-name>Engineering Center</span>
   </header>
 
   <aside class="seitenleiste">
     <div class="logo">
       <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><use href="icon.svg#zahnrad"/></svg>
       <div>
-        <strong>Maschinenbau-Rechner</strong>
-        <span>Festigkeit · Maschinenelemente</span>
+        <strong data-name>Engineering Center</strong>
+        <span>Maschinenbau · Fluidtechnik</span>
       </div>
     </div>
     <nav id="navigation" aria-label="Berechnungen"></nav>
@@ -40,6 +40,7 @@
         <button id="laden-knopf" type="button" title="Gesicherte Einstellungen laden – auch aus der Desktop-App">Laden</button>
         <input id="laden-datei" type="file" accept=".json,application/json" hidden>
       </div>
+      <p class="copyright" data-copyright>© 2026 Yannick Knecht</p>
     </div>
   </aside>
   <div id="abdeckung" class="abdeckung" aria-hidden="true"></div>
@@ -49,7 +50,7 @@
   <div id="laden" class="laden" role="status">
     <div class="laden-box">
       <svg class="laden-zahnrad" viewBox="0 0 32 32" width="56" height="56" aria-hidden="true"><use href="icon.svg#zahnrad"/></svg>
-      <strong>Maschinenbau-Rechner</strong>
+      <strong>Engineering Center</strong>
       <p id="lade-text">Wird gestartet …</p>
       <p id="lade-detail" class="lade-detail">Beim ersten Aufruf werden einmalig ca. 13 MB geladen, danach startet der Rechner deutlich schneller.</p>
     </div>

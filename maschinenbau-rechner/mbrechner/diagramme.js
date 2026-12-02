@@ -591,7 +591,7 @@ const Diagramme = (() => {
     const lg = (v) => Math.log10(v);
     const sy = skala(0, lg(nmax) * 1.1 + 0.05, b.y + b.h, b.y);
     const yt = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].filter((v) => v <= nmax * 1.25);
-    m += achsen(b, (x) => x, (v) => sy(lg(v)), [], yt, { titel: `Benötigte Anzahl je Baugröße für ${zahl(p.F_erf)} N (anklicken zum Auswählen)`, ylabel: "Anzahl (log.)", xlabel: "Kolben-Ø in mm", yfmt: (v) => String(v) });
+    m += achsen(b, (x) => x, (v) => sy(lg(v)), [], yt, { titel: `Benötigte Anzahl je Baugröße für ${zahl(p.F_erf)} N${p.klickbar ? " (anklicken zum Auswählen)" : ""}`, ylabel: "Anzahl (log.)", xlabel: "Kolben-Ø in mm", yfmt: (v) => String(v) });
     const bw = b.w / gr.length;
     let tip = "", ziel = null;
     gr.forEach((g, i) => {
@@ -603,11 +603,11 @@ const Diagramme = (() => {
       m += text(x + w / 2, b.y + b.h + 15, String(g.D), { "text-anchor": "middle", "font-size": 10.5, fill: gewaehlt ? F.akzentDunkel : F.grau, "font-weight": gewaehlt ? 700 : 400 });
       if (aktiv) {
         ziel = g;
-        tip = tooltip(x + w / 2, sy(0) - hb, [`Ø ${g.D} / Stange Ø ${g.d}`, `F aus = ${zahl(g.F_aus)} N`, `F ein = ${zahl(g.F_ein)} N`, `${g.n} Zylinder nötig`, gewaehlt ? "ausgewählt" : "Klicken zum Übernehmen"], W, H);
+        tip = tooltip(x + w / 2, sy(0) - hb, [`Ø ${g.D} / Stange Ø ${g.d}`, `F aus = ${zahl(g.F_aus)} N`, `F ein = ${zahl(g.F_ein)} N`, `${g.n} Zylinder nötig`, gewaehlt ? "ausgewählt" : p.klickbar ? "Klicken zum Übernehmen" : "zum Vergleich"], W, H);
       }
     });
-    return { W, H, svg: m + tip, cursor: ziel && ziel.D !== p.D ? "pointer" : "",
-      klick: ziel && ziel.D !== p.D ? { typ: "auswahl", key: "g", wert: `Ø ${ziel.D} / Kolbenstange Ø ${ziel.d}` } : null };
+    return { W, H, svg: m + tip, cursor: ziel && ziel.D !== p.D && p.klickbar ? "pointer" : "",
+      klick: ziel && ziel.D !== p.D && p.klickbar ? { typ: "auswahl", key: "g", wert: `Ø ${ziel.D} (Stange Ø ${ziel.d})` } : null };
   }
 
   // ------------------------------------------------------------------ Verwaltung
