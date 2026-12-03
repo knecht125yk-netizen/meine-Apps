@@ -129,6 +129,38 @@ KONTEXT["einheiten-umrechnen"] = {
     "g": "Erdbeschleunigung", "f": "Umrechnungsfaktor der gewählten Einheit", "p": "Druck in Pascal",
     "p_ein": "eingegebener Druck", "p_bar": "Druck in bar", "p_N/mm^2": "Druck in N/mm² (= MPa)",
 }
+KONTEXT["auflagerkraefte-4-auflager"] = {
+    "a": "Auflagerabstand in x-Richtung (von A nach B)", "b": "Auflagerabstand in y-Richtung (von A nach D)",
+    "F": "Summe der Lasten", "F_i": "einzelne Last (Eigengewicht bzw. Zusatzlast)", "F_ges": "Gesamtlast (Summe aller Lasten)",
+    "x_i": "x-Lage der Last ab Auflager A", "y_i": "y-Lage der Last ab Auflager A",
+    "x_s": "x-Lage der Resultierenden (Lastschwerpunkt)", "y_s": "y-Lage der Resultierenden (Lastschwerpunkt)",
+    "e_x": "Ausmittigkeit der Resultierenden zur Rahmenmitte in x", "e_y": "Ausmittigkeit der Resultierenden zur Rahmenmitte in y",
+    "R_A": "Auflagerkraft A (links vorne, x = 0, y = 0)", "R_B": "Auflagerkraft B (rechts vorne, x = a, y = 0)",
+    "R_C": "Auflagerkraft C (rechts hinten, x = a, y = b)", "R_D": "Auflagerkraft D (links hinten, x = 0, y = b)",
+    "R_max": "größte Auflagerkraft", "R_zul": "zulässige Last je Auflager (z. B. Maschinenfuß)",
+    "M_x": "Momentensumme um die x-Achse", "M_y": "Momentensumme um die y-Achse", "S": "vorhandene Sicherheit der Auflager",
+}
+KONTEXT["flaechen"] = {
+    "A": "Fläche", "U": "Umfang", "U_a": "Umfang außen", "U_i": "Umfang innen",
+    "D": "Durchmesser (außen)", "d": "Innendurchmesser bzw. Schenkellänge (Trapez)", "r": "Radius",
+    "a": "Seite a (Länge, Grundseite, Kathete bzw. Seitenlänge)", "b": "Seite b (Breite, Kathete) bzw. Bogenlänge (Kreis)",
+    "c": "Seite c (Grundseite, oben beim Trapez, Hypotenuse)", "g": "Grundseite", "h": "Höhe",
+    "h_c": "Höhe auf die Seite c", "s": "halber Umfang (Heron), Wandstärke (Ring) bzw. Sehnenlänge",
+    "e": "Diagonale (Quadrat, Rechteck, Raute) bzw. Eckmaß (Sechskant)", "f": "Diagonale f (Raute)",
+    "m": "Mittellinie des Trapezes", "alpha": "Winkel α", "beta": "Winkel β bzw. Innenwinkel", "gamma": "Winkel γ",
+    "hat_alpha": "Winkel α im Bogenmaß (α · π / 180°)", "lambda": "Achsenverhältnis (a − b) / (a + b)",
+    "L": "Gesamtlänge des Langlochs", "B": "Breite des Langlochs", "l_m": "Mittenabstand der Rundungen",
+    "n": "Eckenzahl", "r_u": "Umkreisradius", "r_i": "Inkreisradius", "s_w": "Schlüsselweite SW",
+}
+KONTEXT["koerper-volumen-masse"] = {
+    "V": "Volumen", "V_i": "Innenvolumen (Füllmenge)", "O": "Oberfläche", "M": "Mantelfläche", "A": "Querschnittsfläche",
+    "D": "Durchmesser (außen bzw. groß)", "d": "Innendurchmesser, kleiner Durchmesser bzw. Schnurstärke",
+    "d_i": "Innendurchmesser des Rings", "a": "Länge bzw. Seite a", "b": "Breite bzw. Seite b",
+    "h": "Höhe bzw. Länge", "t": "Wandstärke", "s": "Mantellinie (Kegel) bzw. Wandstärke (Rohr)",
+    "e": "Raumdiagonale bzw. Eckmaß (Sechskant)", "h_a": "Höhe der Seitenfläche über a",
+    "h_b": "Höhe der Seitenfläche über b", "s_w": "Schlüsselweite SW", "rho": "Dichte des Werkstoffs",
+    "m": "Masse je Stück", "m_ges": "Gesamtmasse", "n": "Stückzahl",
+}
 KONTEXT["flaechentraegheitsmomente"] = {"b": "Breite bzw. Flanschbreite", "h": "Höhe", "e": "Schwerpunktabstand vom Steg"}
 
 
@@ -220,6 +252,29 @@ EINGABE_HILFE: Dict[str, str] = {
     "F": "Kraft, die der Zylinder bzw. die Zylinder zusammen aufbringen müssen.",
 }
 EINGABE_HILFE_KONTEXT: Dict[str, Dict[str, str]] = {
+    "auflagerkraefte-4-auflager": {
+        "annahme": "Steifer Rahmen: der Rahmen verformt sich nicht, alle Auflager federn gleich (Maschinen, "
+                   "verwindungssteife Grundrahmen). Weicher Rahmen: Lasten werden mit dem Hebelgesetz je Richtung "
+                   "auf die Ecken verteilt (verwindungsweiche Rahmen, Roste).",
+        "zug": "Normale Füße/Auflager können nur drücken. Erhält ein Auflager rechnerisch Zug, hebt es ab "
+               "– dann trägt der Rahmen auf drei Auflagern. Verankerte Auflager (Dübel, Schrauben) können Zug aufnehmen.",
+        "einheit": "Einheit für alle Lasten und Ergebnisse: kg (Masse, wird mit g = 9,81 m/s² umgerechnet), N oder kN.",
+        "a": "Abstand der Auflager in x-Richtung (A → B). Auflager A liegt im Ursprung (x = 0, y = 0).",
+        "b": "Abstand der Auflager in y-Richtung (A → D).",
+        "G": "Eigengewicht von Rahmen bzw. Maschine, wirkt im Schwerpunkt (x_G, y_G).",
+        "xG": "x-Lage des Schwerpunkts, gemessen ab Auflager A. Werte < 0 oder > a liegen außerhalb der Auflager.",
+        "yG": "y-Lage des Schwerpunkts, gemessen ab Auflager A.",
+        "anz": "Weitere Einzellasten (z. B. Aufbauten, Motor, Nutzlast) mit eigener Lage. Lage von Last 1 kann "
+               "auch per Klick in die Draufsicht gesetzt werden.",
+        "Rzul": "Zulässige Last je Auflager (z. B. Tragfähigkeit eines Maschinenfußes). 0 = keine Prüfung.",
+    },
+    "flaechen": {"form": "Form der Fläche. Die benötigten Maße werden darunter angezeigt."},
+    "koerper-volumen-masse": {
+        "form": "Form des Körpers. Die benötigten Maße werden darunter angezeigt.",
+        "dichte": "Werkstoff für die Masseberechnung. Für andere Werkstoffe „Eigene Dichte eingeben“ wählen.",
+        "rho": "Dichte in g/cm³ (= kg/dm³ = t/m³).",
+        "anzahl": "Stückzahl für die Gesamtmasse.",
+    },
     "zahnraeder": {"m": "Normalmodul mn nach DIN 780: Maß für die Zahngröße (Teilkreis-Ø = m · z bei Geradverzahnung).",
                    "beta": "Schrägungswinkel β: 0° = Geradverzahnung, üblich 8–20° bei Schrägverzahnung.",
                    "P": "Übertragene Leistung in kW.", "n1": "Drehzahl des Ritzels (kleineres Rad)."},

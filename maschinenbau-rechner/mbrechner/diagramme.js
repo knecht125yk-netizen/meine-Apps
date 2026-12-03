@@ -610,14 +610,208 @@ const Diagramme = (() => {
       klick: ziel && ziel.D !== p.D && p.klickbar ? { typ: "auswahl", key: "g", wert: `Ø ${ziel.D} (Stange Ø ${ziel.d})` } : null };
   }
 
+
+  // ------------------------------------------------------------------ Geometrie-Skizze (Flächen, Körper)
+  function tonFarbe(t) {
+    const a = [29, 78, 216], b = [219, 234, 254], u = clamp(t, 0, 1);
+    return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * u)).join(",")})`;
+  }
+  function skizze(p, z) {
+    const W = 760, H = 420;
+    const pts = [];
+    const sammeln = (l) => { for (const q of l) pts.push(q); };
+    for (const f of p.flaechen || []) for (const pf of f.pfade) sammeln(pf);
+    for (const gr of [p.linien, p.verdeckt, p.hilfs]) for (const l of gr || []) sammeln(l);
+    const massPunkte = (m) => {
+      const dx = m.bis[0] - m.von[0], dy = m.bis[1] - m.von[1], lg = Math.hypot(dx, dy) || 1;
+      const nx = -dy / lg, ny = dx / lg;
+      return { nx, ny, a: [m.von[0] + nx * m.abstand, m.von[1] + ny * m.abstand], b: [m.bis[0] + nx * m.abstand, m.bis[1] + ny * m.abstand] };
+    };
+    for (const m of p.masse || []) { const q = massPunkte(m); pts.push(m.von, m.bis, q.a, q.b); }
+    if (!pts.length) return { W, H, svg: "" };
+    const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const box = { x: 95, y: 50, w: W - 190, h: H - 92 };   // Rand für Maßtexte
+    const s = Math.min(box.w / ((x1 - x0) || 1), box.h / ((y1 - y0) || 1));
+    const ox = box.x + (box.w - (x1 - x0) * s) / 2, oy = box.y + (box.h + (y1 - y0) * s) / 2;
+    const T = (q) => [ox + (q[0] - x0) * s, oy - (q[1] - y0) * s];
+    const r = z.rampe;
+    let m = text(20, 24, p.titel || "Skizze", { "font-size": 13, "font-weight": 700 });
+    // Flächen
+    for (const f of p.flaechen || []) {
+      const d = f.pfade.map((pf) => pfad(pf.map(T), true)).join(" ");
+      if (f.rand) {
+        m += el("path", { d, "fill-rule": "evenodd", fill: F.akzent, opacity: (0.22 * r).toFixed(3) });
+        m += el("path", { d, "fill-rule": "evenodd", fill: "none", stroke: F.akzent, "stroke-width": 2.4, "stroke-linejoin": "round" });
+      } else {
+        m += el("path", { d, "fill-rule": "evenodd", fill: f.kugel ? "url(#kugel)" : tonFarbe(f.ton), "fill-opacity": (0.35 + 0.6 * r).toFixed(3),
+          stroke: f.kugel ? "none" : tonFarbe(f.ton), "stroke-width": 0.6, "stroke-linejoin": "round" });
+      }
+    }
+    const zug = (l, o) => el("path", Object.assign({ d: pfad(l.map(T)), fill: "none", "stroke-linejoin": "round", "stroke-linecap": "round" }, o));
+    for (const l of p.hilfs || []) m += zug(l, { stroke: F.rot, "stroke-width": 1, "stroke-dasharray": "10 3 2 3", opacity: 0.75 });
+    for (const l of p.verdeckt || []) m += zug(l, { stroke: F.stahlDunkel, "stroke-width": 1.1, "stroke-dasharray": "5 4" });
+    for (const l of p.linien || []) m += zug(l, { stroke: F.akzentDunkel, "stroke-width": p.raum ? 1.8 : 1.6 });
+    // Maße
+    const mo = clamp((r - 0.35) / 0.65, 0, 1);
+    for (const ms of p.masse || []) {
+      const q = massPunkte(ms);
+      const A = T(ms.von), B = T(ms.bis), a = T(q.a), b = T(q.b);
+      const sn = [q.nx, -q.ny];   // Normale in Bildschirmrichtung (y nach unten)
+      let g = "";
+      if (Math.abs(ms.abstand) > 1e-9) {
+        const ue = Math.sign(ms.abstand) * 5;
+        g += linie(A[0], A[1], a[0] + sn[0] * ue, a[1] + sn[1] * ue, { stroke: F.grau, "stroke-width": 0.8 });
+        g += linie(B[0], B[1], b[0] + sn[0] * ue, b[1] + sn[1] * ue, { stroke: F.grau, "stroke-width": 0.8 });
+      }
+      const w = Math.atan2(b[1] - a[1], b[0] - a[0]), k = 8, n = 3;
+      const spitze = (P, r0) => polygon([P, [P[0] + Math.cos(w + r0) * k - Math.sin(w + r0) * n, P[1] + Math.sin(w + r0) * k + Math.cos(w + r0) * n],
+        [P[0] + Math.cos(w + r0) * k + Math.sin(w + r0) * n, P[1] + Math.sin(w + r0) * k - Math.cos(w + r0) * n]], { fill: F.text });
+      g += linie(a[0], a[1], b[0], b[1], { stroke: F.text, "stroke-width": 1 }) + spitze(a, 0) + spitze(b, Math.PI);
+      const vz = ms.abstand < 0 ? -1 : 1;
+      const tx = (a[0] + b[0]) / 2 + sn[0] * 11 * vz, ty = (a[1] + b[1]) / 2 + sn[1] * 11 * vz;
+      const bw = ms.text.length * 6.8 + 8;
+      g += rechteck(tx - bw / 2, ty - 9, bw, 17, { rx: 4, fill: "#ffffff", opacity: 0.9 });
+      g += text(tx, ty + 4, ms.text, { "text-anchor": "middle", "font-size": 12, "font-weight": 600, fill: F.text });
+      m += el("g", { opacity: mo.toFixed(3) }, g);
+    }
+    for (const pt of p.punkte || []) {
+      const P = T(pt.p);
+      m += text(P[0] + 5, P[1] - 5, pt.text, { "font-size": 12, "font-weight": 600, fill: F.text2 });
+    }
+    // Hinweis bzw. Ergebnis beim Überfahren
+    if (z.maus && z.maus.y > 30) m += tooltip(z.maus.x, z.maus.y, p.info || [], W, H);
+    else m += hinweisText(W, "Maus über die Skizze: Ergebnisse");
+    return { W, H, svg: m };
+  }
+
+  // ------------------------------------------------------------------ Auflagerkräfte (vier Auflager)
+  function reaktionen(p, lasten) {   // gleiche Rechnung wie statik.py (für die Vorschau beim Überfahren)
+    const a = p.a, b = p.b;
+    const Fg = lasten.reduce((s, l) => s + l.F, 0);
+    if (!(Fg > 0)) return null;
+    const xs = lasten.reduce((s, l) => s + l.F * l.x, 0) / Fg, ys = lasten.reduce((s, l) => s + l.F * l.y, 0) / Fg;
+    const E = [[0, 0], [a, 0], [a, b], [0, b]];
+    let R;
+    if (p.steif) {
+      const ex = xs - a / 2, ey = ys - b / 2, vz = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+      R = vz.map(([sx, sy]) => Fg / 4 + sx * Fg * ex / (2 * a) + sy * Fg * ey / (2 * b));
+      const innen = xs >= 0 && xs <= a && ys >= 0 && ys <= b;
+      if (p.nur_druck && Math.min(...R) < 0 && innen) {
+        const k = R.indexOf(Math.min(...R));
+        const rest = [0, 1, 2, 3].filter((i) => i !== k);
+        const [[x1, y1], [x2, y2], [x3, y3]] = rest.map((i) => E[i]);
+        const det = (x2 - x1) * (y3 - y1) - (x3 - x1) * (y2 - y1);
+        const l2 = ((xs - x1) * (y3 - y1) - (x3 - x1) * (ys - y1)) / det;
+        const l3 = ((x2 - x1) * (ys - y1) - (xs - x1) * (y2 - y1)) / det;
+        R = [0, 0, 0, 0];
+        [1 - l2 - l3, l2, l3].forEach((l, j) => { R[rest[j]] = Fg * l; });
+      }
+    } else {
+      R = [0, 0, 0, 0];
+      for (const l of lasten) {
+        const u = l.x / a, v = l.y / b;
+        R[0] += l.F * (1 - u) * (1 - v); R[1] += l.F * u * (1 - v); R[2] += l.F * u * v; R[3] += l.F * (1 - u) * v;
+      }
+    }
+    return { R, xs, ys };
+  }
+
+  function auflager(p, z) {
+    const W = 760, H = 440, E = p.einheit;
+    const a = p.a, b = p.b, R = p.R;
+    const ziel = p.ziel || {};
+    const pts = [[0, 0], [a, b]].concat(p.lasten.map((l) => [l.x, l.y]));
+    const x0 = Math.min(...pts.map((q) => q[0])), x1 = Math.max(...pts.map((q) => q[0]));
+    const y0 = Math.min(...pts.map((q) => q[1])), y1 = Math.max(...pts.map((q) => q[1]));
+    const box = { x: 70, y: 66, w: 390, h: 300 };
+    const s = Math.min(box.w / ((x1 - x0) || 1), box.h / ((y1 - y0) || 1));
+    const ox = box.x + (box.w - (x1 - x0) * s) / 2, oy = box.y + (box.h + (y1 - y0) * s) / 2;
+    const T = (x, y) => [ox + (x - x0) * s, oy - (y - y0) * s];
+    const inv = (X, Y) => [(X - ox) / s + x0, (oy - Y) / s + y0];
+    let m = text(20, 24, `Draufsicht – ${p.steif ? "steifer" : "weicher"} Rahmen`, { "font-size": 13, "font-weight": 700 });
+    // Grundriss: Bereich aller Lasten (Auskragung) und Auflagerrechteck
+    const [ax0, ay0] = T(x0, y1), [ax1, ay1] = T(x1, y0);
+    if (x0 < 0 || y0 < 0 || x1 > a || y1 > b)
+      m += rechteck(ax0 - 14, ay0 - 14, ax1 - ax0 + 28, ay1 - ay0 + 28, { rx: 6, fill: "#f8fafc", stroke: F.stahlHell, "stroke-dasharray": "6 4" });
+    const [pa, pb] = [T(0, b), T(a, 0)];
+    m += rechteck(pa[0] - 10, pa[1] - 10, pb[0] - pa[0] + 20, pb[1] - pa[1] + 20, { rx: 6, fill: F.stahlHell, opacity: 0.55, stroke: F.stahl, "stroke-width": 1.5 });
+    m += linie(pa[0], pa[1], pb[0], pb[1], { stroke: F.stahl, "stroke-dasharray": "3 4" }) + linie(pa[0], pb[1], pb[0], pa[1], { stroke: F.stahl, "stroke-dasharray": "3 4" });
+    // Maße a, b
+    const A0 = T(0, 0), B0 = T(a, 0), D0 = T(0, b);
+    m += pfeil(A0[0] + 2, A0[1] + 50, B0[0], B0[1] + 50, F.grau, 1, 7) + pfeil(B0[0] - 2, B0[1] + 50, A0[0], A0[1] + 50, F.grau, 1, 7);
+    m += text((A0[0] + B0[0]) / 2, A0[1] + 46, `a = ${zahl(a)} mm`, { "text-anchor": "middle", "font-size": 11, fill: F.grau });
+    m += pfeil(A0[0] - 34, A0[1] - 2, D0[0] - 34, D0[1], F.grau, 1, 7) + pfeil(D0[0] - 34, D0[1] + 2, A0[0] - 34, A0[1], F.grau, 1, 7);
+    m += text(A0[0] - 40, (A0[1] + D0[1]) / 2, `b = ${zahl(b)}`, { "text-anchor": "end", "font-size": 11, fill: F.grau });
+    // Vorschau: Ziel-Last an die Mausposition setzen
+    let vorschau = null, mpos = null;
+    if (z.maus && z.maus.x > box.x - 30 && z.maus.x < box.x + box.w + 30 && z.maus.y > box.y - 30 && z.maus.y < box.y + box.h + 30) {
+      mpos = inv(z.maus.x, z.maus.y).map((v) => Math.round(v / 10) * 10);
+      const lasten = p.lasten.map((l) => l.name === ziel.name ? { name: l.name, F: l.F, x: mpos[0], y: mpos[1] } : l);
+      vorschau = reaktionen(p, lasten);
+    }
+    const Rz = vorschau ? vorschau.R : R;
+    const rmax = Math.max(...R.map(Math.abs), ...Rz.map(Math.abs), 1e-9);
+    // Lasten
+    for (const l of p.lasten) {
+      const bewegt = vorschau && l.name === ziel.name;
+      const [X, Y] = bewegt ? T(mpos[0], mpos[1]) : T(l.x, l.y);
+      const fall = BEWEGUNG ? (1 - z.rampe) * -40 : 0;
+      m += el("g", { opacity: bewegt ? 0.75 : 1 },
+        pfeil(X, Y - 34 + fall, X, Y - 3 + fall, l.F >= 0 ? F.orange : F.akzent, 3, 9)
+        + kreis(X, Y, 4, { fill: l.F >= 0 ? F.orange : F.akzent })
+        + text(X + 7, Y - 22 + fall, `${l.name.replace("Eigengewicht ", "")}: ${zahl(l.F)} ${E}`, { "font-size": 11, "font-weight": 600, fill: F.text2 }));
+    }
+    // Resultierende
+    const rs = vorschau || p;
+    const [RX, RY] = T(rs.xs, rs.ys);
+    m += linie(RX - 7, RY - 7, RX + 7, RY + 7, { stroke: F.text, "stroke-width": 2.4 }) + linie(RX - 7, RY + 7, RX + 7, RY - 7, { stroke: F.text, "stroke-width": 2.4 });
+    m += text(RX, RY + 22, "Resultierende", { "text-anchor": "middle", "font-size": 10.5, fill: F.text2 });
+    // Auflager
+    [[0, 0], [a, 0], [a, b], [0, b]].forEach(([x, y], i) => {
+      const [X, Y] = T(x, y), v = Rz[i], n = "ABCD"[i];
+      const farbe = v < -1e-9 ? F.rot : Math.abs(v) < 1e-9 ? F.stahl : F.gruen;
+      const rad = (6 + 20 * Math.sqrt(Math.abs(v) / rmax)) * z.rampe;
+      m += kreis(X, Y, rad, { fill: farbe, opacity: 0.28 }) + kreis(X, Y, 6, { fill: farbe, stroke: "#fff", "stroke-width": 2 });
+      const oben = y > 0;
+      m += text(X, Y + (oben ? -rad - 8 : rad + 18), `${n}: ${zahl(v)} ${E}`, { "text-anchor": "middle", "font-size": 12, "font-weight": 700, fill: v < -1e-9 ? F.rot : F.text });
+    });
+    // Balken der Auflagerkräfte
+    const bb = { x: 540, y: 70, w: 200, h: 300 };
+    const vmax = Math.max(...Rz, p.R_zul || 0, 0) * 1.15 || 1, vmin = Math.min(...Rz, 0) * 1.15;
+    const sy = skala(vmin, vmax, bb.y + bb.h, bb.y);
+    m += achsen(bb, (x) => x, sy, [], ticks(vmin, vmax, 5), { titel: "Auflagerkräfte", ylabel: E });
+    m += linie(bb.x, sy(0), bb.x + bb.w, sy(0), { stroke: F.stahl });
+    const bw = bb.w / 4;
+    Rz.forEach((v, i) => {
+      const w = v * z.rampe, x = bb.x + i * bw + bw * 0.2;
+      const y = Math.min(sy(w), sy(0)), hh = Math.abs(sy(w) - sy(0));
+      m += rechteck(x, y, bw * 0.6, hh, { rx: 3, fill: v < -1e-9 ? F.rot : F.gruen, opacity: vorschau ? 0.6 : 0.9 });
+      m += text(x + bw * 0.3, v >= 0 ? y - 5 : y + hh + 13, zahl(v), { "text-anchor": "middle", "font-size": 10.5, "font-weight": 600, fill: F.text2 });
+      m += text(x + bw * 0.3, bb.y + bb.h + 16, "ABCD"[i], { "text-anchor": "middle", "font-size": 11.5, "font-weight": 700, fill: F.text2 });
+    });
+    if (p.R_zul > 0) m += linie(bb.x, sy(p.R_zul), bb.x + bb.w, sy(p.R_zul), { stroke: F.rot, "stroke-width": 1.5, "stroke-dasharray": "6 4" })
+      + text(bb.x + bb.w, sy(p.R_zul) - 5, `zulässig ${zahl(p.R_zul)}`, { "text-anchor": "end", "font-size": 10.5, fill: F.rot });
+    let klick = null, tip = "";
+    if (vorschau) {
+      tip = tooltip(z.maus.x, z.maus.y, [`${ziel.name} nach x = ${zahl(mpos[0])}, y = ${zahl(mpos[1])} mm`,
+        `A ${zahl(Rz[0])} · B ${zahl(Rz[1])} · C ${zahl(Rz[2])} · D ${zahl(Rz[3])} ${E}`, "Klicken: Lage übernehmen"], W, H);
+      const werte = {};
+      werte[ziel.x] = mpos[0]; werte[ziel.y] = mpos[1];
+      klick = { typ: "werte", werte };
+    } else m += hinweisText(W, `Maus über die Draufsicht: ${ziel.name || "Last"} verschieben (Vorschau), Klick übernimmt`);
+    return { W, H, svg: m + tip, cursor: klick ? "crosshair" : "", klick };
+  }
+
   // ------------------------------------------------------------------ Verwaltung
   const DARSTELLUNG = {
     biegung: { fn: biegung }, knickung: { fn: knickung, animiert: true }, torsion: { fn: torsion, animiert: true },
     stab: { fn: stab }, querschnitt: { fn: querschnitt }, balken: { fn: balken }, pressung: { fn: pressung },
     mohr: { fn: mohr, animiert: true }, passfeder: { fn: passfeder, animiert: true },
     zahnrad: { fn: zahnrad, animiert: true }, zylinder: { fn: zylinder, animiert: true },
+    skizze: { fn: skizze }, auflager: { fn: auflager },
   };
-  const FEST = new Set(["typ", "z1", "z2", "n", "fall", "lastfall", "hydraulik", "aus", "D", "d", "titel", "einheit", "art"]);
+  const FEST = new Set(["typ", "z1", "z2", "n", "fall", "lastfall", "hydraulik", "aus", "D", "d", "titel", "einheit", "art", "ziel", "abgehoben", "steif", "nur_druck", "raum", "kugel", "rand", "info", "text", "name"]);
 
   function mischen(a, b, u) {
     if (typeof a === "number" && typeof b === "number") return a + (b - a) * u;
@@ -639,6 +833,8 @@ const Diagramme = (() => {
       <stop offset="0" stop-color="#cbd5e1"/><stop offset=".4" stop-color="#ffffff"/><stop offset="1" stop-color="#94a3b8"/></linearGradient>
     <radialGradient id="torsionsfarbe"><stop offset="0" stop-color="#2563eb" stop-opacity=".15"/>
       <stop offset=".6" stop-color="#f59e0b" stop-opacity=".6"/><stop offset="1" stop-color="#dc2626" stop-opacity=".9"/></radialGradient>
+    <radialGradient id="kugel" cx=".38" cy=".35" r=".7"><stop offset="0" stop-color="#eff6ff"/>
+      <stop offset=".55" stop-color="#93c5fd"/><stop offset="1" stop-color="#1d4ed8"/></radialGradient>
   </defs>`;
 
   function erstellen(halter, aktion) {

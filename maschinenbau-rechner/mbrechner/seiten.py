@@ -9,6 +9,8 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence
 
 from . import formeln as fm
+from . import geometrie as geo
+from . import statik
 from .profile import PROFILE, berechne as profil_berechnen
 from .rechnung import Rechnung
 from .werkstoffe import werkstoff
@@ -29,6 +31,9 @@ class Zahl:
     nachkomma: int = 1
     log: bool = False
     sichtbar: Optional[Callable[[dict], bool]] = None
+    # Bezeichnung/Einheit, die von anderen Eingaben abhängen (z. B. Maße je Form, Lasteinheit)
+    label_von: Optional[Callable[[dict], str]] = None
+    einheit_von: Optional[Callable[[dict], str]] = None
 
 
 @dataclass
@@ -106,6 +111,66 @@ def _zylinder_rechnen(medium: str, w: dict):
     zusatz = {"Q_lmin": w["Q"]} if medium == "Hydraulik" else {"spiele_min": w["n"]}
     return fm.zylinder(medium, w["p"], D, d, w["hub"], w["F"], w["r"], w["eta"], w["S"],
                        baureihe=w["reihe"], **zusatz)
+
+
+def _auflager_params() -> list:
+    E = lambda w: w["einheit"]
+    lasten = lambda i: (lambda w: w["anz"] != "keine" and int(w["anz"]) >= i)
+    params = [
+        Auswahl("annahme", "Rahmen", statik.ANNAHMEN),
+        Auswahl("zug", "Auflager", statik.ZUG),
+        Auswahl("einheit", "Einheit der Lasten", list(statik.LAST_EINHEITEN), "kg"),
+        Zahl("a", "Auflagerabstand a (x)", "mm", 1200, 1, 50000, 0, log=True),
+        Zahl("b", "Auflagerabstand b (y)", "mm", 800, 1, 50000, 0, log=True),
+        Zahl("G", "Eigengewicht G", "kg", 400, 0, 1e7, 1, einheit_von=E),
+        Zahl("xG", "Schwerpunkt G: x", "mm", 600, -50000, 50000, 0),
+        Zahl("yG", "Schwerpunkt G: y", "mm", 400, -50000, 50000, 0),
+        Auswahl("anz", "Anzahl Zusatzlasten", ["keine", "1", "2", "3"], "1"),
+    ]
+    for i, (F, x, y) in enumerate([(200, 950, 300), (150, 300, 600), (100, 600, 650)], 1):
+        params += [
+            Zahl(f"F{i}", f"Last {i}: F{i}", "kg", F, -1e7, 1e7, 1, sichtbar=lasten(i), einheit_von=E),
+            Zahl(f"x{i}", f"Last {i}: Lage x{i}", "mm", x, -50000, 50000, 0, sichtbar=lasten(i)),
+            Zahl(f"y{i}", f"Last {i}: Lage y{i}", "mm", y, -50000, 50000, 0, sichtbar=lasten(i)),
+        ]
+    params.append(Zahl("Rzul", "zul. Last je Auflager", "kg", 0, 0, 1e7, 1, einheit_von=E))
+    return params
+
+
+def _auflager_rechnen(w: dict):
+    n = 0 if w["anz"] == "keine" else int(w["anz"])
+    lasten = [("Eigengewicht G", w["G"], w["xG"], w["yG"])]
+    lasten += [(f"Last {i}", w[f"F{i}"], w[f"x{i}"], w[f"y{i}"]) for i in range(1, n + 1)]
+    r = statik.vier_punkte(w["a"], w["b"], lasten, w["annahme"], w["zug"], w["einheit"], w["Rzul"])
+    r.plot["ziel"] = {"x": "x1", "y": "y1", "name": "Last 1"} if n else {"x": "xG", "y": "yG", "name": "Eigengewicht G"}
+    return r
+
+
+_FLAECHEN_STD = {"D": 100, "d": 60, "a": 100, "b": 60, "c": 80, "h": 50, "r": 50, "alpha": 90, "n": 6, "sw": 24}
+_KOERPER_STD = {"D": 60, "d": 40, "a": 200, "b": 100, "h": 200, "t": 5, "sw": 24}
+
+
+def _form_zahl(key, std, formen):
+    return Zahl(key, f"Maß {key}", "°" if key == "alpha" else ("" if key == "n" else "mm"), std,
+                3 if key == "n" else (0.1 if key == "alpha" else 0.01),
+                100 if key == "n" else (360 if key == "alpha" else 1e6),
+                0 if key == "n" else 1, log=key not in ("n", "alpha"),
+                sichtbar=lambda w: key in formen[w["form"]],
+                label_von=lambda w: formen[w["form"]].get(key, key))
+
+
+def _flaechen_params() -> list:
+    return [Auswahl("form", "Form", list(geo.FLAECHEN), "Kreis")] + [
+        _form_zahl(k, v, geo.FLAECHEN) for k, v in _FLAECHEN_STD.items()]
+
+
+def _koerper_params() -> list:
+    return [Auswahl("form", "Körper", list(geo.KOERPER))] + [
+        _form_zahl(k, v, geo.KOERPER) for k, v in _KOERPER_STD.items()] + [
+        Auswahl("dichte", "Werkstoff (Dichte)", list(geo.DICHTEN)),
+        Zahl("rho", "Dichte ρ", "g/cm³", 7.85, 0.01, 25, 3, sichtbar=lambda w: w["dichte"] == geo.EIGENE_DICHTE),
+        Zahl("anzahl", "Stückzahl n", "", 1, 1, 100000, 0, log=True),
+    ]
 
 
 def _roh():
@@ -222,6 +287,14 @@ def _roh():
             Zahl("g", "Erdbeschleunigung g", "m/s²", 9.81, 9.7, 9.9, 5,
                  sichtbar=lambda w: w["art"] == fm.UMRECHNUNG_ARTEN[0]),
         ], lambda w: fm.umrechnung(w["art"], w["wert"], w["ek"], w["ep"], w["g"])),
+        ("Auflagerkräfte (4 Auflager)", "Rahmen, Maschine oder Platte auf vier Füßen: Auflagerkräfte aus "
+                                        "Eigengewicht und Zusatzlasten – mit Abheben und Kippen.",
+         _auflager_params(), _auflager_rechnen),
+        ("Flächen", "Fläche, Umfang und weitere Maße von Kreis, Ring, Rechteck, Dreieck, Trapez, Ellipse, "
+                    "Langloch, Sechskant und mehr.", _flaechen_params(), lambda w: geo.flaeche(w["form"], w)),
+        ("Körper (Volumen & Masse)", "Volumen, Oberfläche und Gewicht von Rundstab, Rohr, Platte, Vierkantrohr, "
+                                     "Kugel, Kegel, O-Ring und mehr – für viele Werkstoffe.", _koerper_params(),
+         lambda w: geo.koerper(w["form"], w, w["dichte"], w["rho"], int(round(w["anzahl"])))),
         ("Sicherheitsnachweis", "Allgemeiner Nachweis: vorhandene Spannung gegen Werkstoffkennwert.", [
             Zahl("s", "vorhandene Spannung σ", "N/mm²", 120, 0.1, 2000, 1, log=True),
             Auswahl("g", "Grenzwert", fm.GRENZEN), Material(),
@@ -237,8 +310,10 @@ def _roh():
 GRUPPEN = {
     "Grundbeanspruchungen": ["Zug / Druck", "Biegung", "Torsion", "Schub / Abscheren", "Flächenpressung"],
     "Festigkeit & Stabilität": ["Knickung", "Vergleichsspannung", "Sicherheitsnachweis"],
+    "Statik": ["Auflagerkräfte (4 Auflager)"],
     "Maschinenelemente": ["Schrauben", "Wellen", "Passfedern", "Zahnräder"],
     "Fluidtechnik": ["Pneumatikzylinder", "Hydraulikzylinder"],
+    "Geometrie": ["Flächen", "Körper (Volumen & Masse)"],
     "Hilfsmittel": ["Einheiten umrechnen"],
     "Querschnitte & Werkstoffe": ["Flächenträgheitsmomente"],
 }
@@ -312,3 +387,13 @@ def optionen(seite: Seite, werte: dict) -> Dict[str, List[str]]:
 
 def sichtbarkeit(seite: Seite, werte: dict) -> Dict[str, bool]:
     return {p.key: bool(p.sichtbar(werte)) if p.sichtbar else True for p in seite.params}
+
+
+def beschriftungen(seite: Seite, werte: dict) -> Dict[str, dict]:
+    """Bezeichnungen und Einheiten der Zahlenfelder, die von anderen Eingaben abhängen."""
+    out = {}
+    for p in seite.params:
+        if isinstance(p, Zahl) and (p.label_von or p.einheit_von):
+            out[p.key] = {"label": p.label_von(werte) if p.label_von else p.label,
+                          "einheit": p.einheit_von(werte) if p.einheit_von else p.einheit}
+    return out

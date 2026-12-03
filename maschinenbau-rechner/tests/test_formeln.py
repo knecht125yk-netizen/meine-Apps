@@ -301,3 +301,83 @@ def test_hydraulikzylinder_geschwindigkeit_und_leistung():
 def test_zylinder_ungueltig():
     with pytest.raises(ValueError):
         f.zylinder("Pneumatik", 6, 20, 25, 50, 100, f.RICHTUNGEN[0], 0.9)
+
+
+# ---------------------------------------------------------------------------
+# Statik und Geometrie
+# ---------------------------------------------------------------------------
+from mbrechner import geometrie as geo  # noqa: E402
+from mbrechner import statik  # noqa: E402
+
+
+def test_vier_auflager_mittig_gleich_verteilt():
+    r = statik.vier_punkte(1000, 600, [("G", 400, 500, 300)])
+    assert r.plot["R"] == pytest.approx([100, 100, 100, 100])
+
+
+def test_vier_auflager_steif_und_gleichgewicht():
+    lasten = [("G", 400, 600, 400), ("Last 1", 200, 950, 300)]
+    for annahme in statik.ANNAHMEN:
+        R = statik.vier_punkte(1200, 800, lasten, annahme).plot["R"]
+        assert sum(R) == pytest.approx(600)
+        assert R[1] * 1200 + R[2] * 1200 == pytest.approx(400 * 600 + 200 * 950)   # ΣM um y-Achse
+        assert R[2] * 800 + R[3] * 800 == pytest.approx(400 * 400 + 200 * 300)     # ΣM um x-Achse
+    R = statik.vier_punkte(1200, 800, lasten).plot["R"]
+    assert R == pytest.approx([133.333, 191.667, 166.667, 108.333], rel=1e-4)
+
+
+def test_vier_auflager_abheben_und_verankert():
+    lasten = [("G", 400, 600, 400), ("Last 1", 600, 1500, 900)]
+    r = statik.vier_punkte(1200, 800, lasten)
+    assert r.plot["abgehoben"] == "A"
+    assert r.plot["R"] == pytest.approx([0, 125, 825, 50])
+    v = statik.vier_punkte(1200, 800, lasten, zug=statik.ZUG[1]).plot["R"]
+    assert v[0] == pytest.approx(-162.5)
+
+
+def test_vier_auflager_kippen_und_nachweis():
+    r = statik.vier_punkte(1000, 1000, [("G", 100, 1500, 500)], R_zul=50)
+    assert any("kippt" in h for h in r.hinweise)
+    r = statik.vier_punkte(1000, 1000, [("G", 400, 500, 500)], R_zul=150)
+    assert r.alle_erfuellt
+    assert not statik.vier_punkte(1000, 1000, [("G", 400, 500, 500)], R_zul=90).alle_erfuellt
+
+
+def _w(**k):
+    return dict(dict(D=100, d=60, a=100, b=60, c=80, h=50, r=50, alpha=90, n=6, sw=24, t=5), **k)
+
+
+def test_flaechen():
+    assert geo.flaeche("Kreis", _w(D=100)).wert("A") == pytest.approx(math.pi * 2500)
+    assert geo.flaeche("Kreisring", _w()).wert("A") == pytest.approx(math.pi * (100 ** 2 - 60 ** 2) / 4)
+    r = geo.flaeche("Dreieck (drei Seiten)", _w(a=3, b=4, c=5))
+    assert r.wert("A") == pytest.approx(6)
+    assert r.wert(r"\gamma") == pytest.approx(90)
+    assert geo.flaeche("Sechskant (Schlüsselweite)", _w(sw=24)).wert("e") == pytest.approx(27.7128, rel=1e-5)
+    assert geo.flaeche("Kreisausschnitt (Sektor)", _w(r=10, alpha=360)).wert("A") == pytest.approx(math.pi * 100)
+    assert geo.flaeche("Kreisabschnitt (Segment)", _w(r=10, alpha=180)).wert("A") == pytest.approx(math.pi * 50)
+    assert geo.flaeche("Regelmäßiges Vieleck", _w(n=4, a=10)).wert("A") == pytest.approx(100)
+    assert geo.flaeche("Langloch", _w(a=60, b=60)).wert("A") == pytest.approx(math.pi * 900)
+    e = geo.flaeche("Ellipse", _w(a=100, b=100))
+    assert e.wert("U") == pytest.approx(math.pi * 100)
+    with pytest.raises(ValueError):
+        geo.flaeche("Dreieck (drei Seiten)", _w(a=1, b=1, c=5))
+    for form in geo.FLAECHEN:
+        assert geo.flaeche(form, _w()).plot["typ"] == "skizze"
+
+
+def test_koerper():
+    r = geo.koerper("Würfel", _w(a=100), "Stahl – 7,85 g/cm³")
+    assert r.wert("V") == pytest.approx(1e6)
+    assert r.wert("m") == pytest.approx(7.85)
+    assert geo.koerper("Kugel", _w(D=10), "Wasser – 1,0 g/cm³").wert("V") == pytest.approx(math.pi * 1000 / 6)
+    k = geo.koerper("Kegelstumpf", _w(D=40, d=40, h=10), geo.EIGENE_DICHTE, rho_eigen=2, anzahl=3)
+    assert k.wert("V") == pytest.approx(math.pi * 400 * 10)
+    assert k.wert("m_ges") == pytest.approx(3 * k.wert("m"))
+    assert geo.koerper("Rohr (Hohlzylinder)", _w(D=60, d=40, h=1000), "Stahl – 7,85 g/cm³").wert("m") == \
+        pytest.approx(math.pi * (3600 - 1600) / 4 * 1000 * 7.85e-6)
+    with pytest.raises(ValueError):
+        geo.koerper("Rechteckrohr / Vierkantrohr", _w(a=20, b=20, t=10), "Stahl – 7,85 g/cm³")
+    for form in geo.KOERPER:
+        p = geo.koerper(form, _w(), "Stahl – 7,85 g/cm³").plot
+        assert p["typ"] == "skizze" and p["linien"]

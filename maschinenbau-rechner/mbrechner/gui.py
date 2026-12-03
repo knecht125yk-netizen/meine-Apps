@@ -27,7 +27,7 @@ from .export import als_docx, als_pdf, verfuegbare_teile
 from .legende import anzeige_teile, eingabe_hilfe, erklaerungen
 from .profile import MASSE, berechne as profil_berechnen
 from .rechnung import Rechnung, fmt
-from .seiten import Auswahl, GRUPPEN, Material, Profil, Seite, Zahl, optionen, seiten, slug
+from .seiten import Auswahl, GRUPPEN, Material, Profil, Seite, Zahl, beschriftungen, optionen, seiten, slug
 from .werkstoffe import WERKSTOFFE, werkstoff
 
 
@@ -71,6 +71,7 @@ class ZahlEingabe(QWidget):
         einheit = QLabel(z.einheit)
         einheit.setObjectName("einheit")
         einheit.setMinimumWidth(40)
+        self.einheit = einheit
         lay.addWidget(self.slider, 3)
         lay.addWidget(self.spin, 2)
         lay.addWidget(einheit)
@@ -316,6 +317,7 @@ class RechenSeite(QWidget):
                 continue
             lbl.setObjectName("feldname")
             hilfe = eingabe_hilfe(slug(seite.titel), p.key)
+            lbl.setProperty("info", bool(hilfe))
             if hilfe:
                 lbl.setText(lbl.text() + "  ⓘ")
                 lbl.setToolTip(f"<div style='max-width:320px'>{html.escape(hilfe)}</div>")
@@ -468,6 +470,13 @@ class RechenSeite(QWidget):
 
     def _diagramm_aktion(self, a: dict):
         """Klick im Diagramm, z. B. Baugröße eines Zylinders übernehmen."""
+        if a.get("typ") == "werte":
+            for key, v in (a.get("werte") or {}).items():
+                w = self.widgets.get(key)
+                if isinstance(w, ZahlEingabe):
+                    w.setzen(min(w.z.max, max(w.z.min, float(v))))
+            self._planen()
+            return
         w = self.widgets.get(a.get("key"))
         if a.get("typ") == "auswahl" and isinstance(w, QComboBox) and w.findText(a.get("wert", "")) >= 0:
             w.setCurrentText(a["wert"])
@@ -499,6 +508,10 @@ class RechenSeite(QWidget):
         except ValueError as e:
             self._fehler(str(e))
             return
+        for key, b in beschriftungen(self.seite, werte).items():
+            lbl, w = self.zeilen[key]
+            lbl.setText(b["label"] + ("  ⓘ" if lbl.property("info") else ""))
+            w.einheit.setText(b["einheit"])
         for p in self.params:
             if p.sichtbar:
                 an = bool(p.sichtbar(werte))
@@ -873,7 +886,7 @@ class StartSeite(QWidget):
         texte = QVBoxLayout()
         t = QLabel(NAME)
         t.setObjectName("starttitel")
-        b = QLabel("Festigkeitsberechnungen, Maschinenelemente und Fluidtechnik mit vollständigem Rechenweg, "
+        b = QLabel("Festigkeitsberechnungen, Statik, Maschinenelemente, Fluidtechnik und Geometrie mit vollständigem Rechenweg, "
                    "interaktiven Diagrammen und Export als PDF oder Word.")
         b.setObjectName("beschreibung")
         b.setWordWrap(True)

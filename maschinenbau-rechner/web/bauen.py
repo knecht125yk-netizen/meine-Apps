@@ -52,7 +52,7 @@ PYODIDE_KERN = ["pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "python_st
 WEB_DATEIEN = ["index.html", "app.js", "diagramme.js", "worker.js", "style.css", "icon.svg"]
 # Python-Module für den Browser (ohne Qt-Oberfläche)
 PYTHON_DATEIEN = ["bruecke.py"] + [f"mbrechner/{n}" for n in (
-    "__init__.py", "rechnung.py", "profile.py", "werkstoffe.py", "formeln.py", "seiten.py", "legende.py",
+    "__init__.py", "rechnung.py", "profile.py", "werkstoffe.py", "formeln.py", "statik.py", "geometrie.py", "seiten.py", "legende.py",
     "darstellung.py", "export.py", "logo.png")]
 
 

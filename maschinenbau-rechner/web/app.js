@@ -344,11 +344,13 @@ function zahlFeld(z, id, lesen, schreiben) {
     zeigen(v);
     schreiben(v);
   });
-  return h("div", { class: "feld" },
+  const feld = h("div", { class: "feld" },
     h("div", { class: "feld-kopf" },
       beschriftung(id, z),
-      h("div", { class: "zahl" }, eingabe, z.einheit ? h("span", { class: "einheit", text: z.einheit }) : null)),
+      h("div", { class: "zahl" }, eingabe, h("span", { class: "einheit", text: z.einheit || "" }))),
     regler, fehler);
+  feld._zeigen = (v) => { zeigen(v); eingabe.classList.remove("ungueltig"); fehler.textContent = ""; };
+  return feld;
 }
 
 // ---------------------------------------------------------------------------
@@ -391,9 +393,22 @@ function diagrammEntfernen() {
   aktivesDiagramm = null;
 }
 
-// Klick im Diagramm (z. B. Baugröße wählen) → Eingabe übernehmen
+// Klick im Diagramm (z. B. Baugröße wählen, Lastposition setzen) → Eingabe übernehmen
 function diagrammAktion(a) {
-  if (!aktuell || a.typ !== "auswahl") return;
+  if (!aktuell) return;
+  if (a.typ === "werte") {
+    for (const [key, v] of Object.entries(a.werte || {})) {
+      const p = aktuell.seite.params.find((x) => x.key === key && x.typ === "zahl");
+      if (!p) continue;
+      const wert = Math.min(p.max, Math.max(p.min, v));
+      aktuell.werte[key] = wert;
+      const f = aktuell.felder[key];
+      if (f && f._zeigen) f._zeigen(wert);
+    }
+    geaendert();
+    return;
+  }
+  if (a.typ !== "auswahl") return;
   const p = aktuell.seite.params.find((x) => x.key === a.key);
   if (!p || !p.optionen.includes(a.wert)) return;
   aktuell.werte[a.key] = a.wert;
@@ -485,7 +500,20 @@ function optionenAnpassen(d) {
   return geaendertWert;
 }
 
+// Bezeichnungen/Einheiten, die von anderen Eingaben abhängen (z. B. Maße je Form)
+function beschriftungenAnpassen(d) {
+  for (const [key, b] of Object.entries(d.beschriftungen || {})) {
+    const f = aktuell.felder[key];
+    if (!f) continue;
+    const l = f.querySelector("label");
+    if (l && l.firstChild && l.firstChild.nodeType === 3 && l.firstChild.nodeValue !== b.label) l.firstChild.nodeValue = b.label;
+    const e = f.querySelector(".einheit");
+    if (e && e.textContent !== b.einheit) e.textContent = b.einheit;
+  }
+}
+
 function ergebnisZeigen(d) {
+  beschriftungenAnpassen(d);
   if (optionenAnpassen(d)) { geaendert(); }
   // Felder ein-/ausblenden
   for (const [key, an] of Object.entries(d.sichtbar || {})) {
@@ -720,6 +748,8 @@ const GRUPPEN_SYMBOL = {   // einfache Liniensymbole (24×24)
   "Maschinenelemente": "M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1",
   "Fluidtechnik": "M2 9h13v6H2zM15 11h7M15 13h7M5 9v6M18 7v10",
   "Hilfsmittel": "M4 7h13l-3-3M20 17H7l3 3",
+  "Statik": "M3 6h18M6 6v4M18 6v4M4 14l2-4 2 4zM16 14l2-4 2 4zM2 18h20M12 2v4",
+  "Geometrie": "M4 20L12 4l8 16zM15 9a3 3 0 106 0 3 3 0 00-6 0",
   "Querschnitte & Werkstoffe": "M5 4h14M5 20h14M12 4v16M8 4v2M16 4v2M8 18v2M16 18v2",
 };
 const symbol = (gruppe) => {
@@ -744,7 +774,7 @@ function startseite() {
       h("img", { src: "icon.svg", alt: "", width: 56, height: 56 }),
       h("div", {},
         h("h1", { text: META.name }),
-        h("p", { class: "beschreibung", text: "Festigkeitsberechnungen, Maschinenelemente und Fluidtechnik mit vollständigem "
+        h("p", { class: "beschreibung", text: "Festigkeitsberechnungen, Statik, Maschinenelemente, Fluidtechnik und Geometrie mit vollständigem "
           + "Rechenweg, interaktiven Diagrammen und Export als PDF oder Word." }))),
     zuletzt.length ? h("div", { class: "zuletzt" }, h("span", { text: "Zuletzt verwendet:" }),
       zuletzt.map((s) => h("a", { class: "chip", href: "#/" + s.slug, text: s.titel }))) : null,
