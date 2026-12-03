@@ -90,7 +90,7 @@ def zeichne(plot: dict, fig: Figure):
         "biegung": _biegung, "knickung": _knickung, "torsion": _torsion,
         "querschnitt": _querschnitt, "stab": _stab, "pressung": _pressung,
         "mohr": _mohr, "balken": _balken, "passfeder": _passfeder, "zahnrad": _zahnrad, "zylinder": _zylinder,
-        "skizze": _skizze, "auflager": _auflager,
+        "skizze": _skizze, "auflager": _auflager, "verlauf": _verlauf,
     }.get(typ)
     if fn:
         fn(plot, fig)
@@ -531,3 +531,37 @@ def _auflager(p, fig):
     ax2.set_ylabel(f"Auflagerkraft in {E}")
     ax2.set_title("Auflagerkräfte", fontsize=9)
     ax2.grid(alpha=0.6, axis="y")
+
+
+PALETTE = ["#2563eb", "#f59e0b", "#16a34a", "#dc2626", "#64748b", "#7c3aed"]
+
+
+def _verlauf(p, fig):
+    felder = p["felder"]
+    axes = fig.subplots(len(felder), 1, sharex=True, squeeze=False)[:, 0]
+    for ax, f in zip(axes, felder):
+        for i, k in enumerate(f["kurven"]):
+            farbe = PALETTE[(k.get("farbe") if k.get("farbe") is not None else i) % len(PALETTE)]
+            xs = [x for x, y in zip(k["x"], k["y"]) if y is not None]
+            ys = [y for y in k["y"] if y is not None]
+            ax.plot(xs, ys, color=farbe, lw=1.8, ls="--" if k.get("gestrichelt") else "-", label=k["name"])
+            if f.get("fuellen") and i == 0:
+                ax.fill_between(xs, ys, 0, color=farbe, alpha=0.12)
+        if f.get("grenze") is not None:
+            ax.axhline(f["grenze"], color=ROT, ls="--", lw=1)
+        if f.get("log"):
+            ax.set_yscale("log")
+        for mk in p.get("marken", []):
+            ax.axvline(mk["x"], color=GRAU, ls=":", lw=0.8)
+        for pt in [q for q in p.get("punkte", []) if q.get("feld", 0) == felder.index(f)]:
+            ax.plot(pt["x"], pt["y"], "o", color=ROT)
+            if pt.get("text"):
+                ax.annotate(pt["text"], (pt["x"], pt["y"]), textcoords="offset points", xytext=(6, 6), fontsize=7, color=ROT)
+        ax.set_title(f.get("titel", ""), fontsize=9, loc="left")
+        ax.set_ylabel(f.get("einheit", ""))
+        ax.grid(alpha=0.6)
+        if len(f["kurven"]) > 1:
+            ax.legend(fontsize=7)
+    axes[-1].set_xlabel(p.get("xlabel", ""))
+    if p.get("titel"):
+        fig.suptitle(p["titel"], fontsize=10, fontweight="bold")

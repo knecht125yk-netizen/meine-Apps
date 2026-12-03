@@ -750,6 +750,8 @@ const GRUPPEN_SYMBOL = {   // einfache Liniensymbole (24×24)
   "Hilfsmittel": "M4 7h13l-3-3M20 17H7l3 3",
   "Statik": "M3 6h18M6 6v4M18 6v4M4 14l2-4 2 4zM16 14l2-4 2 4zM2 18h20M12 2v4",
   "Geometrie": "M4 20L12 4l8 16zM15 9a3 3 0 106 0 3 3 0 00-6 0",
+  "Antriebstechnik": "M3 9h6v6H3zM9 12h4M13 7a5 5 0 110 10 5 5 0 010-10zM18 12a5 5 0 01-.5 2.2",
+  "Werkstatt": "M14.7 6.3a4 4 0 00-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 005.4-5.4l-2.6 2.6-2.3-.6-.6-2.3z",
   "Querschnitte & Werkstoffe": "M5 4h14M5 20h14M12 4v16M8 4v2M16 4v2M8 18v2M16 18v2",
 };
 const symbol = (gruppe) => {
@@ -774,7 +776,7 @@ function startseite() {
       h("img", { src: "icon.svg", alt: "", width: 56, height: 56 }),
       h("div", {},
         h("h1", { text: META.name }),
-        h("p", { class: "beschreibung", text: "Festigkeitsberechnungen, Statik, Maschinenelemente, Fluidtechnik und Geometrie mit vollständigem "
+        h("p", { class: "beschreibung", text: "Festigkeit, Statik, Maschinenelemente, Antriebs- und Fluidtechnik, Werkstatt und Geometrie mit vollständigem "
           + "Rechenweg, interaktiven Diagrammen und Export als PDF oder Word." }))),
     zuletzt.length ? h("div", { class: "zuletzt" }, h("span", { text: "Zuletzt verwendet:" }),
       zuletzt.map((s) => h("a", { class: "chip", href: "#/" + s.slug, text: s.titel }))) : null,

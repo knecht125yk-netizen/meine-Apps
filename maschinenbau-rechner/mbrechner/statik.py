@@ -15,6 +15,8 @@ Auflagerkraft, hebt diese Ecke ab und der Rahmen trägt statisch bestimmt auf dr
 """
 from __future__ import annotations
 
+import math
+
 from typing import List, Tuple
 
 from .rechnung import Rechnung, fmt
@@ -154,4 +156,219 @@ def vier_punkte(a: float, b: float, lasten: List[Tuple[str, float, float, float]
               "R_zul": R_zul,
               "R": R, "abgehoben": abgehoben, "xs": xs, "ys": ys, "F": F_ges,
               "lasten": [{"name": n, "F": F, "x": x, "y": y} for n, F, x, y in lasten]}
+    return r
+
+
+# ---------------------------------------------------------------------------
+# Träger mit mehreren Lasten (2 Lager oder Durchlaufträger über 3 Lager)
+# ---------------------------------------------------------------------------
+
+from .elemente import _kurve, _verlauf  # noqa: E402
+from .formeln import _querschnitt_eingaben, _werkstoff_eingaben  # noqa: E402
+
+LAGERUNGEN = ["2 Lager (Einfeldträger, auch mit Kragarm)", "3 Lager (Durchlaufträger, 2 Felder)"]
+
+
+def _statisch_bestimmt(L, xa, xb, q, lasten):
+    """Auflagerkräfte bei zwei Lagern; lasten = [(F, x)] nach unten positiv, q in N/mm über die ganze Länge."""
+    mom = sum(F * (x - xa) for F, x in lasten) + q * L * (L / 2 - xa)
+    Rb = mom / (xb - xa)
+    Ra = sum(F for F, _ in lasten) + q * L - Rb
+    return Ra, Rb
+
+
+def _schnitt(xs, L, q, kraefte):
+    """Q(x) und M(x) [N, N·mm] aus allen Kräften (Lagerkräfte nach oben negativ eingegeben)."""
+    Q, M = [], []
+    for x in xs:
+        Q.append(-sum(F for F, xf in kraefte if xf <= x + 1e-9) - q * x)
+        M.append(-sum(F * (x - xf) for F, xf in kraefte if xf <= x) - q * x * x / 2)
+    return Q, M
+
+
+def _biegelinie(xs, M, EI, lager):
+    """w(x) nach unten positiv aus w'' = −M/EI mit w = 0 an zwei Lagern."""
+    phi, w = [0.0], [0.0]
+    for i in range(1, len(xs)):
+        h = xs[i] - xs[i - 1]
+        phi.append(phi[-1] - (M[i] + M[i - 1]) / 2 * h / EI)
+        w.append(w[-1] + (phi[-1] + phi[-2]) / 2 * h)
+    def bei(x):
+        for i in range(1, len(xs)):
+            if xs[i] >= x:
+                u = (x - xs[i - 1]) / ((xs[i] - xs[i - 1]) or 1)
+                return w[i - 1] + (w[i] - w[i - 1]) * u
+        return w[-1]
+    (x1, x2) = lager
+    w1, w2 = bei(x1), bei(x2)
+    k = (w2 - w1) / (x2 - x1)
+    return [wi - (w1 + k * (x - x1)) for wi, x in zip(w, xs)]
+
+
+def traeger(L: float, lagerung: str, xA: float, xB: float, xC: float, q: float, lasten, quer, werk, S_erf: float = 1.5) -> Rechnung:
+    """L, x in mm; q in N/mm; lasten = [(F in N, x in mm)]."""
+    drei = lagerung == LAGERUNGEN[1]
+    lager = sorted([xA, xB, xC] if drei else [xA, xB])
+    if any(not 0 <= x <= L for x in lager) or len(set(round(x, 6) for x in lager)) < len(lager):
+        raise ValueError("Die Lager müssen auf dem Träger (0 … L) an verschiedenen Stellen liegen.")
+    for F, x in lasten:
+        if not 0 <= x <= L:
+            raise ValueError("Alle Lasten müssen auf dem Träger liegen (0 ≤ x ≤ L).")
+    r = Rechnung(f"Träger – {'Durchlaufträger' if drei else 'Einfeldträger'}")
+    r.eingabe("Trägerlänge", "L", L, "mm")
+    r.eingabe("Lagerung", "", lagerung)
+    r.eingabe("Lagerstellen", "x", " / ".join(fmt(x) for x in lager), "mm")
+    if q:
+        r.eingabe("Streckenlast (ganze Länge)", "q", q, "N/mm")
+    for i, (F, x) in enumerate(lasten, 1):
+        r.eingabe(f"Einzellast F{i} bei x = {fmt(x)} mm", f"F_{i}", F, "N")
+    _querschnitt_eingaben(r, quer)
+    _werkstoff_eingaben(r, werk)
+    EI = werk.E * quer.Iy
+    xs = sorted(set([L * i / 600 for i in range(601)] + [x for _, x in lasten] + lager))
+    namen = "ABC"
+    S = r.schritt
+    if not drei:
+        Ra, Rb = _statisch_bestimmt(L, lager[0], lager[1], q, lasten)
+        R = [Ra, Rb]
+        S("Auflagerkraft B (Momente um A)", r"F_B = \frac{\sum F_i\,(x_i - x_A) + q\,L\,(L/2 - x_A)}{x_B - x_A}", "F_B", Rb, "N")
+        S("Auflagerkraft A", r"F_A = \sum F_i + q\,L - F_B", "F_A", Ra, "N")
+    else:
+        a, b, c = lager
+        _, M0 = _schnitt(xs, L, q, [(F, x) for F, x in lasten] + [(-v, xl) for v, xl in zip(_statisch_bestimmt(L, a, c, q, lasten), (a, c))])
+        w0 = _biegelinie(xs, M0, EI, (a, c))
+        R1 = _statisch_bestimmt(L, a, c, 0, [(1.0, b)])
+        _, M1 = _schnitt(xs, L, 0, [(1.0, b), (-R1[0], a), (-R1[1], c)])
+        w1 = _biegelinie(xs, M1, EI, (a, c))
+        ib = xs.index(b)
+        Rb = w0[ib] / w1[ib]
+        Ra, Rc = _statisch_bestimmt(L, a, c, q, lasten + [(-Rb, b)])
+        R = [Ra, Rb, Rc]
+        S("Mittlere Lagerkraft aus Verträglichkeit (Durchbiegung am Mittellager = 0)",
+          r"F_B = \frac{w_{0,B}}{\delta_{BB}}", "F_B", Rb, "N",
+          f"w0,B = {fmt(w0[ib])} mm (ohne Lager B), δBB = {fmt(w1[ib])} mm/N")
+        S("Auflagerkraft A", r"F_A = \frac{\sum F_i\,(x_C - x_i) + q\,L\,(x_C - L/2) - F_B\,(x_C - x_B)}{x_C - x_A}", "F_A", Ra, "N")
+        S("Auflagerkraft C", r"F_C = \sum F_i + q\,L - F_A - F_B", "F_C", Rc, "N")
+    kraefte = [(F, x) for F, x in lasten] + [(-v, xl) for v, xl in zip(R, lager)]
+    Qs, Ms = _schnitt(xs, L, q, kraefte)
+    ws = _biegelinie(xs, Ms, EI, (lager[0], lager[-1]))
+    i_m = max(range(len(xs)), key=lambda i: abs(Ms[i]))
+    Mmax = abs(Ms[i_m])
+    S("größtes Biegemoment", r"M_{max} = \max|M(x)|", "M_max", Mmax / 1000, "N·m", f"bei x = {fmt(xs[i_m])} mm")
+    S("größte Querkraft", r"Q_{max} = \max|Q(x)|", "Q_max", max(abs(v) for v in Qs), "N")
+    sb = S("Biegespannung", r"\sigma_b = \frac{M_{max}}{W_y}", r"\sigma_b", Mmax / quer.Wy, "N/mm²")
+    i_w = max(range(len(xs)), key=lambda i: abs(ws[i]))
+    f = S("größte Durchbiegung", r"f_{max} = \max|w(x)|", "f_max", abs(ws[i_w]), "mm", f"bei x = {fmt(xs[i_w])} mm")
+    r.nachweis("Biegespannung gegen Fließen", werk.Re / sb if sb else float("inf"), S_erf, r"S = \frac{R_e}{\sigma_b}",
+               f"S = {fmt(werk.Re)} / {fmt(sb)}")
+    feld = max(lager[i + 1] - lager[i] for i in range(len(lager) - 1))
+    r.kennwerte = [(f"Lager {n}", f"{fmt(v)} N") for n, v in zip(namen, R)] + [
+        ("M_max", f"{fmt(Mmax / 1000)} N·m"), ("Durchbiegung", f"{fmt(f)} mm (L/{fmt(feld / f) if f > 0 else '∞'})")]
+    r.hinweise.append("Konstanter Querschnitt, Biegung um die y-Achse, Eigengewicht nicht automatisch enthalten "
+                      "(als Streckenlast q eingeben: Stahl-Träger q ≈ kg/m · 0,00981 N/mm). Übliche Grenze für die "
+                      "Durchbiegung: L/300 (Stahlbau), Maschinenbau oft L/1000 oder strenger.")
+    if any(v < 0 for v in R):
+        r.hinweise.append("Ein Lager erhält eine negative Kraft (abhebend) – es muss Zug aufnehmen können.")
+    step = max(1, len(xs) // 300)
+    sel = list(range(0, len(xs), step)) + [len(xs) - 1]
+    X = [xs[i] for i in sel]
+    r.plot = _verlauf("Querkraft, Moment und Biegelinie", "x in mm", [
+        {"titel": "Querkraft Q", "einheit": "N", "fuellen": True, "kurven": [_kurve("Q", X, [Qs[i] for i in sel])]},
+        {"titel": "Biegemoment M", "einheit": "N·m", "fuellen": True, "kurven": [_kurve("M", X, [Ms[i] / 1000 for i in sel], farbe=1)]},
+        {"titel": "Biegelinie (Durchbiegung)", "einheit": "mm", "fuellen": True, "kurven": [_kurve("w", X, [-ws[i] for i in sel], farbe=2)]},
+    ], xname="x", xeinheit="mm", marken=[{"x": x, "text": f"Lager {n}"} for n, x in zip(namen, lager)])
+    return r
+
+
+# ---------------------------------------------------------------------------
+# Gesamtschwerpunkt aus mehreren Teilen
+# ---------------------------------------------------------------------------
+
+def schwerpunkt(teile) -> Rechnung:
+    """teile = [(Name, m in kg, x, y, z in mm)]."""
+    teile = [t for t in teile if t[1] != 0]
+    if not teile:
+        raise ValueError("Mindestens ein Teil braucht eine Masse.")
+    r = Rechnung("Gesamtschwerpunkt")
+    for n, m, x, y, z in teile:
+        r.eingabe(n, "", f"m = {fmt(m)} kg bei x = {fmt(x)}, y = {fmt(y)}, z = {fmt(z)} mm")
+    S = r.schritt
+    mg = S("Gesamtmasse", r"m_{ges} = \sum m_i", "m_ges", sum(t[1] for t in teile), "kg")
+    if mg <= 0:
+        raise ValueError("Die Gesamtmasse muss größer als 0 sein.")
+    xs = S("Schwerpunkt x", r"x_s = \frac{\sum m_i\,x_i}{m_{ges}}", "x_s", sum(t[1] * t[2] for t in teile) / mg, "mm")
+    ys = S("Schwerpunkt y", r"y_s = \frac{\sum m_i\,y_i}{m_{ges}}", "y_s", sum(t[1] * t[3] for t in teile) / mg, "mm")
+    zs = S("Schwerpunkt z", r"z_s = \frac{\sum m_i\,z_i}{m_{ges}}", "z_s", sum(t[1] * t[4] for t in teile) / mg, "mm")
+    r.kennwerte = [("Gesamtmasse", f"{fmt(mg)} kg"), ("x_s", f"{fmt(xs)} mm"), ("y_s", f"{fmt(ys)} mm"), ("z_s", f"{fmt(zs)} mm")]
+    r.tabelle = {"titel": "Teile", "spalten": ["Teil", "m in kg", "x", "y", "z", "m·x", "m·y", "m·z"],
+                 "zeilen": [[n, fmt(m), fmt(x), fmt(y), fmt(z), fmt(m * x), fmt(m * y), fmt(m * z)] for n, m, x, y, z in teile],
+                 "markiert": None}
+    r.hinweise.append("Statt Massen können auch Flächen (Flächenschwerpunkt) oder Volumen eingegeben werden – "
+                      "die Rechnung ist dieselbe. Ausschnitte/Bohrungen mit negativem Wert eingeben.")
+    from .geometrie import _bogen, _skizze
+    mmax = max(abs(t[1]) for t in teile)
+    alle = [(t[2], t[3]) for t in teile] + [(xs, ys)]
+    spann = max(max(p[0] for p in alle) - min(p[0] for p in alle), max(p[1] for p in alle) - min(p[1] for p in alle)) or 100
+    fl, pk = [], []
+    for n, m, x, y, z in teile:
+        rr = spann * 0.04 + spann * 0.08 * math.sqrt(abs(m) / mmax)
+        fl.append({"pfade": [_bogen(x, y, rr, 0, 360, 48)], "ton": 0.75 if m > 0 else 0.05, "rand": True})
+        pk.append({"p": [x - rr, y + rr * 1.05], "text": f"{n} ({fmt(m)} kg)"})
+    k = spann * 0.08
+    pk.append({"p": [xs + k * 0.3, ys - k * 0.9], "text": "S"})
+    r.plot = _skizze("Draufsicht x-y (Kreisgröße ~ Masse)", [f"S = ({fmt(xs)} | {fmt(ys)} | {fmt(zs)}) mm", f"m = {fmt(mg)} kg"],
+                     flaechen=fl, linien=[[[xs - k, ys - k], [xs + k, ys + k]], [[xs - k, ys + k], [xs + k, ys - k]]],
+                     hilfs=[[[xs, ys - 2 * k], [xs, ys + 2 * k]], [[xs - 2 * k, ys], [xs + 2 * k, ys]]], punkte=pk)
+    return r
+
+
+# ---------------------------------------------------------------------------
+# Anschlagmittel (Seile, Ketten, Hebebänder)
+# ---------------------------------------------------------------------------
+
+STRAENGE = ["1 Strang", "2 Stränge", "3 Stränge", "4 Stränge"]
+
+
+def anschlag(m: float, straenge: str, beta: float, wll: float = 0.0) -> Rechnung:
+    """m in kg, β Neigungswinkel zur Senkrechten in °, wll Tragfähigkeit eines Einzelstrangs in kg (0 = ohne Prüfung)."""
+    n = STRAENGE.index(straenge) + 1
+    if n == 1:
+        beta = 0.0
+    if beta > 60:
+        raise ValueError("Neigungswinkel über 60° sind für Anschlagmittel nicht zulässig.")
+    r = Rechnung(f"Anschlagmittel – {straenge}")
+    r.eingabe("Lastmasse", "m", m, "kg")
+    r.eingabe("Anzahl Stränge", "n", n)
+    r.eingabe("Neigungswinkel zur Senkrechten", "β", beta, "°")
+    S = r.schritt
+    FG = S("Gewichtskraft", r"F_G = m\,g", "F_G", m * 9.81, "N")
+    ntr = S("tragende Stränge (rechnerisch, EN 818-4)", r"n_{tr} = \min(n, 3)\ \mathrm{bzw.}\ 2", "n_tr", 1 if n == 1 else 2 if n == 2 else 3)
+    Fs = S("Strangkraft (gleichmäßig verteilt)", r"F_S = \frac{F_G}{n_{tr}\,\cos\beta}", "F_S", FG / (ntr * math.cos(math.radians(beta))), "N")
+    if n == 1:
+        Mf = 1.0
+    elif n == 2:
+        Mf = 1.4 if beta <= 45 else 1.0
+    else:
+        Mf = 2.1 if beta <= 45 else 1.5
+    S("Neigungsfaktor (Tragfähigkeitsfaktor)", r"M = n_{tr}\cdot\cos 45^\circ\ \mathrm{bzw.}\ \cos 60^\circ", "M", Mf)
+    werf = S("erforderliche Tragfähigkeit je Strang", r"WLL_{erf} = \frac{m}{M}", "WLL_erf", m / Mf, "kg")
+    if wll > 0:
+        r.eingabe("Tragfähigkeit Einzelstrang (WLL)", "WLL", wll, "kg")
+        r.nachweis("Tragfähigkeit Anschlagmittel", wll * Mf / m, 1.0, r"S = \frac{M\,WLL}{m}", f"S = {fmt(Mf)} · {fmt(wll)} / {fmt(m)}")
+    r.kennwerte = [("Strangkraft", f"{fmt(Fs / 1000)} kN"), ("entspricht", f"{fmt(Fs / 9.81)} kg je Strang"),
+                   ("WLL je Strang erforderlich", f"≥ {fmt(werf)} kg")]
+    r.hinweise.append("Tragfähigkeitsfaktoren nach EN 818-4 / EN 1492: 2 Stränge 1,4 (β ≤ 45°) bzw. 1,0 (45–60°); "
+                      "3 und 4 Stränge 2,1 bzw. 1,5 – bei 4 Strängen tragen rechnerisch nur 3. Bei unsymmetrischer "
+                      "Last oder ungleichen Stranglängen nur 2 tragende Stränge ansetzen.")
+    r.hinweise.append("Schnürgang (Würgen) vermindert die Tragfähigkeit auf etwa 80 %. Kanten schützen.")
+    from .geometrie import _mass, _skizze
+    h = 1000.0
+    w = h * math.tan(math.radians(beta)) if n > 1 else 0
+    box = [[-max(w, 300) * 1.1, -300], [max(w, 300) * 1.1, -300], [max(w, 300) * 1.1, 0], [-max(w, 300) * 1.1, 0]]
+    lin = [[[0, h], [0, h + 150]]] + ([[[0, h], [-w, 0]], [[0, h], [w, 0]]] if n > 1 else [[[0, h], [0, 0]]])
+    r.plot = _skizze(f"{straenge}, β = {fmt(beta)}°", [f"Strangkraft {fmt(Fs / 1000)} kN", f"WLL ≥ {fmt(werf)} kg"],
+                     flaechen=[{"pfade": [box], "ton": 0.6, "rand": True}], linien=lin,
+                     hilfs=[[[0, 0], [0, h]]], punkte=[{"p": [10, h * 0.5], "text": f"β = {fmt(beta)}°"},
+                                                       {"p": [-100, -180], "text": f"m = {fmt(m)} kg"},
+                                                       {"p": [w * 0.55 + 20, h * 0.45], "text": f"F_S = {fmt(Fs / 1000)} kN"}])
     return r

@@ -135,6 +135,7 @@ class ProfilEingabe(QWidget):
         lay = QFormLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setVerticalSpacing(10)
+        lay.setRowWrapPolicy(QFormLayout.WrapLongRows)   # bei wenig Platz Maßname über das Feld setzen
         self.combo = _combo()
         self.combo.addItems(list(p.nur))
         self.combo.setCurrentText(p.std)
@@ -316,6 +317,9 @@ class RechenSeite(QWidget):
             else:
                 continue
             lbl.setObjectName("feldname")
+            lbl.setWordWrap(True)          # lange Feldnamen umbrechen statt das Formular zu verbreitern
+            lbl.setMinimumWidth(130)
+            lbl.setMaximumWidth(175)
             hilfe = eingabe_hilfe(slug(seite.titel), p.key)
             lbl.setProperty("info", bool(hilfe))
             if hilfe:
@@ -886,7 +890,7 @@ class StartSeite(QWidget):
         texte = QVBoxLayout()
         t = QLabel(NAME)
         t.setObjectName("starttitel")
-        b = QLabel("Festigkeitsberechnungen, Statik, Maschinenelemente, Fluidtechnik und Geometrie mit vollständigem Rechenweg, "
+        b = QLabel("Festigkeit, Statik, Maschinenelemente, Antriebs- und Fluidtechnik, Werkstatt und Geometrie mit vollständigem Rechenweg, "
                    "interaktiven Diagrammen und Export als PDF oder Word.")
         b.setObjectName("beschreibung")
         b.setWordWrap(True)

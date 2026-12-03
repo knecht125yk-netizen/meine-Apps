@@ -803,15 +803,92 @@ const Diagramme = (() => {
     return { W, H, svg: m + tip, cursor: klick ? "crosshair" : "", klick };
   }
 
+
+  // ------------------------------------------------------------------ Verläufe (mehrere Felder untereinander)
+  const PALETTE = ["#2563eb", "#f59e0b", "#16a34a", "#dc2626", "#64748b", "#7c3aed"];
+  function interpol(xs, ys, x) {
+    if (!xs.length) return null;
+    if (x <= xs[0]) return ys[0];
+    for (let i = 1; i < xs.length; i++) {
+      if (x <= xs[i]) { const u = (x - xs[i - 1]) / ((xs[i] - xs[i - 1]) || 1); return ys[i - 1] + (ys[i] - ys[i - 1]) * u; }
+    }
+    return ys[ys.length - 1];
+  }
+  function verlauf(p, z) {
+    const W = 760, felder = p.felder || [];
+    const hf = felder.length === 1 ? 300 : felder.length === 2 ? 170 : 130;
+    const G = felder.length > 1 ? 66 : 46;   // Abstand zwischen den Feldern (Platz für Achsenzahlen + nächsten Titel)
+    const H = 50 + felder.length * (hf + G) + 10;
+    const alleX = [].concat(...felder.map((f) => [].concat(...f.kurven.map((k) => k.x))));
+    if (!alleX.length) return { W, H, svg: "" };
+    const x0 = p.x0 != null ? p.x0 : Math.min(...alleX), x1 = p.x1 != null ? p.x1 : Math.max(...alleX);
+    let m = text(20, 24, p.titel || "", { "font-size": 13, "font-weight": 700 });
+    let tip = [];
+    const bx = { x: 78, w: W - 110 };
+    const sx = skala(x0, x1, bx.x, bx.x + bx.w);
+    const mx = z.maus && z.maus.x >= bx.x && z.maus.x <= bx.x + bx.w ? sx.inv(z.maus.x) : null;
+    const xEnde = x0 + (x1 - x0) * z.rampe;
+    felder.forEach((f, fi) => {
+      const b = { x: bx.x, y: 50 + fi * (hf + G) + 20, w: bx.w, h: hf };
+      const ys = [].concat(...f.kurven.map((k) => k.y)).filter(Number.isFinite).concat(f.grenze != null ? [f.grenze] : []);
+      let y0 = Math.min(0, ...ys), y1 = Math.max(0, ...ys);
+      if (f.log) { y0 = Math.max(1e-9, Math.min(...ys.filter((v) => v > 0))); y1 = Math.max(...ys); }
+      const pad = (y1 - y0) * 0.1 || 1;
+      if (!f.log) { y1 += pad; if (y0 < 0) y0 -= pad; }
+      const lg = (v) => Math.log10(Math.max(v, 1e-12));
+      const sy = f.log ? (() => { const g = skala(lg(y0), lg(y1), b.y + b.h, b.y); const fn = (v) => g(lg(v)); return fn; })() : skala(y0, y1, b.y + b.h, b.y);
+      let yt = f.log ? [] : ticks(y0, y1, felder.length > 2 ? 3 : 5);
+      if (f.log) for (let e = Math.floor(lg(y0)); e <= Math.ceil(lg(y1)); e++) for (const k of [1, 2, 5]) { const v = k * 10 ** e; if (v >= y0 && v <= y1) yt.push(v); }
+      m += achsen(b, sx, sy, fi === felder.length - 1 ? ticks(x0, x1, 6) : [], yt, { titel: f.titel, ylabel: f.einheit, xlabel: fi === felder.length - 1 ? p.xlabel : "", xgitter: true });
+      if (!f.log && y0 < 0) m += linie(b.x, sy(0), b.x + b.w, sy(0), { stroke: F.stahl });
+      if (fi < felder.length - 1) for (const v of ticks(x0, x1, 6)) m += text(sx(v), b.y + b.h + 14, zahl(v), { "text-anchor": "middle", "font-size": 10, fill: F.grau });
+      for (const mk of p.marken || []) m += linie(sx(mk.x), b.y, sx(mk.x), b.y + b.h, { stroke: F.stahl, "stroke-dasharray": "3 3" })
+        + (fi === 0 ? text(sx(mk.x) + 4, b.y + 11, mk.text, { "font-size": 10, fill: F.grau }) : "");
+      if (f.grenze != null) m += linie(b.x, sy(f.grenze), b.x + b.w, sy(f.grenze), { stroke: F.rot, "stroke-width": 1.4, "stroke-dasharray": "6 4" })
+        + text(b.x + b.w, sy(f.grenze) - 5, f.grenze_text || `Grenze ${zahl(f.grenze)}`, { "text-anchor": "end", "font-size": 10.5, fill: F.rot });
+      f.kurven.forEach((k, ki) => {
+        const farbe = PALETTE[(k.farbe != null ? k.farbe : ki) % PALETTE.length];
+        const pts = [];
+        for (let i = 0; i < k.x.length; i++) {
+          if (!Number.isFinite(k.y[i])) continue;
+          if (k.x[i] > xEnde) { const yv = interpol(k.x, k.y, xEnde); pts.push([sx(xEnde), sy(yv)]); break; }
+          pts.push([sx(k.x[i]), sy(k.y[i])]);
+        }
+        if (f.fuellen && ki === 0 && pts.length > 1 && !f.log)
+          m += polygon([[pts[0][0], sy(0)]].concat(pts, [[pts[pts.length - 1][0], sy(0)]]), { fill: farbe, opacity: 0.12 });
+        m += polylinie(pts, { stroke: farbe, "stroke-width": 2.2, "stroke-dasharray": k.gestrichelt ? "6 4" : null });
+        if (f.kurven.length > 1) {
+          m += rechteck(b.x + b.w - 150, b.y + 4 + ki * 16, 14, 3, { fill: farbe }) + text(b.x + b.w - 132, b.y + 9 + ki * 16, k.name, { "font-size": 10.5, fill: F.text2 });
+        }
+        if (mx != null) {
+          const yv = interpol(k.x, k.y, mx);
+          if (yv != null && Number.isFinite(yv)) {
+            m += kreis(sx(mx), sy(yv), 4, { fill: farbe, stroke: "#fff", "stroke-width": 1.5 });
+            tip.push(`${k.name}: ${zahl(yv)} ${f.einheit || ""}`.trim());
+          }
+        }
+      });
+      for (const pt of (p.punkte || []).filter((q) => (q.feld || 0) === fi)) {
+        m += kreis(sx(pt.x), sy(pt.y), 5, { fill: F.rot, stroke: "#fff", "stroke-width": 1.5 });
+        if (pt.text) m += text(sx(pt.x) + 8, sy(pt.y) - 8, pt.text, { "font-size": 11, "font-weight": 700, fill: F.rot });
+      }
+      if (mx != null) m += linie(sx(mx), b.y, sx(mx), b.y + b.h, { stroke: F.text, "stroke-dasharray": "2 3", opacity: 0.5 });
+    });
+    let t = "";
+    if (mx != null && tip.length) t = tooltip(z.maus.x, z.maus.y, [`${p.xname || "x"} = ${zahl(mx)} ${p.xeinheit || ""}`.trim()].concat(tip), W, H);
+    else m += hinweisText(W, "Maus über das Diagramm: Werte ablesen");
+    return { W, H, svg: m + t };
+  }
+
   // ------------------------------------------------------------------ Verwaltung
   const DARSTELLUNG = {
     biegung: { fn: biegung }, knickung: { fn: knickung, animiert: true }, torsion: { fn: torsion, animiert: true },
     stab: { fn: stab }, querschnitt: { fn: querschnitt }, balken: { fn: balken }, pressung: { fn: pressung },
     mohr: { fn: mohr, animiert: true }, passfeder: { fn: passfeder, animiert: true },
     zahnrad: { fn: zahnrad, animiert: true }, zylinder: { fn: zylinder, animiert: true },
-    skizze: { fn: skizze }, auflager: { fn: auflager },
+    skizze: { fn: skizze }, auflager: { fn: auflager }, verlauf: { fn: verlauf },
   };
-  const FEST = new Set(["typ", "z1", "z2", "n", "fall", "lastfall", "hydraulik", "aus", "D", "d", "titel", "einheit", "art", "ziel", "abgehoben", "steif", "nur_druck", "raum", "kugel", "rand", "info", "text", "name"]);
+  const FEST = new Set(["typ", "z1", "z2", "n", "fall", "lastfall", "hydraulik", "aus", "D", "d", "titel", "einheit", "art", "ziel", "abgehoben", "steif", "nur_druck", "raum", "kugel", "rand", "info", "text", "name", "log", "fuellen", "gestrichelt", "grenze_text", "xlabel", "xname", "xeinheit"]);
 
   function mischen(a, b, u) {
     if (typeof a === "number" && typeof b === "number") return a + (b - a) * u;

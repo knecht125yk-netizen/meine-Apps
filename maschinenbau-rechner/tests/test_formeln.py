@@ -381,3 +381,113 @@ def test_koerper():
     for form in geo.KOERPER:
         p = geo.koerper(form, _w(), "Stahl – 7,85 g/cm³").plot
         assert p["typ"] == "skizze" and p["linien"]
+
+
+# --- Runde 3: Maschinenelemente, Antrieb, Statik, Fluid, Werkstatt -------------------------------------
+from mbrechner import antrieb, elemente as el, fluid, werkstatt as ws
+from mbrechner.profile import berechne as _profil
+from mbrechner.werkstoffe import werkstoff as _wst
+
+
+def test_waelzlager_lebensdauer():
+    r = el.waelzlager(el.LAGERARTEN[0], 14, 7.8, 2, 0, 1500, 20000, "90 % (Standard L10)", 0.37, 1.6, 1, 1)
+    assert r.wert("L_10") == pytest.approx(343)                 # (14/2)³
+    assert r.wert("L_10h") == pytest.approx(343e6 / 90000)
+    assert r.wert("C_erf") == pytest.approx(2 * 1800 ** (1 / 3))
+
+
+@pytest.mark.parametrize("d,klasse,erwartet", [(25, "k6", (15, 2)), (25, "g6", (-7, -20)), (40, "s6", (59, 43)),
+                                                (60, "f7", (-30, -60)), (100, "r6", (73, 51))])
+def test_iso286_welle(d, klasse, erwartet):
+    assert el.welle_abmasse(d, klasse) == erwartet
+
+
+@pytest.mark.parametrize("d,klasse,erwartet", [(25, "H7", (21, 0)), (40, "K7", (7, -18)), (30, "N9", (0, -52)),
+                                                (50, "P7", (-17, -42))])
+def test_iso286_bohrung(d, klasse, erwartet):
+    assert el.bohrung_abmasse(d, klasse) == erwartet
+
+
+def test_passung_spiel_und_uebermass():
+    r = el.passung(25, "H7", "k6")
+    assert r.wert("P_SH") == 19 and r.wert("P_SM") == -15
+
+
+def test_feder_rate():
+    r = el.feder("Druckfeder", 2, 16, 8, 60, 15)
+    assert r.wert("R") == pytest.approx(81500 * 2 ** 4 / (8 * 16 ** 3 * 8))
+    assert r.wert("F") == pytest.approx(r.wert("R") * 15)
+
+
+def test_pressverband_und_schweissnaht_rechnen():
+    a, i = _wst("S355J2"), _wst("C45E (vergütet)")
+    r = el.pressverband(40, 80, 0, 40, 43 - 25, 59, a.E, a.nu, a.Re, i.E, i.nu, i.Re, 0.12, 6.3, 4, 11.5e-6, 200, 1.5, "H7/s6")
+    assert r.schritte and r.nachweise
+    r = el.schweissnaht(el.NAHTARTEN[0], 4, 100, 20000, 15000, 500, list(el.SCHWEISS_STAHL)[0], 1.25)
+    assert r.nachweise
+
+
+def test_zugmittel_alle_arten():
+    for art in el.ZUGMITTEL:
+        r = el.zugmittel(art, 3, 1450, 400, 100, 200, 19, 38, 15.875 if art == "Rollenkette" else 8)
+        assert r.kennwerte
+
+
+def test_anschlagmittel_zwei_straenge():
+    r = statik.anschlag(2000, "2 Stränge", 45, 0)
+    assert r.wert("F_S") == pytest.approx(2000 * 9.81 / (2 * math.cos(math.radians(45))))
+    with pytest.raises(ValueError):
+        statik.anschlag(2000, "2 Stränge", 70, 0)
+
+
+def test_durchlauftraeger_gleichlast():
+    # Zweifeldträger, gleiche Felder, Gleichlast: Mittellager 1,25·q·l, Endlager 0,375·q·l
+    r = statik.traeger(2000, statik.LAGERUNGEN[1], 0, 1000, 2000, 1.0, [], _profil("Rechteck", {"b": 40, "h": 80}),
+                       _wst("S235JR"))
+    assert r.wert("F_B") == pytest.approx(1250, rel=1e-3)
+    assert r.wert("F_A") == pytest.approx(375, rel=1e-3)
+
+
+def test_einfeldtraeger_einzellast():
+    r = statik.traeger(1000, statik.LAGERUNGEN[0], 0, 1000, 0, 0, [(1000, 250)], _profil("Rechteck", {"b": 40, "h": 80}),
+                       _wst("S235JR"))
+    assert r.wert("F_A") == pytest.approx(750) and r.wert("F_B") == pytest.approx(250)
+
+
+def test_schwerpunkt():
+    r = statik.schwerpunkt([("a", 1, 0, 0, 0), ("b", 3, 100, 40, 0)])
+    assert r.wert("x_s") == pytest.approx(75) and r.wert("y_s") == pytest.approx(30)
+
+
+def test_traegheit_vollzylinder():
+    r = antrieb.traegheit(antrieb.TRAEG_FORMEN[0], 300, 100, 50, 100, 7.85, 10, 0.005, 10, 145, 20, 5)
+    m = 7850 * math.pi * 0.3 ** 2 / 4 * 0.05
+    assert r.wert("m") == pytest.approx(m) and r.wert("J") == pytest.approx(m * 0.3 ** 2 / 8)
+
+
+def test_motor_und_gewindetrieb_alle_arten():
+    for art in antrieb.ANTRIEBSARTEN:
+        assert antrieb.motor(art, 1000, 0.5, 1, 200, 0.85, 0, 0.02, 0, 1450, 1.2, 10).kennwerte
+    for art in antrieb.SPINDELARTEN:
+        assert antrieb.gewindetrieb(art, 5000, 20, "Tr 20×4", 0.1, 30, 10, 20, 5, 0.9, 12, 10000).kennwerte
+
+
+def test_rohrleitung_und_speicher():
+    r = fluid.rohrleitung(40, 12, 5, list(fluid.MEDIEN)[0], 0, 0, "Hydraulikschlauch (k = 0,02 mm)", 2,
+                          list(fluid.LEITUNGEN)[0])
+    assert r.wert("v") == pytest.approx(40 / 60000 / (math.pi * 0.012 ** 2 / 4))
+    assert r.wert("Re") == pytest.approx(r.wert("v") * 12 / 46 * 1000)
+    r = fluid.hydrospeicher(100, 180, 1.5, fluid.ZUSTAND[0])
+    assert r.wert("V_0") == pytest.approx(1.5 / (91 / 101 - 91 / 181))
+
+
+def test_werkstatt():
+    r = ws.waermeausdehnung("Stahl (unlegiert)", 1000, 20, 80)
+    assert r.wert(r"\Delta L") == pytest.approx(0.69)
+    r = ws.profil_gewicht("IPE", "IPE 200", 0, 0, 0, 6, 1, list(ws.DICHTE_STAHL)[0])
+    assert r.wert("m_L") == pytest.approx(22.4, rel=0.005) and r.wert("I_y") == pytest.approx(1943, rel=0.002)
+    for v in ws.VERFAHREN:
+        r = ws.schnittwerte(v, list(ws.ZERSPAN)[0], ws.SCHNEIDSTOFFE[0], 50, 200, 0.2, 4, 2, 20, 100, 0.8)
+        assert r.wert("n") == pytest.approx(200 * 1000 / (math.pi * 50))
+    for f in ws.BIEGEFORMEN:
+        assert ws.blech_biegen(f, 2, 2, 90, 50, 30, 50).wert("L") > 0
