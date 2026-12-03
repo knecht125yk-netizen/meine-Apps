@@ -49,3 +49,13 @@ def test_export_pdf_und_docx(tmp_path, idx):
     als_docx(r, str(tmp_path / "r.docx"))
     assert (tmp_path / "r.pdf").read_bytes()[:4] == b"%PDF"
     assert (tmp_path / "r.docx").stat().st_size > 5000
+
+
+def test_export_hohe_skizze(tmp_path):
+    """Lange, schlanke Körper ergeben hohe Skizzen – sie müssen trotzdem auf die Seite passen."""
+    from mbrechner import geometrie as geo
+    w = dict(D=20, d=10, a=20, b=20, h=2000, t=2, sw=10)
+    for form in geo.KOERPER:
+        r = geo.koerper(form, w, "Stahl – 7,85 g/cm³")
+        als_pdf(r, str(tmp_path / "k.pdf"))
+        als_docx(r, str(tmp_path / "k.docx"))
