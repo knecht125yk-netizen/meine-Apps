@@ -417,3 +417,21 @@ details.rechenweg > .schritte { padding: 0 12px 8px; }
 .start-fuss { display: flex; justify-content: space-between; gap: 12px; margin-top: 28px; padding-top: 14px;
   border-top: 1px solid var(--rand); font-size: 12.5px; color: var(--grau); }
 @media (max-width: 520px) { .start-kopf h1 { font-size: 26px; } .kategorien { grid-template-columns: 1fr; } }
+
+/* Auswahl als Reiter + Kacheln mit Bild (Lastfälle, Passungen) */
+.bild-feld { gap: 8px; }
+.feld-titel { font-size: 14px; font-weight: 500; color: var(--text-2); }
+.bild-reiter { display: flex; flex-wrap: wrap; gap: 6px; }
+.bild-reiter .chip { cursor: pointer; font-weight: 500; }
+.bild-reiter .chip.aktiv { background: var(--akzent-hell); border-color: var(--akzent); color: var(--akzent-dunkel); font-weight: 600; }
+.bild-kacheln { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
+.kachel { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 6px 9px; border: 1px solid var(--rand-stark);
+  border-radius: 10px; background: #fff; cursor: pointer; text-align: center; line-height: 1.25; transition: border-color .15s, box-shadow .15s; }
+.kachel:hover { border-color: var(--akzent); }
+.kachel.aktiv { border-color: var(--akzent); background: #f5f9ff; box-shadow: 0 0 0 2px var(--akzent-hell); }
+.kachel:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
+.kachel-bild { display: block; width: 100%; max-width: 132px; }
+.kachel-bild svg { display: block; width: 100%; height: auto; }
+.kachel-titel { font-size: 13px; color: var(--text); }
+.kachel-text { font-size: 12px; color: var(--text-2); }
+.kachel.aktiv .kachel-text { color: var(--akzent-dunkel); }

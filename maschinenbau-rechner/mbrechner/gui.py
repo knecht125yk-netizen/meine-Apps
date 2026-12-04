@@ -8,12 +8,14 @@ import sys
 from typing import Dict, List, Optional
 
 from PySide6.QtCore import QEvent, QLocale, QSize, QStandardPaths, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QFont, QImage, QTextDocument
+from PySide6.QtCore import QByteArray, QRectF
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QImage, QPainter, QPixmap, QTextDocument
+from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QGridLayout,
-                               QToolTip, QDoubleSpinBox, QFileDialog, QFormLayout,
+                               QToolTip, QToolButton, QButtonGroup, QDoubleSpinBox, QFileDialog, QFormLayout,
                                QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QHeaderView, QLabel,
                                QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
-                               QPushButton, QScrollArea, QSlider, QSplitter, QStackedWidget,
+                               QPushButton, QScrollArea, QSizePolicy, QSlider, QSplitter, QStackedWidget,
                                QTableWidget, QTableWidgetItem, QTextBrowser, QVBoxLayout, QWidget)
 
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
@@ -58,18 +60,178 @@ def _combo_gruppen(c: QComboBox, gruppen: dict):
     c.setCurrentIndex(1)
 
 
-def _combo_text(c: QComboBox) -> str:
+def _combo_text(c) -> str:
     """Gewählter Eintrag (bei gruppierten Feldern ohne Einrückung)."""
+    if isinstance(c, BildAuswahl):
+        return c.wert()
     d = c.currentData()
     return d if isinstance(d, str) else c.currentText()
 
 
-def _combo_setzen(c: QComboBox, text: str):
+def _combo_setzen(c, text: str):
+    if isinstance(c, BildAuswahl):
+        c.setzen(text)
+        return
     i = c.findData(text)
     if i < 0:
         i = c.findText(text)
     if i >= 0:
         c.setCurrentIndex(i)
+
+
+def _symbol_icon(spec: dict, breite: int = 104, hoehe: int = 60) -> Optional[QIcon]:
+    svg = animation.symbol_svg(spec) if spec else None
+    if not svg:
+        return None
+    r = QSvgRenderer(QByteArray(svg.encode("utf-8")))
+    dpr = 2.0
+    pm = QPixmap(int(breite * dpr), int(hoehe * dpr))
+    pm.fill(Qt.transparent)
+    pm.setDevicePixelRatio(dpr)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    vb = r.viewBoxF()
+    s = min(breite / vb.width(), hoehe / vb.height()) if vb.width() and vb.height() else 1
+    w, h = vb.width() * s, vb.height() * s
+    r.render(p, QRectF((breite - w) / 2, (hoehe - h) / 2, w, h))
+    p.end()
+    return QIcon(pm)
+
+
+class _Kachel(QPushButton):
+    """Bildkachel: Symbol oben, umbrechender Text darunter."""
+
+    def __init__(self, info: dict, opt: str):
+        super().__init__()
+        self.setObjectName("kachel")
+        self.setCheckable(True)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setToolTip(opt)
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+        self.setMinimumWidth(60)
+        self._hoehe = 120 if info.get("titel") else 104
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(4, 6, 4, 6)
+        lay.setSpacing(3)
+        bild = QLabel()
+        bild.setAlignment(Qt.AlignCenter)
+        icon = _symbol_icon(info.get("symbol"), 96, 52)
+        if icon:
+            bild.setPixmap(icon.pixmap(QSize(96, 52)))
+        bild.setMinimumWidth(10)
+        bild.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+        lay.addWidget(bild)
+        if info.get("titel"):
+            t = QLabel(info["titel"])
+            t.setObjectName("kacheltitel")
+            t.setAlignment(Qt.AlignCenter)
+            lay.addWidget(t)
+        text = QLabel(info.get("text", opt))
+        text.setObjectName("kacheltext")
+        text.setAlignment(Qt.AlignCenter)
+        text.setWordWrap(True)
+        text.setMinimumWidth(10)
+        lay.addWidget(text)
+        lay.addStretch(1)
+        for w in self.findChildren(QLabel):
+            w.setAttribute(Qt.WA_TransparentForMouseEvents)
+
+    def sizeHint(self):
+        return QSize(90, self._hoehe)
+
+    def minimumSizeHint(self):
+        return QSize(60, self._hoehe)
+
+
+class BildAuswahl(QWidget):
+    """Kategorisch wählen: Chips je Gruppe, darunter Bildkacheln (wie im Web)."""
+    geaendert = Signal()
+    SPALTEN = 3
+
+    def __init__(self, a: Auswahl):
+        super().__init__()
+        self.a = a
+        self.gruppen = dict(a.gruppen) if a.gruppen else {"": list(a.optionen)}
+        self._wert = a.std or next(iter(self.gruppen.values()))[0]
+        self._gruppe = self._gruppe_von(self._wert)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(8)
+        self.titel = QLabel(a.label)
+        self.titel.setObjectName("feldname")
+        lay.addWidget(self.titel)
+        self.chips: Dict[str, QPushButton] = {}
+        if len(self.gruppen) > 1:
+            chips = QGridLayout()
+            chips.setSpacing(6)
+            for i, g in enumerate(self.gruppen):
+                b = QPushButton(g)
+                b.setObjectName("chip")
+                b.setCheckable(True)
+                b.setCursor(Qt.PointingHandCursor)
+                b.clicked.connect(lambda _=False, g=g: self._gruppe_waehlen(g))
+                b.setMinimumWidth(10)
+                b.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+                b.setToolTip(g)
+                chips.addWidget(b, i // 2, i % 2)
+                self.chips[g] = b
+            lay.addLayout(chips)
+        self.kacheln = QGridLayout()
+        self.kacheln.setSpacing(6)
+        lay.addLayout(self.kacheln)
+        self._knoepfe: Dict[str, QToolButton] = {}
+        self._aufbauen()
+
+    def _gruppe_von(self, wert: str) -> str:
+        for g, liste in self.gruppen.items():
+            if wert in liste:
+                return g
+        return next(iter(self.gruppen))
+
+    def _aufbauen(self):
+        while self.kacheln.count():
+            it = self.kacheln.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+        self._knoepfe = {}
+        for g, b in self.chips.items():
+            b.setChecked(g == self._gruppe)
+        bilder = self.a.bilder or {}
+        for i, opt in enumerate(self.gruppen[self._gruppe]):
+            info = bilder.get(opt, {})
+            b = _Kachel(info, opt)
+            b.setChecked(opt == self._wert)
+            b.clicked.connect(lambda _=False, o=opt: self.setzen(o, melden=True))
+            self.kacheln.addWidget(b, i // self.SPALTEN, i % self.SPALTEN)
+            self._knoepfe[opt] = b
+
+    def _gruppe_waehlen(self, g: str):
+        self._gruppe = g
+        if self._wert not in self.gruppen[g]:
+            self._wert = self.gruppen[g][0]
+            self._aufbauen()
+            if not self.signalsBlocked():
+                self.geaendert.emit()
+        else:
+            self._aufbauen()
+
+    def wert(self) -> str:
+        return self._wert
+
+    def setzen(self, text: str, melden: bool = False):
+        if not any(text in l for l in self.gruppen.values()):
+            return
+        neu = text != self._wert
+        self._wert = text
+        g = self._gruppe_von(text)
+        if g != self._gruppe:
+            self._gruppe = g
+            self._aufbauen()
+        else:
+            for o, b in self._knoepfe.items():
+                b.setChecked(o == text)
+        if neu and melden and not self.signalsBlocked():
+            self.geaendert.emit()
 
 
 class ZahlEingabe(QWidget):
@@ -330,6 +492,10 @@ class RechenSeite(QWidget):
             if isinstance(p, Zahl):
                 w = ZahlEingabe(p)
                 lbl = QLabel(p.label)
+            elif isinstance(p, Auswahl) and p.bilder:
+                w = BildAuswahl(p)
+                lbl = QLabel(p.label)
+                lbl.hide()
             elif isinstance(p, Auswahl):
                 w = _combo()
                 if p.gruppen:
@@ -360,6 +526,11 @@ class RechenSeite(QWidget):
                 lbl.setCursor(Qt.WhatsThisCursor)
             if hasattr(w, "geaendert"):
                 w.geaendert.connect(self._planen)
+            if isinstance(w, BildAuswahl):
+                form.addRow(w)
+                self.widgets[p.key] = w
+                self.zeilen[p.key] = [w]
+                continue
             form.addRow(lbl, w)
             self.widgets[p.key] = w
             self.zeilen[p.key] = [lbl, w]
@@ -515,7 +686,7 @@ class RechenSeite(QWidget):
             self._planen()
             return
         w = self.widgets.get(a.get("key"))
-        if a.get("typ") == "auswahl" and isinstance(w, QComboBox):
+        if a.get("typ") == "auswahl" and isinstance(w, (QComboBox, BildAuswahl)):
             _combo_setzen(w, a.get("wert", ""))
 
     def _optionen_anpassen(self):
@@ -625,8 +796,11 @@ class RechenSeite(QWidget):
              f" .t{{color:{F['grau']};font-size:11px;font-weight:bold;}} a{{text-decoration:none;}}</style>"]
         if r.kennwerte:
             h.append("<table width='100%' cellpadding='9' cellspacing='4'><tr>")
-            for k, v in r.kennwerte:
-                h.append(f"<td style='background:{F['akzent_hell']}'><span style='color:{F['akzent_dunkel']};"
+            proz = 100 // min(3, len(r.kennwerte))
+            for i, (k, v) in enumerate(r.kennwerte):
+                if i and i % 3 == 0:          # höchstens drei Kacheln je Zeile
+                    h.append("</tr><tr>")
+                h.append(f"<td width='{proz}%' style='background:{F['akzent_hell']}'><span style='color:{F['akzent_dunkel']};"
                          f"font-size:11px'><b>{html.escape(k)}</b></span><br>"
                          f"<span style='font-size:17px'><b>{html.escape(v)}</b></span></td>")
             h.append("</tr></table><br>")
@@ -915,6 +1089,16 @@ QPushButton#klein:hover {{ background: {F['flaeche']}; }}
 QPushButton#leiste {{ background: #1e293b; color: #e2e8f0; border: 1px solid #334155; border-radius: 7px;
                       padding: 6px 8px; font-weight: 600; font-size: 12px; }}
 QPushButton#leiste:hover {{ background: #334155; }}
+QPushButton#chip {{ background: white; color: #334155; border: 1px solid #cbd5e1; border-radius: 14px;
+                    padding: 5px 10px; font-weight: 600; font-size: 12px; }}
+QPushButton#chip:hover {{ border-color: {F['akzent']}; }}
+QPushButton#chip:checked {{ background: {F['akzent']}; color: white; border-color: {F['akzent']}; }}
+QPushButton#kachel {{ background: white; border: 1px solid {F['rand']}; border-radius: 9px; padding: 0; }}
+QPushButton#kachel:hover {{ background: white; border-color: {F['akzent']}; }}
+QPushButton#kachel:checked {{ background: {F['akzent_hell']}; border: 2px solid {F['akzent']}; }}
+QPushButton#kachel QLabel {{ background: transparent; }}
+QLabel#kacheltext {{ color: #334155; font-size: 11px; }}
+QLabel#kacheltitel {{ color: {F['text']}; font-size: 12px; font-weight: 700; }}
 QFrame#karte QLabel#dia_info {{ color: {F['akzent']}; background: {F['akzent_hell']}; border-radius: 9px; padding: 2px 9px;
                    font-size: 11px; font-weight: 700; }}
 QFrame#karte QLabel#std_info {{ color: #b45309; font-size: 12px; font-weight: 600; }}

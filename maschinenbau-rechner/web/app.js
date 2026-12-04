@@ -259,10 +259,60 @@ function beschriftung(id, p) {
   return l;
 }
 
+// Auswahl als Reiter (Gruppen) und Kacheln mit Bild – z. B. Lagerung und Lastfall
+function bildAuswahl(p, id) {
+  const w = aktuell.werte;
+  const gruppen = p.gruppen || [["", p.optionen]];
+  const gruppeVon = (o) => (gruppen.find(([, os]) => os.includes(o)) || gruppen[0])[0];
+  let gruppe = gruppeVon(w[p.key]);
+  const reiter = h("div", { class: "bild-reiter", role: "tablist", "aria-label": p.label });
+  const kacheln = h("div", { class: "bild-kacheln", role: "radiogroup", "aria-label": p.label });
+  const symbolCache = bildAuswahl.cache || (bildAuswahl.cache = {});
+  const zeigen = () => {
+    reiter.replaceChildren(...(gruppen.length > 1 ? gruppen.map(([g, os]) => {
+      const b = h("button", { type: "button", class: "chip" + (g === gruppe ? " aktiv" : ""), role: "tab",
+        "aria-selected": String(g === gruppe), text: g });
+      b.addEventListener("click", () => {
+        if (g === gruppe) return;
+        gruppe = g;
+        if (!os.includes(w[p.key])) { w[p.key] = os[0]; geaendert(); }
+        zeigen();
+      });
+      return b;
+    }) : []));
+    const os = (gruppen.find(([g]) => g === gruppe) || gruppen[0])[1];
+    kacheln.replaceChildren(...os.map((o) => {
+      const b = p.bilder[o] || { text: o };
+      const k = h("button", { type: "button", class: "kachel" + (o === w[p.key] ? " aktiv" : ""), role: "radio",
+        "aria-checked": String(o === w[p.key]), title: b.hilfe || b.text });
+      if (b.symbol && typeof Diagramme !== "undefined") {
+        const sch = JSON.stringify(b.symbol);
+        const bild = h("span", { class: "kachel-bild" });
+        bild.innerHTML = symbolCache[sch] || (symbolCache[sch] = Diagramme.symbolSvg(b.symbol));
+        k.append(bild);
+      }
+      if (b.titel) k.append(h("strong", { class: "kachel-titel", text: b.titel }));
+      k.append(h("span", { class: "kachel-text", text: b.text }));
+      k.addEventListener("click", () => {
+        if (w[p.key] === o) return;
+        w[p.key] = o;
+        zeigen();
+        geaendert();
+      });
+      return k;
+    }));
+  };
+  zeigen();
+  const f = h("div", { class: "feld bild-feld", id }, h("span", { class: "feld-titel", text: p.label }), reiter, kacheln);
+  f.aktualisieren = () => { gruppe = gruppeVon(w[p.key]); zeigen(); };
+  return f;
+}
+
 function feldBauen(p) {
   const id = "f-" + p.key;
   const w = aktuell.werte;
   if (p.typ === "zahl") return zahlFeld(p, id, () => w[p.key], (v) => { w[p.key] = v; geaendert(); });
+  if (p.typ === "auswahl" && p.bilder) return bildAuswahl(p, id);
   if (p.typ === "auswahl") {
     const sel = h("select", { id, onchange: (e) => { w[p.key] = e.target.value; geaendert(); } },
       p.gruppen ? p.gruppen.map(([g, os]) => h("optgroup", { label: g }, os.map((o) => h("option", { value: o, text: o }))))
@@ -414,7 +464,8 @@ function diagrammAktion(a) {
   if (!p || !p.optionen.includes(a.wert)) return;
   aktuell.werte[a.key] = a.wert;
   const sel = $("#f-" + a.key);
-  if (sel) sel.value = a.wert;
+  if (sel && sel.aktualisieren) sel.aktualisieren();
+  else if (sel) sel.value = a.wert;
   geaendert();
 }
 

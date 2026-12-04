@@ -91,7 +91,7 @@ def zeichne(plot: dict, fig: Figure):
         "biegung": _biegung, "knickung": _knickung, "torsion": _torsion,
         "querschnitt": _querschnitt, "stab": _stab, "pressung": _pressung,
         "mohr": _mohr, "balken": _balken, "passfeder": _passfeder, "zahnrad": _zahnrad, "zylinder": _zylinder,
-        "skizze": _skizze, "auflager": _auflager, "verlauf": _verlauf, "toleranz": _toleranz,
+        "skizze": _skizze, "auflager": _auflager, "verlauf": _verlauf, "toleranz": _toleranz, "biegebalken": _biegebalken,
     }.get(typ)
     if fn:
         fn(plot, fig)
@@ -603,3 +603,68 @@ def _toleranz(p, fig):
     ax.set_ylabel("Abmaß in µm")
     ax.set_xticks([])
     ax.set_title(f"{p['titel']} – {p['art']}", fontsize=10, loc="left")
+
+
+def _biegebalken(p, fig):
+    """Systemskizze mit Biegelinie sowie Querkraft-, Momenten- und Durchbiegungsverlauf."""
+    Lg, xs = p["Lg"], p["x"]
+    axs = [fig.add_subplot(4, 1, i + 1) for i in range(4)]
+    for ax in axs[1:]:
+        ax.sharex(axs[0])
+    ax = axs[0]
+    ax.set_title(p["titel"], fontsize=9.5, loc="left")
+    wmax = max(abs(v) for v in p["w"]) or 1
+    ax.plot([0, Lg], [0, 0], color=FARBEN["text"], lw=3.5, solid_capstyle="round")
+    ax.plot(xs, [-v / wmax * 0.35 for v in p["w"]], color=BLAU, lw=1.6)
+    for x, art, name in p["lager"]:
+        if art == "einspannung":
+            d = 1 if x > Lg / 2 else -1
+            ax.add_patch(Rectangle((x if d > 0 else x - 0.025 * Lg, -0.45), 0.025 * Lg, 0.9, facecolor="#cbd5e1",
+                                   edgecolor=GRAU, hatch="///"))
+        else:
+            ax.add_patch(Polygon([[x, -0.03], [x - 0.018 * Lg, -0.3], [x + 0.018 * Lg, -0.3]], facecolor="white",
+                                 edgecolor=FARBEN["text"], lw=1.3))
+        ax.text(x, -0.55, name, ha="center", va="top", fontsize=8, fontweight="bold")
+    qs = [l for l in p["lasten"] if l["art"] == "q"]
+    qmax = max([max(abs(l["q1"]), abs(l["q2"])) for l in qs] + [1e-12])
+    for l in p["lasten"]:
+        if l["art"] == "F":
+            ab = l["wert"] >= 0
+            ax.annotate("", xy=(l["x"], 0.04 if ab else -0.04), xytext=(l["x"], 0.75 if ab else -0.75),
+                        arrowprops=dict(arrowstyle="-|>", color=ROT, lw=1.8))
+            ax.text(l["x"], 0.8 if ab else -0.95, f"{l['name']} = {fmt(abs(l['wert']))} N", color=ROT, ha="center",
+                    fontsize=7.5)
+        elif l["art"] == "M":
+            ax.text(l["x"], 0.25, "↻" if l["wert"] >= 0 else "↺", color=ROT, ha="center", fontsize=16)
+            ax.text(l["x"], 0.75, f"{l['name']} = {fmt(abs(l['wert']) / 1000)} Nm", color=ROT, ha="center", fontsize=7.5)
+        elif l["art"] == "q":
+            eg = l["name"] == "q_eg"
+            h1 = 0.12 if eg else 0.15 + 0.45 * abs(l["q1"]) / qmax
+            h2 = 0.12 if eg else 0.15 + 0.45 * abs(l["q2"]) / qmax
+            ax.add_patch(Polygon([[l["x"], 0.05], [l["x"], 0.05 + h1], [l["x2"], 0.05 + h2], [l["x2"], 0.05]],
+                                 facecolor="#e2e8f0" if eg else "#fed7aa", edgecolor=GRAU if eg else ORANGE, lw=0.8,
+                                 alpha=0.8))
+    ax.set_ylim(-1.1, 1.1)
+    ax.axis("off")
+    for ax, key, titel, farbe, unten in ((axs[1], "Q", "Querkraft Q [N]", BLAU, False),
+                                          (axs[2], "M", "Biegemoment M [Nm]", ORANGE, True),
+                                          (axs[3], "w", "Durchbiegung w [mm]", GRUEN, True)):
+        ys = p[key]
+        ax.fill_between(xs, ys, 0, color=farbe, alpha=0.18, lw=0)
+        ax.plot(xs, ys, color=farbe, lw=1.5)
+        ax.axhline(0, color=FARBEN["text"], lw=0.8)
+        if unten:
+            ax.invert_yaxis()
+        ax.set_ylabel(titel, fontsize=8)
+        ax.tick_params(labelsize=7.5)
+        ax.grid(alpha=0.25)
+        i_max = max(range(len(ys)), key=lambda i: ys[i])
+        i_min = min(range(len(ys)), key=lambda i: ys[i])
+        for i in {i_max, i_min}:
+            if abs(ys[i]) > 1e-9:
+                ax.annotate(fmt(ys[i]), (xs[i], ys[i]), fontsize=7.5, ha="center",
+                            xytext=(0, 6 if (ys[i] > 0) != unten else -11), textcoords="offset points")
+        for x, _, _ in p["lager"]:
+            ax.axvline(x, color=GRAU, lw=0.6, ls=":")
+    axs[3].set_xlabel("x in mm", fontsize=8)
+    fig.set_size_inches(fig.get_size_inches()[0], max(fig.get_size_inches()[1], fig.get_size_inches()[0] * 0.95))

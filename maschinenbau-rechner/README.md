@@ -8,7 +8,7 @@ Festigkeitsberechnungen für den Maschinenbau mit sichtbarem Rechenweg. Jede For
 
 | Bereich | Inhalt |
 |---|---|
-| **Biegung** | Einfeldträger und Kragträger, jeweils mit Einzel- oder Streckenlast. Auflagerkräfte, M_max, Biegespannung, Durchbiegung, **Biegelinie** und Momentenverlauf als Diagramm |
+| **Biegung** | **Balkenbiegung** nach Euler-Bernoulli: 6 Lagerungen (Träger auf 2 Stützen, Kragträger, beidseitig eingespannt, eingespannt + gestützt, Überhangträger, Träger mit zwei Kragarmen) mit insgesamt 40 Lastfällen – Auswahl über Kategorie-Chips und Bildkacheln. Querschnitte Rechteck, Rund, Rohr, Rechteckrohr, I-Profil, Normprofile (IPE, HEB, I, U, Hohlprofile) oder direkte Eingabe; Werkstoffe mit dickenabhängiger Streckgrenze; Eigengewicht wahlweise. Auflagerkräfte/Einspannmomente, M_max, Biegespannung, Spannungs- und Durchbiegungsnachweis, interaktives Diagramm mit Querkraft-, Momenten- und Biegelinie |
 | **Knickung** | 4 Eulerfälle, Knicklänge, Trägheitsradius, **Schlankheitsgrad λ**, Euler (elastisch), **Tetmajer** bzw. Johnson-Parabel (unelastisch), Begrenzung auf Re, Knickspannungsdiagramm |
 | **Zug / Druck** | Spannung, Dehnung, Längenänderung |
 | **Torsion** | Voll- und Hohlwelle: τ_t, Verdrehwinkel, Schubspannungsverteilung |
@@ -26,7 +26,7 @@ Festigkeitsberechnungen für den Maschinenbau mit sichtbarem Rechenweg. Jede For
 | **Schwerpunkt** | Gesamtmasse und Gesamtschwerpunkt (x, y, z) aus bis zu 6 Teilen; Bohrungen/Ausschnitte mit negativem Wert. Draufsicht mit Lage von S |
 | **Anschlagmittel** | 1–4 Stränge unter Neigungswinkel: Strangkraft, Neigungsfaktor und erforderliche Tragfähigkeit nach EN 818-4 / EN 1492, Prüfung gegen WLL |
 | **Wälzlager** | Rillenkugel-, Schrägkugel-, Zylinderrollen-, Kegelrollen-, Pendelrollen- und Axiallager: äquivalente Belastung, **L10, L10h und erweiterte Lebensdauer** (DIN ISO 281, a1, a_ISO), statische Sicherheit, erforderliche Tragzahl, Lebensdauer-Kennlinie |
-| **Passungen** | **Passungsrechner nach ISO 286** (Nennmaß 1 … 500 mm): bewährte Passungen nach Einheitsbohrung/Einheitswelle mit Anwendungsbeispielen oder Bohrung und Welle frei wählen – alle Grundabmaße A … ZC / a … zc mit IT1 … IT18 oder eigene Abmaße. Abmaße, Grenzmaße, Toleranzen, Höchst-/Mindestspiel bzw. -übermaß, Passtoleranz, Passungsart und interaktives Toleranzfeld-Diagramm |
+| **Passungen** | **Passungsrechner nach ISO 286** (Nennmaß 1 … 500 mm): bewährte Passungen nach Einheitsbohrung/Einheitswelle mit Anwendungsbeispielen (Auswahl über Kategorie-Chips und Kacheln mit Toleranzfeld-Bild) oder Bohrung und Welle frei wählen – alle Grundabmaße A … ZC / a … zc mit IT1 … IT18 oder eigene Abmaße. Abmaße, Grenzmaße, Toleranzen, Höchst-/Mindestspiel bzw. -übermaß, Passtoleranz, Passungsart und interaktives Toleranzfeld-Diagramm |
 | **Pressverband** | DIN 7190 (elastisch): Übermaß aus ISO-Passung oder direkt, Glättung, Fugendruck, übertragbares Moment und Axialkraft, Spannungen in Nabe und Welle, Fügetemperatur |
 | **Schweißnähte** | Kehlnaht ein-/beidseitig und Stumpfnaht unter Normalkraft, Querkraft und Biegung: Nahtspannungen und vereinfachter Nachweis nach EN 1993-1-8 |
 | **Federn** | Zylindrische Druck- und Zugfedern (EN 13906-1): Federrate, Kraft, korrigierte Schubspannung, zulässige Spannung des Federdrahts, Blocklänge, Hinweis auf Knickgefahr, Federkennlinie |
@@ -124,7 +124,7 @@ Neue Rechnungen werden nur einmal in `formeln.py` und `seiten.py` angelegt und e
 
 ## Annahmen und Grenzen
 - Einheiten: N, mm, N/mm². Momente werden in N·m eingegeben.
-- Biegung erfolgt um die y-Achse (Profil „hochkant“). Die Durchbiegung wird nach den Standardformeln für linear-elastisches Verhalten mit kleinen Verformungen berechnet.
+- Biegung erfolgt um die y-Achse (Profil „hochkant“), bei Normprofilen wahlweise um die z-Achse. Die Balkenbiegung wird für jeden Lastfall numerisch gelöst (linear-elastisch, kleine Verformungen, ohne Schubverformung) und für die Standardfälle mit den Lehrbuchformeln gegengeprüft.
 - Werkstoffwerte sind typische Mindestwerte für Nenndicken ≤ 16 mm. Für verbindliche Auslegungen gelten die Norm bzw. das Datenblatt.
 - Tetmajer-Geraden sind nur für S235 (310 − 1,14·λ) und E295/E335 (335 − 0,62·λ) hinterlegt. Für alle anderen Werkstoffe wird im unelastischen Bereich die **Johnson-Parabel** verwendet. Kurze Stäbe werden auf Re begrenzt.
 - Torsion wird nur für Kreis- und Kreisringquerschnitte berechnet, weil es für Rechteck, I- und U-Profile keine einfache geschlossene Formel gibt.

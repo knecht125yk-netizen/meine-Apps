@@ -62,8 +62,15 @@ ALLGEMEIN: Dict[str, str] = {
 }
 
 KONTEXT: Dict[str, Dict[str, str]] = {
-    "biegung": {"b": "Breite (Rechteck) bzw. Abstand der Last vom rechten Lager", "a": "Abstand der Last vom linken Lager",
-                "F": "Einzellast", "I": "Flächenträgheitsmoment (I_y)"},
+    "biegung": {"b": "Breite (Rechteck) bzw. Abstand der Last", "a": "Lastabstand bzw. Kragarmlänge",
+                "F": "Einzellast", "I": "Flächenträgheitsmoment um die Biegeachse", "W": "Widerstandsmoment um die Biegeachse",
+                "B": "Außenbreite des Rechteckrohrs", "H": "Außenhöhe des Rechteckrohrs", "L": "Stützweite bzw. Kraglänge",
+                "M": "Biegemoment", "M_EA": "Einspannmoment am Lager A", "M_EB": "Einspannmoment am Lager B",
+                "rho": "Dichte des Werkstoffs", "w": "Durchbiegung (nach unten positiv)", "x": "Stelle entlang des Balkens",
+                "F_A": "Auflagerkraft A", "F_B": "Auflagerkraft B", "q": "Streckenlast", "q_eg": "Eigengewicht als Streckenlast",
+                "t": "Wanddicke", "d": "Durchmesser (Rundstab) bzw. Innendurchmesser (Rohr)", "D": "Außendurchmesser",
+                "h": "Höhe in Lastrichtung", "t_f": "Flanschdicke", "t_w": "Stegdicke", "f_zul": "zulässige Durchbiegung L/k",
+                "M_LB": "Biegemoment nach Lehrbuchformel (nur Nutzlast)", "f_LB": "Durchbiegung nach Lehrbuchformel (nur Nutzlast)"},
     "schub-abscheren": {"n": "Anzahl der Scherflächen"},
     "flaechenpressung": {"A": "gepresste Fläche", "b": "Breite", "d": "Bolzen- bzw. Lagerdurchmesser", "l": "tragende Länge"},
     "knickung": {"F": "Druckkraft", "l": "Stablänge", "i": "Trägheitsradius"},

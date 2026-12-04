@@ -12,6 +12,7 @@ from . import formeln as fm
 from . import antrieb, elemente as el, fluid, werkstatt as ws
 from . import geometrie as geo
 from . import statik
+from . import balken as bk
 from .profile import PROFILE, berechne as profil_berechnen
 from .rechnung import Rechnung, fmt
 from .werkstoffe import WERKSTOFFE, werkstoff
@@ -48,6 +49,9 @@ class Auswahl:
     optionen_von: Optional[Callable[[dict], Sequence[str]]] = None
     # Einträge in Gruppen mit Überschrift anzeigen: {Gruppe: [Einträge]} (Reihenfolge wie optionen)
     gruppen: Optional[Dict[str, List[str]]] = None
+    # Auswahl als Kacheln mit Bild: {Eintrag: {"text": Beschriftung, "titel": fett (optional),
+    # "symbol": Zeichenbeschreibung für diagramme.js}} – Gruppen werden dann als Reiter gezeigt
+    bilder: Optional[Dict[str, dict]] = None
 
 
 @dataclass
@@ -243,7 +247,8 @@ def _passung_params():
     frei_eigen = lambda teil: (lambda w: _FREI(w) and w[f"{teil}_art"] == "Eigene Abmaße")
     return [
         Zahl("d", "Nennmaß", "mm", 25, 1, 500, 1, log=True),
-        Auswahl("art", "Passung", el.PASSUNG_AUSWAHL, "H7/g6 – geringes Spiel", gruppen=el.PASSUNG_GRUPPEN),
+        Auswahl("art", "Passung", el.PASSUNG_AUSWAHL, "H7/g6 – geringes Spiel", gruppen=el.PASSUNG_GRUPPEN,
+               bilder=el.passung_bilder()),
         Auswahl("b_art", "Bohrung", ["Toleranzklasse", "Eigene Abmaße"], sichtbar=_FREI),
         Auswahl("b_ga", "Bohrung: Grundabmaß", el.GRUNDABMASSE_BOHRUNG, "H", sichtbar=frei_klasse("b")),
         Auswahl("b_it", "Bohrung: Toleranzgrad", _IT_GRADE, "IT7", sichtbar=frei_klasse("b")),
@@ -280,19 +285,125 @@ def _profil_vorhanden(w):
     return w["art"] in ws.REIHEN
 
 
+# --------------------------------------------------------------------------- Balkenbiegung
+_BIEGUNG_BILDER = None
+
+
+def _biegung_bilder():
+    global _BIEGUNG_BILDER
+    if _BIEGUNG_BILDER is None:
+        _BIEGUNG_BILDER = {f: {"text": bk.fall_teile(f)[1], "symbol": bk.symbol(f)} for f in bk.FAELLE}
+    return _BIEGUNG_BILDER
+
+
+def _bfall(w):
+    return bk.fall_teile(w["fall"])
+
+
+def _braucht(key):
+    return lambda w: key in bk.benoetigt(w["fall"])
+
+
+def _bezug(w):
+    l = _bfall(w)[0]
+    return "vom eingespannten linken Ende" if l in bk.LAGERUNGEN[1:4] else "vom linken Lager"
+
+
+def _label_a(w):
+    f = _bfall(w)[1]
+    if f == "Zwei Einzellasten":
+        return f"Abstand a der Last F₁ {_bezug(w)}"
+    if f.startswith("Moment"):
+        return f"Abstand a des Moments {_bezug(w)}"
+    return f"Lastabstand a {_bezug(w)}"
+
+
+def _label_kb(w):
+    return "Lastabstand b vom linken Lager" if _bfall(w)[1] == "Einzellast im Feld" else "Lastabstand b vom Lager nach außen"
+
+
+def _label_q(w):
+    f = _bfall(w)[1]
+    if f.startswith("Trapezlast"):
+        return "Streckenlast q₁ am linken Ende"
+    if f.startswith("Dreieckslast"):
+        return "Streckenlast q₀ (Größtwert)"
+    return "Streckenlast q"
+
+
+def _biegung_qs(w):
+    return bk.querschnitt(w["qtyp"], w)
+
+
+def _biegung_rechnen(w):
+    S = bk.SICHERHEITEN.get(w["s_art"], w["S"])
+    k = bk.FZUL.get(w["fzul"], w["k"]) if w["fzul"] != bk.FZUL_FREI else w["k"]
+    werte = {key: w[key] for key in bk.STANDARD}
+    return bk.balkenbiegung(w["fall"], werte, _biegung_qs(w), w["bw"], w["E"], w["Re"], w["rho"],
+                            w["eg"] == "mitrechnen", S, k)
+
+
+def _biegung_params():
+    Q = lambda *arten: (lambda w: w["qtyp"] in arten)
+    eigen = lambda w: w["bw"] == bk.EIGENER_WERKSTOFF
+    return [
+        Auswahl("fall", "Lagerung und Lastfall", bk.FAELLE, bk.STANDARD_FALL, gruppen=bk.FALL_GRUPPEN,
+                bilder=_biegung_bilder()),
+        Zahl("L", "Stützweite L", "mm", 2000, 10, 50000, 0, log=True,
+             label_von=lambda w: "Kraglänge L" if _bfall(w)[0] == bk.LAGERUNGEN[1] else "Stützweite L"),
+        Zahl("ka", "Kragarmlänge a", "mm", 1000, 1, 50000, 0, log=True, sichtbar=_braucht("ka")),
+        Zahl("F", "Einzellast F", "N", 5000, -1e7, 1e7, 0, sichtbar=_braucht("F"),
+             label_von=lambda w: "Einzellast F₁" if _bfall(w)[1] == "Zwei Einzellasten" else "Einzellast F"),
+        Zahl("F2", "Einzellast F₂", "N", 1200, -1e7, 1e7, 0, sichtbar=_braucht("F2")),
+        Zahl("a", "Lastabstand a", "mm", 1000, 0, 50000, 0, sichtbar=_braucht("a"), label_von=_label_a),
+        Zahl("b", "Abstand b der Last F₂", "mm", 600, 0, 50000, 0, sichtbar=_braucht("b"),
+             label_von=lambda w: f"Abstand b der Last F₂ {_bezug(w)}"),
+        Zahl("kb", "Lastabstand b", "mm", 600, 0, 50000, 0, sichtbar=_braucht("kb"), label_von=_label_kb),
+        Zahl("q", "Streckenlast q", "N/mm", 2, -1e4, 1e4, 3, sichtbar=_braucht("q"), label_von=_label_q),
+        Zahl("q2", "Streckenlast q₂ am rechten Ende", "N/mm", 4, -1e4, 1e4, 3, sichtbar=_braucht("q2")),
+        Zahl("M0", "Moment M₀ (rechtsdrehend)", "Nm", 500, -1e7, 1e7, 1, sichtbar=_braucht("M0")),
+        Zahl("MA", "Endmoment M_A", "Nm", 0, -1e7, 1e7, 1, sichtbar=_braucht("MA")),
+        Zahl("MB", "Endmoment M_B", "Nm", 500, -1e7, 1e7, 1, sichtbar=_braucht("MB")),
+        Auswahl("eg", "Eigengewicht des Trägers", ["mitrechnen", "nicht mitrechnen"], "mitrechnen"),
+        Auswahl("qtyp", "Querschnitt", bk.QUERSCHNITTE, "Rundstab"),
+        Zahl("qb", "Breite b", "mm", 60, 0.1, 5000, 1, sichtbar=Q("Rechteck")),
+        Zahl("h", "Höhe h", "mm", 120, 0.1, 5000, 1, sichtbar=Q("Rechteck")),
+        Zahl("d", "Durchmesser d", "mm", 65, 0.1, 5000, 1, sichtbar=Q("Rundstab")),
+        Zahl("D", "Außendurchmesser D", "mm", 60, 0.1, 5000, 1, sichtbar=Q("Rohr")),
+        Zahl("di", "Innendurchmesser d", "mm", 50, 0, 5000, 1, sichtbar=Q("Rohr")),
+        Zahl("B", "Außenbreite B", "mm", 60, 0.1, 5000, 1, sichtbar=Q("Rechteckrohr")),
+        Zahl("H", "Außenhöhe H", "mm", 100, 0.1, 5000, 1, sichtbar=Q("Rechteckrohr")),
+        Zahl("t", "Wanddicke t", "mm", 4, 0.1, 500, 1, sichtbar=Q("Rechteckrohr")),
+        Zahl("ih", "Höhe h", "mm", 100, 1, 5000, 1, sichtbar=Q("I-Profil (parametrisch)")),
+        Zahl("ib", "Flanschbreite b", "mm", 55, 1, 5000, 1, sichtbar=Q("I-Profil (parametrisch)")),
+        Zahl("tf", "Flanschdicke t_f", "mm", 5.7, 0.1, 500, 1, sichtbar=Q("I-Profil (parametrisch)")),
+        Zahl("tw", "Stegdicke t_w", "mm", 4.1, 0.1, 500, 1, sichtbar=Q("I-Profil (parametrisch)")),
+        Auswahl("profil", "Normprofil", list(bk.NORMPROFILE), "IPE 200", sichtbar=Q(bk.NORMPROFIL),
+                gruppen=bk.NORMPROFIL_GRUPPEN),
+        Auswahl("achse", "Biegung um die", bk.ACHSEN, sichtbar=lambda w: w["qtyp"] == bk.NORMPROFIL
+                and bk.NORMPROFILE.get(w["profil"], (0,) * 6)[5] is not None),
+        Zahl("I_d", "Flächenträgheitsmoment I_y", "mm⁴", 306796, 1, 1e13, 0, log=True, sichtbar=Q(bk.DIREKT)),
+        Zahl("W_d", "Widerstandsmoment W_y", "mm³", 12272, 1, 1e11, 0, log=True, sichtbar=Q(bk.DIREKT)),
+        Zahl("A_d", "Fläche A (0 = ohne Eigengewicht)", "mm²", 1963.5, 0, 1e8, 1, sichtbar=Q(bk.DIREKT)),
+        Zahl("h_d", "Höhe h (0 = unbekannt)", "mm", 50, 0, 1e5, 1, sichtbar=Q(bk.DIREKT)),
+        Auswahl("bw", "Werkstoff", bk.WERKSTOFF_NAMEN, "S355J2 (Baustahl)"),
+        Zahl("E", "E-Modul", "N/mm²", 210000, 1000, 1e6, 0, log=True, sichtbar=eigen),
+        Zahl("Re", "Streckgrenze R_e bzw. R_p0,2", "N/mm²", 235, 1, 5000, 0, log=True, sichtbar=eigen),
+        Zahl("rho", "Dichte ρ", "kg/m³", 7850, 0, 25000, 0, sichtbar=eigen),
+        Auswahl("s_art", "Erforderliche Sicherheit S_erf", bk.SICHERHEIT_AUSWAHL, bk.SICHERHEIT_AUSWAHL[2]),
+        Zahl("S", "Wert S_erf", "", 1.5, 1, 10, 2, sichtbar=lambda w: w["s_art"] == bk.SICHERHEIT_FREI),
+        Auswahl("fzul", "Durchbiegungskriterium f_zul", bk.FZUL_AUSWAHL, bk.FZUL_AUTO),
+        Zahl("k", "Faktor k (f_zul = L/k)", "", 300, 1, 100000, 0, log=True, sichtbar=lambda w: w["fzul"] == bk.FZUL_FREI),
+    ]
+
+
 def _roh():
     LF = fm.LASTFAELLE
     euler_namen = [v[0] for v in fm.EULERFAELLE.values()]
     return [
-        ("Biegung", "Biegespannung, Durchbiegung und Biegelinie für Einfeld- und Kragträger.", [
-            Auswahl("lastfall", "Lastfall", LF),
-            Zahl("F", "Einzellast F", "N", 1000, 1, 1e6, 0, log=True, sichtbar=lambda w: "Einzellast" in w["lastfall"]),
-            Zahl("q", "Streckenlast q", "N/mm", 2, 0.01, 1000, 2, log=True, sichtbar=lambda w: "Strecken" in w["lastfall"]),
-            Zahl("l", "Länge l", "mm", 1000, 10, 20000, 0, log=True),
-            Zahl("a", "Lastabstand a", "mm", 500, 0, 20000, 0, sichtbar=lambda w: w["lastfall"] == LF[0]),
-            Profil(), Material(), Zahl("S", "erf. Sicherheit S", "", 1.5, 1, 10, 2),
-        ], lambda w: fm.biegung(w["lastfall"], w["F"] if "Einzellast" in w["lastfall"] else w["q"],
-                                w["l"], w["a"], w["querschnitt"], w["werkstoff"], w["S"])),
+        ("Biegung", "Balkenbiegung nach Euler-Bernoulli: sechs Lagerungen mit 40 Lastfällen, Auflagerkräfte, "
+                    "Querkraft-, Momenten- und Biegelinie, Neigung, Spannungs- und Durchbiegungsnachweis – "
+                    "Eigengewicht des Trägers wahlweise mitgerechnet.", _biegung_params(), _biegung_rechnen),
         ("Knickung", "Euler (elastisch) und Tetmajer/Johnson (unelastisch) mit Schlankheitsgrad.", [
             Auswahl("fall", "Eulerfall", euler_namen, euler_namen[1]),
             Zahl("l", "Stablänge l", "mm", 1500, 10, 20000, 0, log=True),

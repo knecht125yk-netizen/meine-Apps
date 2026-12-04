@@ -52,3 +52,12 @@ def test_export_im_speicher(tmp_path):
     assert json.loads(bruecke.rechne(i, json.dumps(roh)))["ok"]
     name, daten = bruecke.exportiere("pdf", "Test")
     assert name.endswith(".pdf") and daten[:4] == b"%PDF"
+
+
+def test_alle_rechenmodule_im_webpaket():
+    """Jedes Modul der Rechenlogik muss in der Web-Bauliste stehen (sonst scheitert der Import im Browser)."""
+    import bauen
+    projekt = Path(__file__).resolve().parents[1] / "mbrechner"
+    nur_desktop = {"gui.py", "animation.py", "einstellungen.py"}
+    fehlend = {p.name for p in projekt.glob("*.py")} - nur_desktop - {Path(d).name for d in bauen.PYTHON_DATEIEN}
+    assert not fehlend, f"in web/bauen.py fehlen: {sorted(fehlend)}"

@@ -366,10 +366,26 @@ PASSUNGEN = {
 }
 EIGENE_KLASSEN = "Bohrung und Welle frei wählen"
 PASSUNG_TEXT = {f"{k} – {kurz}": (k, kurz, anw) for liste in PASSUNGEN.values() for k, kurz, anw in liste}
-PASSUNG_GRUPPEN = {g: [f"{k} – {kurz}" for k, kurz, _ in liste] for g, liste in PASSUNGEN.items()}
-PASSUNG_GRUPPEN["Eigene Auswahl"] = [EIGENE_KLASSEN]
+# Kurze Namen für die Kategorie-Chips
+_CHIP = {"Einheitsbohrung – Spielpassungen": "Spiel · Bohrung H", "Einheitsbohrung – Übergangspassungen": "Übergang · Bohrung H",
+         "Einheitsbohrung – Übermaßpassungen": "Übermaß · Bohrung H", "Einheitswelle – Spielpassungen": "Spiel · Welle h",
+         "Einheitswelle – Übergangspassungen": "Übergang · Welle h", "Einheitswelle – Übermaßpassungen": "Übermaß · Welle h"}
+PASSUNG_GRUPPEN = {_CHIP[g]: [f"{k} – {kurz}" for k, kurz, _ in liste] for g, liste in PASSUNGEN.items()}
+PASSUNG_GRUPPEN["Frei wählen"] = [EIGENE_KLASSEN]
 PASSUNG_AUSWAHL = [x for liste in PASSUNG_GRUPPEN.values() for x in liste]
 EMPFOHLEN = {k: f"{kurz} – {anw}" for k, kurz, anw in PASSUNG_TEXT.values()}
+
+
+def passung_bilder(d: float = 25) -> dict:
+    """Bildkacheln für die Passungsauswahl: Toleranzfeldlage bei Nennmaß d."""
+    out = {}
+    for text, (k, kurz, anw) in PASSUNG_TEXT.items():
+        B, W = k.split("/")
+        out[text] = {"titel": k, "text": kurz,
+                     "symbol": {"typ": "passung", "B": list(bohrung_abmasse(d, B)), "W": list(welle_abmasse(d, W))}}
+    out[EIGENE_KLASSEN] = {"titel": "Frei", "text": "Bohrung und Welle selbst wählen oder eigene Abmaße",
+                           "symbol": {"typ": "passung", "B": [18, -6], "W": [8, -14], "frei": True}}
+    return out
 
 
 def _vz(x):
