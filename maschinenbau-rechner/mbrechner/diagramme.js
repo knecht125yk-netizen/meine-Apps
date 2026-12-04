@@ -753,6 +753,7 @@ const Diagramme = (() => {
     const Rz = vorschau ? vorschau.R : R;
     const rmax = Math.max(...R.map(Math.abs), ...Rz.map(Math.abs), 1e-9);
     // Lasten
+    const viele = p.lasten.length > 6;   // dann nur kurze Namen (L1, L2 …) – Werte stehen in der Tabelle
     for (const l of p.lasten) {
       const bewegt = vorschau && l.name === ziel.name;
       const [X, Y] = bewegt ? T(mpos[0], mpos[1]) : T(l.x, l.y);
@@ -760,7 +761,7 @@ const Diagramme = (() => {
       m += el("g", { opacity: bewegt ? 0.75 : 1 },
         pfeil(X, Y - 34 + fall, X, Y - 3 + fall, l.F >= 0 ? F.orange : F.akzent, 3, 9)
         + kreis(X, Y, 4, { fill: l.F >= 0 ? F.orange : F.akzent })
-        + text(X + 7, Y - 22 + fall, `${l.name.replace("Eigengewicht ", "")}: ${zahl(l.F)} ${E}`, { "font-size": 11, "font-weight": 600, fill: F.text2 }));
+        + text(X + 7, Y - 22 + fall, viele ? l.name.replace("Eigengewicht ", "").replace("Last ", "L") : `${l.name.replace("Eigengewicht ", "")}: ${zahl(l.F)} ${E}`, { "font-size": 11, "font-weight": 600, fill: F.text2 }));
     }
     // Resultierende
     const rs = vorschau || p;
@@ -880,13 +881,67 @@ const Diagramme = (() => {
     return { W, H, svg: m + t };
   }
 
+  // ------------------------------------------------------------------ Toleranzfelder (ISO-Passung)
+  function toleranz(p, z) {
+    const W = 760, H = 400;
+    const b = { x: 74, y: 46, w: 420, h: H - 96 };
+    const bo = p.bohrung, we = p.welle;
+    const werte = [bo.oben, bo.unten, we.oben, we.unten, 0];
+    let lo = Math.min(...werte), hi = Math.max(...werte);
+    const rand = (hi - lo) * 0.16 || 5;
+    lo -= rand; hi += rand;
+    const sy = skala(lo, hi, b.y + b.h, b.y);
+    const vz = (v) => (v > 0 ? "+" : "") + zahl(v);
+    const r = z.rampe;
+    let m = text(b.x - 64, 24, p.titel, { "font-size": 14, "font-weight": 700 });
+    m += text(b.x - 64, 40, p.art, { "font-size": 12, fill: p.art === "Spielpassung" ? F.gruen : p.art === "Übermaßpassung" ? F.rot : F.orange, "font-weight": 600 });
+    m += text(b.x - 64 + p.art.length * 7 + 10, 40, `·  Nulllinie (0 µm) = Nennmaß Ø${zahl(p.nennmass)} mm`, { "font-size": 11, fill: F.grau });
+    for (const v of ticks(lo, hi, 6)) {
+      m += linie(b.x, sy(v), b.x + b.w + 260, sy(v), { stroke: F.gitter });
+      m += text(b.x - 8, sy(v) + 4, zahl(v), { "text-anchor": "end", "font-size": 10.5, fill: F.grau });
+    }
+    m += text(b.x - 52, b.y + b.h / 2, "µm", { "font-size": 11, fill: F.grau, transform: `rotate(-90 ${b.x - 52} ${b.y + b.h / 2})`, "text-anchor": "middle" });
+    m += linie(b.x, sy(0), b.x + b.w + 260, sy(0), { stroke: F.text, "stroke-width": 1.3, "stroke-dasharray": "7 5" });
+    const felder = [[bo, b.x + 60, "#bfdbfe", F.akzent, "Bohrung"], [we, b.x + 230, "#fed7aa", "#ea580c", "Welle"]];
+    let tip = "";
+    for (const [t, x, hell, farbe, art] of felder) {
+      const oben = t.oben * r, unten = t.unten * r, bw = 130;
+      const aktiv = z.maus && z.maus.x >= x && z.maus.x <= x + bw && z.maus.y >= sy(t.oben) - 4 && z.maus.y <= sy(t.unten) + 4;
+      m += rechteck(x, sy(oben), bw, sy(unten) - sy(oben), { fill: hell, stroke: farbe, "stroke-width": aktiv ? 2.6 : 1.8, rx: 2 });
+      m += text(x + bw + 6, sy(oben) + 4, vz(t.oben), { "font-size": 11.5, fill: F.text2 });
+      m += text(x + bw + 6, sy(unten) + 4, vz(t.unten), { "font-size": 11.5, fill: F.text2 });
+      m += text(x + bw / 2, b.y + b.h + 24, `${art} ${t.name}`, { "text-anchor": "middle", "font-size": 13, "font-weight": 700, fill: farbe });
+      if (aktiv) {
+        const mm = (v) => (p.nennmass + v / 1000).toFixed(3).replace(".", ",") + " mm";
+        tip = tooltip(z.maus.x, z.maus.y, [`${art} ${t.name}`, `oberes Abmaß ${vz(t.oben)} µm`, `unteres Abmaß ${vz(t.unten)} µm`,
+          `Höchstmaß ${mm(t.oben)}`, `Mindestmaß ${mm(t.unten)}`, `Toleranz ${zahl(t.oben - t.unten)} µm`], W, H);
+      }
+    }
+    // Maßpfeile: Höchstspiel (ei → ES) und Mindestspiel (es → EI)
+    const mass = (x, y1, y2, pos, neg, wert) => {
+      const v = y2 - y1;
+      let s = linie(x - 9, sy(y1), x + 9, sy(y1), { stroke: F.grau }) + linie(x - 9, sy(y2), x + 9, sy(y2), { stroke: F.grau });
+      if (Math.abs(sy(y2) - sy(y1)) > 14) {
+        const mitte = (sy(y1) + sy(y2)) / 2;
+        s += pfeil(x, mitte, x, sy(y2), F.text, 1.3, 8) + pfeil(x, mitte, x, sy(y1), F.text, 1.3, 8);
+      } else s += linie(x, sy(y1), x, sy(y2), { stroke: F.text, "stroke-width": 1.3 });
+      s += text(x + 8, (sy(y1) + sy(y2)) / 2 - 3, wert >= 0 ? pos : neg, { "font-size": 11, fill: F.text2 });
+      s += text(x + 8, (sy(y1) + sy(y2)) / 2 + 12, `${zahl(Math.abs(wert))} µm`, { "font-size": 12, "font-weight": 700, fill: wert >= 0 ? F.gruen : F.rot });
+      return s;
+    };
+    m += mass(b.x + b.w + 70, we.unten * r, bo.oben * r, "Höchstspiel", "Mindestübermaß", bo.oben - we.unten);
+    m += mass(b.x + b.w + 175, we.oben * r, bo.unten * r, "Mindestspiel", "Höchstübermaß", bo.unten - we.oben);
+    if (!tip) m += hinweisText(W, "Maus über ein Toleranzfeld: Grenzmaße");
+    return { W, H, svg: m + tip };
+  }
+
   // ------------------------------------------------------------------ Verwaltung
   const DARSTELLUNG = {
     biegung: { fn: biegung }, knickung: { fn: knickung, animiert: true }, torsion: { fn: torsion, animiert: true },
     stab: { fn: stab }, querschnitt: { fn: querschnitt }, balken: { fn: balken }, pressung: { fn: pressung },
     mohr: { fn: mohr, animiert: true }, passfeder: { fn: passfeder, animiert: true },
     zahnrad: { fn: zahnrad, animiert: true }, zylinder: { fn: zylinder, animiert: true },
-    skizze: { fn: skizze }, auflager: { fn: auflager }, verlauf: { fn: verlauf },
+    skizze: { fn: skizze }, auflager: { fn: auflager }, verlauf: { fn: verlauf }, toleranz: { fn: toleranz },
   };
   const FEST = new Set(["typ", "z1", "z2", "n", "fall", "lastfall", "hydraulik", "aus", "D", "d", "titel", "einheit", "art", "ziel", "abgehoben", "steif", "nur_druck", "raum", "kugel", "rand", "info", "text", "name", "log", "fuellen", "gestrichelt", "grenze_text", "xlabel", "xname", "xeinheit"]);
 

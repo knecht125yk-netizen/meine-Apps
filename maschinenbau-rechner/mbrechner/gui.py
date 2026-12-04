@@ -1,4 +1,4 @@
-"""Grafische Oberfläche (PySide6) des Engineering Centers."""
+"""Grafische Oberfläche (PySide6) des EngineeringCenter."""
 from __future__ import annotations
 
 import html
@@ -41,6 +41,35 @@ def _combo() -> QComboBox:
     c.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
     c.setMinimumContentsLength(12)
     return c
+
+
+def _combo_gruppen(c: QComboBox, gruppen: dict):
+    """Einträge mit nicht wählbaren Gruppenüberschriften einfügen."""
+    for g, eintraege in gruppen.items():
+        c.addItem(g.upper())
+        item = c.model().item(c.count() - 1)
+        item.setEnabled(False)
+        f = item.font()
+        f.setBold(True)
+        f.setPointSize(max(7, f.pointSize() - 1))
+        item.setFont(f)
+        for e in eintraege:
+            c.addItem("   " + e, e)
+    c.setCurrentIndex(1)
+
+
+def _combo_text(c: QComboBox) -> str:
+    """Gewählter Eintrag (bei gruppierten Feldern ohne Einrückung)."""
+    d = c.currentData()
+    return d if isinstance(d, str) else c.currentText()
+
+
+def _combo_setzen(c: QComboBox, text: str):
+    i = c.findData(text)
+    if i < 0:
+        i = c.findText(text)
+    if i >= 0:
+        c.setCurrentIndex(i)
 
 
 class ZahlEingabe(QWidget):
@@ -303,10 +332,13 @@ class RechenSeite(QWidget):
                 lbl = QLabel(p.label)
             elif isinstance(p, Auswahl):
                 w = _combo()
-                w.addItems(list(p.optionen))
+                if p.gruppen:
+                    _combo_gruppen(w, p.gruppen)
+                else:
+                    w.addItems(list(p.optionen))
                 if p.std:
-                    w.setCurrentText(p.std)
-                w.currentTextChanged.connect(self._planen)
+                    _combo_setzen(w, p.std)
+                w.currentIndexChanged.connect(self._planen)
                 lbl = QLabel(p.label)
             elif isinstance(p, Profil):
                 w = ProfilEingabe(p)
@@ -378,6 +410,7 @@ class RechenSeite(QWidget):
         self.ausgabe.viewport().installEventFilter(self)
         self._legenden = {}
         self._rechenweg_offen = False
+        self._anhaenge: List[str] = []   # Dateien für den Export (bleiben bis zum Schließen)
         self.ausgabe.setFrameShape(QFrame.NoFrame)
         rechts.addWidget(_karte(self.ausgabe, "Ergebnis"))
         self.dia = None
@@ -410,7 +443,7 @@ class RechenSeite(QWidget):
         for p in self.params:
             w = self.widgets[p.key]
             if isinstance(p, Auswahl):
-                out[p.key] = w.currentText()
+                out[p.key] = _combo_text(w)
             else:
                 out[p.key] = w.wert()
         return out
@@ -421,7 +454,7 @@ class RechenSeite(QWidget):
         for p in self.params:
             w = self.widgets[p.key]
             if isinstance(p, Auswahl):
-                out[p.key] = w.currentText()
+                out[p.key] = _combo_text(w)
             elif isinstance(p, (Profil, Material)):
                 out[p.key] = w.roh()
             else:
@@ -435,7 +468,7 @@ class RechenSeite(QWidget):
             w = self.widgets[p.key]
             w.blockSignals(True)
             if isinstance(p, Auswahl):
-                w.setCurrentText(roh[p.key])
+                _combo_setzen(w, roh[p.key])
             else:
                 w.setzen(roh[p.key])
             w.blockSignals(False)
@@ -482,19 +515,19 @@ class RechenSeite(QWidget):
             self._planen()
             return
         w = self.widgets.get(a.get("key"))
-        if a.get("typ") == "auswahl" and isinstance(w, QComboBox) and w.findText(a.get("wert", "")) >= 0:
-            w.setCurrentText(a["wert"])
+        if a.get("typ") == "auswahl" and isinstance(w, QComboBox):
+            _combo_setzen(w, a.get("wert", ""))
 
     def _optionen_anpassen(self):
         """Auswahlfelder mit abhängigen Einträgen (Baugrößen je Baureihe) aktualisieren."""
-        angebot = optionen(self.seite, {p.key: (self.widgets[p.key].currentText() if isinstance(p, Auswahl) else None)
+        angebot = optionen(self.seite, {p.key: (_combo_text(self.widgets[p.key]) if isinstance(p, Auswahl) else None)
                                          for p in self.params})
         for key, liste in angebot.items():
             combo = self.widgets[key]
             alt = [combo.itemText(i) for i in range(combo.count())]
             if alt == liste or not liste:
                 continue
-            wert = combo.currentText()
+            wert = _combo_text(combo)
             if wert not in liste:   # nächstgelegene Baugröße wählen
                 import re
                 zahl = lambda t: float((re.findall(r"\d+(?:[.,]\d+)?", t) or ["0"])[0].replace(",", "."))
@@ -657,20 +690,77 @@ class RechenSeite(QWidget):
         return "".join(h)
 
     # -- Export --------------------------------------------------------------
-    def _export_auswahl(self, art):
-        """Fragt, welche Teile exportiert werden sollen. None = abgebrochen."""
+    def _export_dialog(self, art):
+        """Export-Dialog: Angaben (Projekt, Bauteil, Bearbeiter), Anhänge und Inhalte. None = abgebrochen."""
         sl = slug(self.titel)
         merk = self.haupt.einst.daten.setdefault("export", {})
         verfuegbar = verfuegbare_teile(self.rechnung)
         dlg = QDialog(self)
         dlg.setWindowTitle(f"{'PDF' if art == 'pdf' else 'Word'} exportieren")
+        dlg.setMinimumWidth(460)
         lay = QVBoxLayout(dlg)
-        titel = QLabel("Was soll exportiert werden?")
-        titel.setStyleSheet("font-size:16px;font-weight:700;")
-        info = QLabel("Die Auswahl wird für diese Seite gemerkt.")
+
+        def abschnitt(text):
+            l = QLabel(text.upper())
+            l.setStyleSheet(f"font-size:11px;font-weight:700;color:{F['grau']};margin-top:8px;")
+            lay.addWidget(l)
+
+        abschnitt("Angaben")
+        form = QFormLayout()
+        angaben = self.haupt.einst.angaben()
+        felder = {}
+        for k, t in (("projekt", "Projekt"), ("bauteil", "Bauteil / Position"), ("bearbeiter", "Bearbeiter")):
+            e = QLineEdit(angaben.get(k, ""))
+            e.setPlaceholderText("optional")
+            e.setMaxLength(200)
+            felder[k] = e
+            form.addRow(f"{t} (optional)", e)
+        lay.addLayout(form)
+
+        abschnitt("Bilder & Dateien")
+        info = QLabel("Bilder werden im Bericht eingefügt, PDF-Dateien hinten angehängt, andere Dateien in das PDF "
+                      "eingebettet." if art == "pdf" else
+                      "Bilder werden im Bericht eingefügt. Andere Dateien werden nur aufgelistet – Word kann sie "
+                      "nicht einbetten (dafür den PDF-Export verwenden).")
         info.setObjectName("beschreibung")
-        lay.addWidget(titel)
+        info.setWordWrap(True)
         lay.addWidget(info)
+        liste = QListWidget()
+        liste.setMaximumHeight(110)
+        for pfad in self._anhaenge:
+            liste.addItem(pfad)
+        lay.addWidget(liste)
+        zeile = QHBoxLayout()
+        k_dazu = QPushButton("+ Bilder oder Dateien hinzufügen …")
+        k_weg = QPushButton("Entfernen")
+        for k in (k_dazu, k_weg):
+            k.setObjectName("klein")
+            zeile.addWidget(k)
+        zeile.addStretch()
+        lay.addLayout(zeile)
+
+        def dazu():
+            pfade, _ = QFileDialog.getOpenFileNames(dlg, "Bilder oder Dateien hinzufügen", self.haupt.letzter_ordner,
+                                                    "Bilder und Dateien (*.*);;Bilder (*.png *.jpg *.jpeg *.gif *.bmp "
+                                                    "*.webp *.tif *.tiff);;PDF (*.pdf)")
+            for p_ in pfade:
+                if os.path.getsize(p_) > 25 * 1024 * 1024:
+                    QMessageBox.warning(dlg, "Anhang", f"{os.path.basename(p_)} ist größer als 25 MB.")
+                    continue
+                liste.addItem(p_)
+            if pfade:
+                self.haupt.letzter_ordner = os.path.dirname(pfade[0])
+
+        def weg():
+            for item in liste.selectedItems():
+                liste.takeItem(liste.row(item))
+
+        k_dazu.clicked.connect(dazu)
+        k_weg.clicked.connect(weg)
+        k_weg.setEnabled(False)
+        liste.itemSelectionChanged.connect(lambda: k_weg.setEnabled(bool(liste.selectedItems())))
+
+        abschnitt("Inhalte")
         boxen = []
         for k, t in verfuegbar:
             c = QCheckBox(t)
@@ -679,7 +769,7 @@ class RechenSeite(QWidget):
             lay.addWidget(c)
             boxen.append(c)
         knoepfe = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        knoepfe.button(QDialogButtonBox.Ok).setText("Exportieren")
+        knoepfe.button(QDialogButtonBox.Ok).setText(f"{'PDF' if art == 'pdf' else 'Word'} erstellen")
         knoepfe.button(QDialogButtonBox.Cancel).setText("Abbrechen")
         knoepfe.button(QDialogButtonBox.Cancel).setObjectName("sekundaer")
         knoepfe.accepted.connect(dlg.accept)
@@ -694,17 +784,19 @@ class RechenSeite(QWidget):
             return None
         teile = [b.property("teil") for b in boxen if b.isChecked()]
         merk[sl] = teile
+        werte = {k: e.text().strip() for k, e in felder.items()}
+        self.haupt.einst.angaben_setzen(werte)
+        self._anhaenge = [liste.item(i).text() for i in range(liste.count())]
         self.haupt.einst_speichern()
-        return teile
+        return teile, werte, list(self._anhaenge)
 
     def exportieren(self, art):
         if not self.rechnung:
             return
-        teile = None
-        if self.rechnung.export_auswahl:
-            teile = self._export_auswahl(art)
-            if teile is None:
-                return
+        wahl = self._export_dialog(art)
+        if wahl is None:
+            return
+        teile, angaben, dateien = wahl
         name = self.rechnung.titel.replace(" – ", "_").replace(" ", "_").replace("/", "-")
         filt = "PDF (*.pdf)" if art == "pdf" else "Word (*.docx)"
         start = os.path.join(self.haupt.letzter_ordner, f"{name}.{art}")
@@ -716,7 +808,12 @@ class RechenSeite(QWidget):
         self.haupt.letzter_ordner = os.path.dirname(pfad)
         try:
             QApplication.setOverrideCursor(Qt.WaitCursor)
-            (als_pdf if art == "pdf" else als_docx)(self.rechnung, pfad, self.haupt.projekt.text(), teile)
+            anhaenge = []
+            for d in dateien:
+                with open(d, "rb") as f:
+                    anhaenge.append((os.path.basename(d), f.read()))
+            (als_pdf if art == "pdf" else als_docx)(self.rechnung, pfad, angaben["projekt"], teile,
+                                                    angaben["bauteil"], angaben["bearbeiter"], anhaenge)
         except PermissionError:
             QApplication.restoreOverrideCursor()
             QMessageBox.warning(self, "Export", "Datei ist gesperrt (evtl. noch geöffnet?).")
@@ -944,14 +1041,16 @@ class Hauptfenster(QMainWindow):
         self._seiten = seiten()
         ordner = QStandardPaths.writableLocation(QStandardPaths.AppDataLocation) or os.path.expanduser("~/.mbrechner")
         datei = os.path.join(ordner, "einstellungen.json")
-        alt = os.path.join(os.path.dirname(ordner), "Maschinenbau-Rechner", "einstellungen.json")
-        if not os.path.exists(datei) and os.path.exists(alt):   # Einstellungen vom früheren Namen übernehmen
-            try:
-                os.makedirs(ordner, exist_ok=True)
-                import shutil
-                shutil.copy2(alt, datei)
-            except OSError:
-                pass
+        # Einstellungen von früheren Programmnamen übernehmen
+        for frueher in ("Engineering Center", "Maschinenbau-Rechner"):
+            alt = os.path.join(os.path.dirname(ordner), frueher, "einstellungen.json")
+            if not os.path.exists(datei) and os.path.exists(alt):
+                try:
+                    os.makedirs(ordner, exist_ok=True)
+                    import shutil
+                    shutil.copy2(alt, datei)
+                except OSError:
+                    pass
         self.einst = Einstellungen(datei, self._seiten)
         self._merk_timer = QTimer(self)
         self._merk_timer.setSingleShot(True)
@@ -991,12 +1090,6 @@ class Hauptfenster(QMainWindow):
         self.liste.setFocusPolicy(Qt.NoFocus)
         self.liste.setVerticalScrollMode(QListWidget.ScrollPerPixel)
         links.addWidget(self.liste, 1)
-        self.projekt = QLineEdit()
-        self.projekt.setObjectName("projekt")
-        self.projekt.setPlaceholderText("Projekt / Bearbeiter (für Export)")
-        self.projekt.setText(self.einst.projekt)
-        self.projekt.textChanged.connect(lambda *_: self.merken_planen())
-        links.addWidget(self.projekt)
         knoepfe = QHBoxLayout()
         knoepfe.setContentsMargins(10, 4, 10, 0)
         k_sichern = QPushButton("Einstellungen sichern …")
@@ -1051,7 +1144,6 @@ class Hauptfenster(QMainWindow):
     def _alles_merken(self):
         for seite in getattr(self, "rechenseiten", []):
             self.einst.werte_merken(seite.seite, seite.roh_werte())
-        self.einst.projekt = self.projekt.text()
         self.einst_speichern()
 
     def einst_speichern(self):
@@ -1088,7 +1180,6 @@ class Hauptfenster(QMainWindow):
         except (OSError, ValueError) as e:
             QMessageBox.warning(self, "Einstellungen laden", f"Die Datei konnte nicht geladen werden:\n{e}")
             return
-        self.projekt.setText(self.einst.projekt)
         for seite in self.rechenseiten:
             seite.werte_setzen(self.einst.werte(seite.seite))
             seite._std_info_aktualisieren()

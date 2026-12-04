@@ -73,13 +73,29 @@ def test_startseite_und_export_auswahl(app, tmp_path, monkeypatch):
     seite._link(gui.QUrl("rechenweg:umschalten"))
     assert "Rechenweg ausblenden" in seite.ausgabe.toHtml()
     assert seite._legenden                                    # Formel-Erklärungen vorhanden
-    # Export nur mit ausgewählten Teilen
-    monkeypatch.setattr(seite, "_export_auswahl", lambda art: ["eingaben", "tabelle"])
+    # Export-Dialog: Angaben eintragen, ein Bild anhängen, nur ausgewählte Teile
+    from PIL import Image
+    bild = str(tmp_path / "foto.png")
+    Image.new("RGB", (60, 40), "red").save(bild)
+    seite._anhaenge = [bild]
+
+    def ausfuellen(dlg):
+        for e, text in zip(dlg.findChildren(gui.QLineEdit), ("Halle 3", "Pos. 7", "Max Muster")):
+            e.setText(text)
+        for c in dlg.findChildren(gui.QCheckBox):
+            c.setChecked(c.property("teil") in ("eingaben", "tabelle"))
+        return gui.QDialog.Accepted
+
+    monkeypatch.setattr(gui.QDialog, "exec", ausfuellen)
     ziel = str(tmp_path / "h.pdf")
     monkeypatch.setattr(gui.QFileDialog, "getSaveFileName", lambda *a, **k: (ziel, ""))
     monkeypatch.setattr(gui.QMessageBox, "question", lambda *a, **k: gui.QMessageBox.No)
     seite.exportieren("pdf")
     assert open(ziel, "rb").read(4) == b"%PDF"
+    from pypdf import PdfReader
+    text = "".join(p.extract_text() for p in PdfReader(ziel).pages)
+    assert "Pos. 7" in text and "Max Muster" in text and "foto.png" in text and "Rechenweg" not in text
+    assert f.einst.angaben()["bearbeiter"] == "Max Muster"
     f.einst.daten["seiten"].clear()
     f.einst_speichern()
     f.close()

@@ -1,5 +1,5 @@
-"""Engineering Center – Festigkeit, Maschinenelemente und Fluidtechnik mit Rechenweg."""
+"""EngineeringCenter – Festigkeit, Maschinenelemente und Fluidtechnik mit Rechenweg."""
 
-NAME = "Engineering Center"
+NAME = "EngineeringCenter"
 UNTERTITEL = "Maschinenbau · Fluidtechnik"
 COPYRIGHT = "© 2026 Yannick Knecht"

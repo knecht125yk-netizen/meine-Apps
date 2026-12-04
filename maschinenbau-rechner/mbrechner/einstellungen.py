@@ -74,6 +74,9 @@ def pruefen(seite: Seite, quelle: Optional[dict], basis: Optional[dict] = None) 
     return w
 
 
+ANGABEN_KEYS = ("projekt", "bauteil", "bearbeiter")   # Angaben für den Export
+
+
 class Einstellungen:
     """Einstellungen in einer JSON-Datei (Desktop: im Benutzerordner der App)."""
 
@@ -102,8 +105,9 @@ class Einstellungen:
         """Gesicherte Einstellungen (geprüft) übernehmen. Liefert die Zahl erkannter Seiten."""
         if not isinstance(daten, dict) or daten.get("format") != FORMAT:
             raise ValueError("Keine Einstellungsdatei des Maschinenbau-Rechners.")
-        if isinstance(daten.get("projekt"), str):
-            self.daten["projekt"] = daten["projekt"][:200]
+        for k in ANGABEN_KEYS:
+            if isinstance(daten.get(k), str):
+                self.daten[k] = daten[k][:200]
         anzahl = 0
         for sl, eintrag in (daten.get("seiten") or {}).items():
             if sl not in self.seiten or not isinstance(eintrag, dict):
@@ -160,3 +164,12 @@ class Einstellungen:
     @projekt.setter
     def projekt(self, text: str):
         self.daten["projekt"] = text
+
+    def angaben(self) -> dict:
+        """Projekt, Bauteil / Position, Bearbeiter (für den Export)."""
+        return {k: self.daten.get(k, "") if isinstance(self.daten.get(k, ""), str) else "" for k in ANGABEN_KEYS}
+
+    def angaben_setzen(self, angaben: dict):
+        for k in ANGABEN_KEYS:
+            if isinstance(angaben.get(k), str):
+                self.daten[k] = angaben[k][:200]

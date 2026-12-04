@@ -136,8 +136,14 @@ def waelzlager(art: str, C: float, C0: float, Fr: float, Fa: float, n: float, L_
 # ISO-Passungen (ISO 286)
 # ---------------------------------------------------------------------------
 
+# Nennmaßbereiche (obere Grenzen in mm): Hauptbereiche für die Grundtoleranzen, Zwischenbereiche für die
+# Grundabmaße. Werte nach ISO 286-1 in µm.
 _BEREICHE = [3, 6, 10, 18, 30, 50, 80, 120, 180, 250, 315, 400, 500]
+_FEIN = [3, 6, 10, 14, 18, 24, 30, 40, 50, 65, 80, 100, 120, 140, 160, 180, 200, 225, 250, 280, 315, 355, 400, 450, 500]
 _IT = {
+    1: [0.8, 1, 1, 1.2, 1.5, 1.5, 2, 2.5, 3.5, 4.5, 6, 7, 8],
+    2: [1.2, 1.5, 1.5, 2, 2.5, 2.5, 3, 4, 5, 7, 8, 9, 10],
+    3: [2, 2.5, 2.5, 3, 4, 4, 5, 6, 8, 10, 12, 13, 15],
     4: [3, 4, 4, 5, 6, 7, 8, 10, 12, 14, 16, 18, 20],
     5: [4, 5, 6, 8, 9, 11, 13, 15, 18, 20, 23, 25, 27],
     6: [6, 8, 9, 11, 13, 16, 19, 22, 25, 29, 32, 36, 40],
@@ -147,49 +153,76 @@ _IT = {
     10: [40, 48, 58, 70, 84, 100, 120, 140, 160, 185, 210, 230, 250],
     11: [60, 75, 90, 110, 130, 160, 190, 220, 250, 290, 320, 360, 400],
     12: [100, 120, 150, 180, 210, 250, 300, 350, 400, 460, 520, 570, 630],
+    13: [140, 180, 220, 270, 330, 390, 460, 540, 630, 720, 810, 890, 970],
+    14: [250, 300, 360, 430, 520, 620, 740, 870, 1000, 1150, 1300, 1400, 1550],
+    15: [400, 480, 580, 700, 840, 1000, 1200, 1400, 1600, 1850, 2100, 2300, 2500],
+    16: [600, 750, 900, 1100, 1300, 1600, 1900, 2200, 2500, 2900, 3200, 3600, 4000],
+    17: [1000, 1200, 1500, 1800, 2100, 2500, 3000, 3500, 4000, 4600, 5200, 5700, 6300],
+    18: [1400, 1800, 2200, 2700, 3300, 3900, 4600, 5400, 6300, 7200, 8100, 8900, 9700],
 }
-# Grundabmaße der Wellen in µm: a–h → es (oberes Abmaß), k–s → ei (unteres Abmaß)
-_WELLE = {
-    "d": [-20, -30, -40, -50, -65, -80, -100, -120, -145, -170, -190, -210, -230],
-    "e": [-14, -20, -25, -32, -40, -50, -60, -72, -85, -100, -110, -125, -135],
-    "f": [-6, -10, -13, -16, -20, -25, -30, -36, -43, -50, -56, -62, -68],
-    "g": [-2, -4, -5, -6, -7, -9, -10, -12, -14, -15, -17, -18, -20],
-    "h": [0] * 13,
-    "k": [0, 1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4, 5],
-    "m": [2, 4, 6, 7, 8, 9, 11, 13, 15, 17, 20, 21, 23],
-    "n": [4, 8, 10, 12, 15, 17, 20, 23, 27, 31, 34, 37, 40],
-    "p": [6, 12, 15, 18, 22, 26, 32, 37, 43, 50, 56, 62, 68],
+_N = None
+# Grundabmaße der Wellen je Zwischenbereich: a … h → oberes Abmaß es, j … zc → unteres Abmaß ei
+_GRUND = {
+    "a": [-270, -270, -280, -290, -290, -300, -300, -310, -320, -340, -360, -380, -410, -460, -520, -580, -660, -740,
+          -820, -920, -1050, -1200, -1350, -1500, -1650],
+    "b": [-140, -140, -150, -150, -150, -160, -160, -170, -180, -190, -200, -220, -240, -260, -280, -310, -340, -380,
+          -420, -480, -540, -600, -680, -760, -840],
+    "c": [-60, -70, -80, -95, -95, -110, -110, -120, -130, -140, -150, -170, -180, -200, -210, -230, -240, -260, -280,
+          -300, -330, -360, -400, -440, -480],
+    "cd": [-34, -46, -56] + [_N] * 22,
+    "d": [-20, -30, -40, -50, -50, -65, -65, -80, -80, -100, -100, -120, -120, -145, -145, -145, -170, -170, -170,
+          -190, -190, -210, -210, -230, -230],
+    "e": [-14, -20, -25, -32, -32, -40, -40, -50, -50, -60, -60, -72, -72, -85, -85, -85, -100, -100, -100, -110,
+          -110, -125, -125, -135, -135],
+    "ef": [-10, -14, -18] + [_N] * 22,
+    "f": [-6, -10, -13, -16, -16, -20, -20, -25, -25, -30, -30, -36, -36, -43, -43, -43, -50, -50, -50, -56, -56,
+          -62, -62, -68, -68],
+    "fg": [-4, -6, -8] + [_N] * 22,
+    "g": [-2, -4, -5, -6, -6, -7, -7, -9, -9, -10, -10, -12, -12, -14, -14, -14, -15, -15, -15, -17, -17, -18, -18,
+          -20, -20],
+    "h": [0] * 25,
+    "k": [0, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 5, 5],   # nur IT4 … IT7, sonst 0
+    "m": [2, 4, 6, 7, 7, 8, 8, 9, 9, 11, 11, 13, 13, 15, 15, 15, 17, 17, 17, 20, 20, 21, 21, 23, 23],
+    "n": [4, 8, 10, 12, 12, 15, 15, 17, 17, 20, 20, 23, 23, 27, 27, 27, 31, 31, 31, 34, 34, 37, 37, 40, 40],
+    "p": [6, 12, 15, 18, 18, 22, 22, 26, 26, 32, 32, 37, 37, 43, 43, 43, 50, 50, 50, 56, 56, 62, 62, 68, 68],
+    "r": [10, 15, 19, 23, 23, 28, 28, 34, 34, 41, 43, 51, 54, 63, 65, 68, 77, 80, 84, 94, 98, 108, 114, 126, 132],
+    "s": [14, 19, 23, 28, 28, 35, 35, 43, 43, 53, 59, 71, 79, 92, 100, 108, 122, 130, 140, 158, 170, 190, 208, 232,
+          252],
+    "t": [_N] * 6 + [41, 48, 54, 66, 75, 91, 104, 122, 134, 146, 166, 180, 196, 218, 240, 268, 294, 330, 360],
+    "u": [18, 23, 28, 33, 33, 41, 48, 60, 70, 87, 102, 124, 144, 170, 190, 210, 236, 258, 284, 315, 350, 390, 435,
+          490, 540],
+    "v": [_N] * 4 + [39, 47, 55, 68, 81, 102, 120, 146, 172, 202, 228, 252, 284, 310, 340, 385, 425, 475, 530, 595,
+                     660],
+    "x": [20, 28, 34, 40, 45, 54, 64, 80, 97, 122, 146, 178, 210, 248, 280, 310, 350, 385, 425, 475, 525, 590, 660,
+          740, 820],
+    "y": [_N] * 5 + [63, 75, 94, 114, 144, 174, 214, 254, 300, 340, 380, 425, 470, 520, 580, 650, 730, 820, 920,
+                     1000],
+    "z": [26, 35, 42, 50, 60, 73, 88, 112, 136, 172, 210, 258, 310, 365, 415, 465, 520, 575, 640, 710, 790, 900, 1000,
+          1100, 1250],
+    "za": [32, 42, 52, 64, 77, 98, 118, 148, 180, 226, 274, 335, 400, 470, 535, 600, 670, 740, 820, 920, 1000, 1150,
+           1300, 1450, 1600],
+    "zb": [40, 50, 67, 90, 108, 136, 160, 200, 242, 300, 360, 445, 525, 620, 700, 780, 880, 960, 1050, 1200, 1300,
+           1500, 1650, 1850, 2100],
+    "zc": [60, 80, 97, 130, 150, 188, 218, 274, 325, 405, 480, 585, 690, 800, 900, 1000, 1150, 1250, 1350, 1550,
+           1700, 1900, 2100, 2400, 2600],
 }
-# feinere Stufung (Bereichsgrenzen) für c, r, s
-_FEIN = [3, 6, 10, 18, 30, 40, 50, 65, 80, 100, 120, 140, 160, 180, 200, 225, 250, 280, 315, 355, 400, 450, 500]
-_WELLE_FEIN = {
-    "c": [-60, -70, -80, -95, -110, -120, -130, -140, -150, -170, -180, -200, -210, -230, -240, -260, -280, -300,
-          -330, -360, -400, -440, -480],
-    "r": [10, 15, 19, 23, 28, 34, 34, 41, 43, 51, 54, 63, 65, 68, 77, 80, 84, 94, 98, 108, 114, 126, 132],
-    "s": [14, 19, 23, 28, 35, 43, 43, 53, 59, 71, 79, 92, 100, 108, 122, 130, 140, 158, 170, 190, 208, 232, 252],
+# Welle j: unteres Abmaß je Toleranzgrad; Bohrung J: oberes Abmaß je Toleranzgrad
+_J_WELLE = {
+    5: [-2, -2, -2, -3, -3, -4, -4, -5, -5, -7, -7, -9, -9, -11, -11, -11, -13, -13, -13, -16, -16, -18, -18, -20, -20],
+    7: [-4, -4, -5, -6, -6, -8, -8, -10, -10, -12, -12, -15, -15, -18, -18, -18, -21, -21, -21, -26, -26, -28, -28,
+        -32, -32],
+    8: [-6] + [_N] * 24,
 }
-BOHRUNGEN = ["H6", "H7", "H8", "H9", "H11", "G6", "G7", "F7", "F8", "E8", "E9", "D9", "D10", "C11", "JS6", "JS7",
-             "K6", "K7", "M6", "M7", "N6", "N7", "N9", "P6", "P7", "R7", "S7"]
-WELLEN = ["h5", "h6", "h7", "h8", "h9", "h11", "g5", "g6", "f6", "f7", "e7", "e8", "d9", "d10", "c11", "js5", "js6",
-          "k5", "k6", "m5", "m6", "n5", "n6", "p6", "r6", "s6", "s7"]
-# Empfohlene Passungen (Einheitsbohrung) mit kurzer Anwendung
-EMPFOHLEN = {
-    "H7/s6": "Presspassung – Bronzebuchsen, Zahnkränze, ohne Zusatzsicherung",
-    "H7/r6": "Presspassung – Lagerbuchsen, Kupplungsnaben, Ringe",
-    "H7/p6": "Übermaßpassung leicht – Zentrierungen, Buchsen",
-    "H7/n6": "Übergang (meist Übermaß) – Zahnräder, Kupplungen mit Passfeder",
-    "H7/m6": "Übergang – Riemenscheiben, Zahnräder, gut zu fügen",
-    "H7/k6": "Übergang (meist Spiel) – Wälzlager-Innenring, Kupplungen, mit Hammer fügbar",
-    "H7/js6": "Übergang – leicht fügbare Naben, Handräder",
-    "H7/h6": "Gleitpassung – Zentrierungen, Wechselräder, verschiebbare Teile",
-    "H7/g6": "Spielpassung eng – Gleitlager genau, Kolben, verschiebbare Räder",
-    "H7/f7": "Spielpassung – Gleitlager, Hebel, Kolbenschieber",
-    "H8/f7": "Spielpassung – Gleitlager allgemein",
-    "H8/e8": "Spielpassung reichlich – mehrfach gelagerte Wellen",
-    "H8/d9": "Spielpassung weit – Lager in Landmaschinen, Transmissionen",
-    "H11/c11": "Spielpassung sehr weit – Gelenke, Scharniere, grobe Teile",
+_J_WELLE[6] = _J_WELLE[5]
+_J_BOHRUNG = {
+    6: [2, 5, 5, 6, 6, 8, 8, 10, 10, 13, 13, 16, 16, 18, 18, 18, 22, 22, 22, 25, 25, 29, 29, 33, 33],
+    7: [4, 6, 8, 10, 10, 12, 12, 14, 14, 18, 18, 22, 22, 26, 26, 26, 30, 30, 30, 36, 36, 39, 39, 43, 43],
+    8: [6, 10, 12, 15, 15, 20, 20, 24, 24, 28, 28, 34, 34, 41, 41, 41, 47, 47, 47, 55, 55, 60, 60, 66, 66],
 }
-EIGENE_KLASSEN = "Bohrung und Welle frei wählen"
+OBEN = ["a", "b", "c", "cd", "d", "e", "ef", "f", "fg", "g", "h"]     # Toleranzfeld unterhalb der Nulllinie (Welle)
+GRUNDABMASSE_WELLE = OBEN + ["js", "j", "k", "m", "n", "p", "r", "s", "t", "u", "v", "x", "y", "z", "za", "zb", "zc"]
+GRUNDABMASSE_BOHRUNG = [b.upper() for b in GRUNDABMASSE_WELLE]
+TOLERANZGRADE = list(range(1, 19))
 
 
 def _ber(d, grenzen):
@@ -200,111 +233,219 @@ def _ber(d, grenzen):
 
 def _it(d, grad):
     if grad not in _IT:
-        raise ValueError(f"Toleranzgrad IT{grad} ist nicht hinterlegt (IT4–IT12).")
+        raise ValueError(f"Toleranzgrad IT{grad} ist nicht hinterlegt (IT1–IT18).")
     return _IT[grad][_ber(d, _BEREICHE)]
 
 
+def grundtoleranz(d: float, grad: int) -> float:
+    """Grundtoleranz ITgrad in µm."""
+    return _it(d, grad)
+
+
 def _klasse(text):
-    i = next(i for i, c in enumerate(text) if c.isdigit())
+    text = text.strip()
+    i = next((i for i, c in enumerate(text) if c.isdigit()), None)
+    if i is None or i == 0:
+        raise ValueError(f"„{text}“ ist keine Toleranzklasse (z. B. H7 oder g6).")
     return text[:i], int(text[i:])
 
 
+def _grund(b, d, klasse):
+    v = _GRUND[b][_ber(d, _FEIN)]
+    if v is None:
+        raise ValueError(f"Das Grundabmaß {klasse} ist für Ø{fmt(d)} mm in ISO 286 nicht festgelegt.")
+    return v
+
+
+def _js(it, grad):
+    """Grundabmaß js/JS: symmetrisch ±IT/2 (ISO 286-1:2010, ohne Abrundung ungerader IT-Werte)."""
+    return it / 2
+
+
 def welle_abmasse(d: float, klasse: str):
-    """(es, ei) in µm."""
+    """(es, ei) in µm nach ISO 286."""
     b, grad = _klasse(klasse)
+    if b not in GRUNDABMASSE_WELLE:
+        raise ValueError(f"Unbekanntes Grundabmaß „{b}“ für eine Welle (Kleinbuchstaben a … zc).")
     it = _it(d, grad)
     if b == "js":
-        return it / 2, -it / 2
-    if b in _WELLE_FEIN:
-        g = _WELLE_FEIN[b][_ber(d, _FEIN)]
-    else:
-        g = _WELLE[b][_ber(d, _BEREICHE)]
+        return _js(it, grad), -_js(it, grad)
+    if b == "j":
+        if grad not in _J_WELLE or _J_WELLE[grad][_ber(d, _FEIN)] is None:
+            raise ValueError(f"j{grad} ist in ISO 286 nicht festgelegt (Welle j nur j5, j6, j7; j8 nur bis 3 mm).")
+        ei = _J_WELLE[grad][_ber(d, _FEIN)]
+        return ei + it, ei
+    if b in OBEN:
+        es = _grund(b, d, klasse)
+        return es, es - it
+    ei = _grund(b, d, klasse)
     if b == "k" and not 4 <= grad <= 7:
-        g = 0
-    if b in ("c", "d", "e", "f", "g", "h"):
-        return g, g - it
-    return g + it, g
+        ei = 0
+    return ei + it, ei
 
 
 def bohrung_abmasse(d: float, klasse: str):
-    """(ES, EI) in µm."""
+    """(ES, EI) in µm nach ISO 286."""
     B, grad = _klasse(klasse)
     b = B.lower()
+    if B != B.upper() or b not in GRUNDABMASSE_WELLE:
+        raise ValueError(f"Unbekanntes Grundabmaß „{B}“ für eine Bohrung (Großbuchstaben A … ZC).")
     it = _it(d, grad)
+    i = _ber(d, _FEIN)
     if b == "js":
-        return it / 2, -it / 2
-    if b in ("c", "d", "e", "f", "g", "h"):
-        EI = -welle_abmasse(d, b + str(grad))[0]
+        return _js(it, grad), -_js(it, grad)
+    if b in OBEN:                                   # A … H: EI = −es
+        EI = -_grund(b, d, klasse)
         return EI + it, EI
-    ei_welle = (_WELLE_FEIN[b][_ber(d, _FEIN)] if b in _WELLE_FEIN else _WELLE[b][_ber(d, _BEREICHE)])
-    if b == "k":
-        ei_welle = _WELLE["k"][_ber(d, _BEREICHE)]
-    delta = 0 if d <= 3 or grad - 1 not in _IT else it - _it(d, grad - 1)
+    if b == "j":
+        if grad not in _J_BOHRUNG:
+            raise ValueError(f"J{grad} ist in ISO 286 nicht festgelegt (Bohrung J nur J6, J7, J8).")
+        ES = _J_BOHRUNG[grad][i]
+        return ES, ES - it
+    delta = 0 if d <= 3 or grad < 3 else it - _it(d, grad - 1)   # Δ = ITn − IT(n−1)
     if b in ("k", "m", "n"):
-        if grad <= 8:
-            ES = -ei_welle + delta
+        g = _GRUND[b][i]
+        if d <= 3:
+            ES = {"k": 0, "m": -2, "n": -4}[b]
+        elif grad <= 8:
+            ES = -g + delta
+            if b == "m" and grad == 6 and 250 < d <= 315:
+                ES = -9                                  # Sonderfall der Norm
         else:
-            ES = 0 if b in ("k", "n") else -ei_welle
-        if b == "k" and grad > 8:
-            ES = 0
-    else:   # p, r, s
-        ES = -ei_welle + (delta if grad <= 7 else 0)
+            ES = {"k": 0, "m": -g, "n": 0}[b]
+        return ES, ES - it
+    ES = -_grund(b, d, klasse) + (delta if grad <= 7 else 0)   # P … ZC
     return ES, ES - it
 
 
-def passung(d: float, bohrung: str, welle: str) -> Rechnung:
-    ES, EI = bohrung_abmasse(d, bohrung)
-    es, ei = welle_abmasse(d, welle)
-    r = Rechnung(f"Passung Ø{fmt(d)} {bohrung}/{welle}")
+# Bewährte Passungen: (Passung, Kurzbeschreibung, Anwendungsbeispiele) je Gruppe
+PASSUNGEN = {
+    "Einheitsbohrung – Spielpassungen": [
+        ("H11/c11", "sehr großes Spiel", "Gelenke, Scharniere, grobe Teile"),
+        ("H8/d9", "großes Spiel", "Distanzbuchsen auf Wellen, Transmissionslager"),
+        ("H8/e8", "merkliches Spiel", "Hebellagerungen, Stellringe, mehrfach gelagerte Wellen"),
+        ("H8/f7", "größeres Spiel", "Wellen-Gleitlagerungen"),
+        ("H7/f7", "kleines Spiel", "Gleitlager allgemein, Schieberäder, Steuerkolben in Zylindern"),
+        ("H7/g6", "geringes Spiel", "Aufnahmebolzen in Bohrungen, Wellen in Gleitlagern, verschiebbare Räder"),
+        ("H8/h9", "kaum merkliches Spiel", "Distanzbuchsen, Stellringe auf Wellen"),
+        ("H7/h6", "ganz geringes Spiel", "Zentrierungen für Lagerdeckel, Wechselräder, Schneidstempel"),
+    ],
+    "Einheitsbohrung – Übergangspassungen": [
+        ("H7/js6", "eher Spiel", "leicht fügbare Naben, Handräder, Riemenscheiben"),
+        ("H7/j6", "eher Spiel als Übermaß", "Zahnräder auf Wellen"),
+        ("H7/k6", "Spiel oder Übermaß", "Wälzlager-Innenringe, Kupplungen – mit Hammer fügbar"),
+        ("H7/m6", "eher Übermaß", "Riemenscheiben, Zahnräder, Kupplungsnaben"),
+        ("H7/n6", "eher Übermaß als Spiel", "Bohrbuchsen, Auflagebolzen in Vorrichtungen"),
+    ],
+    "Einheitsbohrung – Übermaßpassungen": [
+        ("H7/p6", "leichtes Übermaß", "Zentrierungen, Buchsen – mit Presse fügbar"),
+        ("H7/r6", "geringes Übermaß", "Buchsen in Gehäusen, Kupplungsnaben"),
+        ("H7/s6", "reichliches Übermaß", "Gleitlagerbuchsen, Kränze auf Schneckenradkörpern"),
+        ("H8/u8", "starkes Übermaß (über 24 mm)", "Kupplungen auf Wellenenden, Buchsen in Radnaben"),
+        ("H8/x8", "starkes Übermaß (bis 24 mm)", "festsitzende Zapfen und Bunde, Ankerkörper auf Wellen"),
+    ],
+    "Einheitswelle – Spielpassungen": [
+        ("C11/h11", "sehr großes Spiel", "grobe Teile, Landmaschinen"),
+        ("D10/h9", "großes Spiel", "Lager mit großem Spiel, Transmissionen"),
+        ("E9/h9", "merkliches Spiel", "mehrfach gelagerte Wellen"),
+        ("F8/h9", "größeres Spiel", "Gleitlager"),
+        ("F7/h6", "kleines Spiel", "Gleitlager, Kolben"),
+        ("G7/h6", "geringes Spiel", "verschiebbare Räder, Kupplungsteile"),
+    ],
+    "Einheitswelle – Übergangspassungen": [
+        ("JS7/h6", "eher Spiel", "Riemenscheiben, Handräder"),
+        ("K7/h6", "Spiel oder Übermaß", "Zahnräder, Riemenscheiben auf Wellen"),
+        ("M7/h6", "eher Übermaß", "Zahnräder, Kupplungen"),
+        ("N7/h6", "eher Übermaß als Spiel", "Bohrbuchsen, Kupplungen"),
+    ],
+    "Einheitswelle – Übermaßpassungen": [
+        ("P7/h6", "leichtes Übermaß", "Lagerbuchsen, Zahnkränze"),
+        ("R7/h6", "geringes Übermaß", "Buchsen in Gehäusen"),
+        ("S7/h6", "reichliches Übermaß", "Bronzebuchsen, Zahnkränze"),
+    ],
+}
+EIGENE_KLASSEN = "Bohrung und Welle frei wählen"
+PASSUNG_TEXT = {f"{k} – {kurz}": (k, kurz, anw) for liste in PASSUNGEN.values() for k, kurz, anw in liste}
+PASSUNG_GRUPPEN = {g: [f"{k} – {kurz}" for k, kurz, _ in liste] for g, liste in PASSUNGEN.items()}
+PASSUNG_GRUPPEN["Eigene Auswahl"] = [EIGENE_KLASSEN]
+PASSUNG_AUSWAHL = [x for liste in PASSUNG_GRUPPEN.values() for x in liste]
+EMPFOHLEN = {k: f"{kurz} – {anw}" for k, kurz, anw in PASSUNG_TEXT.values()}
+
+
+def _vz(x):
+    return ("+" if x > 0 else "") + fmt(x)
+
+
+def passung(d: float, bohrung: str, welle: str, abmasse_bohrung=None, abmasse_welle=None) -> Rechnung:
+    """ISO-Passung. bohrung/welle: Toleranzklasse (z. B. "H7", "g6") oder Name bei eigenen Abmaßen;
+    abmasse_*: (oberes, unteres) Abmaß in µm statt Tabellenwert."""
+    if abmasse_bohrung:
+        ES, EI = abmasse_bohrung
+    else:
+        ES, EI = bohrung_abmasse(d, bohrung)
+    if abmasse_welle:
+        es, ei = abmasse_welle
+    else:
+        es, ei = welle_abmasse(d, welle)
+    if ES <= EI or es <= ei:
+        raise ValueError("Das obere Abmaß muss größer als das untere Abmaß sein.")
+    nb = "eigen" if abmasse_bohrung else bohrung
+    nw = "eigen" if abmasse_welle else welle
+    k = f"{nb}/{nw}"
+    r = Rechnung(f"Passung Ø{fmt(d)} {k}")
     r.eingabe("Nennmaß", "N", d, "mm")
-    r.eingabe("Toleranzklasse Bohrung", "", bohrung)
-    r.eingabe("Toleranzklasse Welle", "", welle)
+    r.eingabe("Bohrung", "", f"eigene Abmaße {_vz(ES)} / {_vz(EI)} µm" if abmasse_bohrung else bohrung)
+    r.eingabe("Welle", "", f"eigene Abmaße {_vz(es)} / {_vz(ei)} µm" if abmasse_welle else welle)
     S = r.schritt
+    if not abmasse_bohrung:
+        B, gb = _klasse(bohrung)
+        S(f"Grundtoleranz Bohrung IT{gb}", rf"T_B = IT{gb}", "T_B", _it(d, gb), "µm")
     S("oberes Abmaß Bohrung", r"ES", "ES", ES, "µm")
-    S("unteres Abmaß Bohrung", r"EI", "EI", EI, "µm")
+    S("unteres Abmaß Bohrung", r"EI = ES - T_B" if not abmasse_bohrung and bohrung[0] not in "ABCDEFGH" else r"EI",
+      "EI", EI, "µm")
+    if not abmasse_welle:
+        _, gw = _klasse(welle)
+        S(f"Grundtoleranz Welle IT{gw}", rf"T_W = IT{gw}", "T_W", _it(d, gw), "µm")
     S("oberes Abmaß Welle", r"es", "es", es, "µm")
-    S("unteres Abmaß Welle", r"ei", "ei", ei, "µm")
+    S("unteres Abmaß Welle", r"ei = es - T_W" if not abmasse_welle and welle[:1] in "abcdefgh" and welle[:2] != "js" else r"ei",
+      "ei", ei, "µm")
     S("Höchstmaß Bohrung", r"G_{oB} = N + ES", "G_oB", d + ES / 1000, "mm")
     S("Mindestmaß Bohrung", r"G_{uB} = N + EI", "G_uB", d + EI / 1000, "mm")
     S("Höchstmaß Welle", r"G_{oW} = N + es", "G_oW", d + es / 1000, "mm")
     S("Mindestmaß Welle", r"G_{uW} = N + ei", "G_uW", d + ei / 1000, "mm")
     Pmax = S("Höchstspiel (negativ = Mindestübermaß)", r"P_{SH} = ES - ei", "P_SH", ES - ei, "µm")
     Pmin = S("Mindestspiel (negativ = Höchstübermaß)", r"P_{SM} = EI - es", "P_SM", EI - es, "µm")
-    S("Passtoleranz", r"T_P = T_B + T_W = (ES - EI) + (es - ei)", "T_P", (ES - EI) + (es - ei), "µm")
+    TP = S("Passtoleranz", r"T_P = (ES - EI) + (es - ei)", "T_P", (ES - EI) + (es - ei), "µm")
     if Pmin >= 0:
         art = "Spielpassung"
+        werte = [("Höchstspiel", f"{_vz(Pmax)} µm"), ("Mindestspiel", f"{_vz(Pmin)} µm")]
     elif Pmax <= 0:
         art = "Übermaßpassung"
+        werte = [("Höchstübermaß", f"{fmt(-Pmin)} µm"), ("Mindestübermaß", f"{fmt(-Pmax)} µm")]
     else:
         art = "Übergangspassung"
-    v = lambda x: ("+" if x > 0 else "") + fmt(x)
-    r.kennwerte = [("Passungsart", art), (f"Bohrung {bohrung}", f"{v(ES)} / {v(EI)} µm"),
-                   (f"Welle {welle}", f"{v(es)} / {v(ei)} µm"),
-                   ("Spiel" if art == "Spielpassung" else "Übermaß" if art == "Übermaßpassung" else "Spiel … Übermaß",
-                    f"{fmt(Pmin)} … {fmt(Pmax)} µm" if art == "Spielpassung" else
-                    f"{fmt(-Pmax)} … {fmt(-Pmin)} µm" if art == "Übermaßpassung" else
-                    f"Spiel ≤ {fmt(Pmax)} µm, Übermaß ≤ {fmt(-Pmin)} µm")]
-    r.tabelle = {"titel": "Grenzmaße", "spalten": ["", "oberes Abmaß", "unteres Abmaß", "Höchstmaß", "Mindestmaß"],
-                 "zeilen": [[f"Bohrung {bohrung}", f"{v(ES)} µm", f"{v(EI)} µm", f"{d + ES / 1000:.3f} mm".replace(".", ","),
-                             f"{d + EI / 1000:.3f} mm".replace(".", ",")],
-                            [f"Welle {welle}", f"{v(es)} µm", f"{v(ei)} µm", f"{d + es / 1000:.3f} mm".replace(".", ","),
-                             f"{d + ei / 1000:.3f} mm".replace(".", ",")]], "markiert": None}
-    k = f"{bohrung}/{welle}"
+        werte = [("Höchstspiel", f"{_vz(Pmax)} µm"), ("Höchstübermaß", f"{fmt(-Pmin)} µm")]
+    r.kennwerte = [("Passungsart", art)] + werte + [("Passtoleranz", f"{fmt(TP)} µm")]
+    mm = lambda x: f"{d + x / 1000:.3f} mm".replace(".", ",")
+    r.tabelle = {"titel": "Abmaße und Grenzmaße",
+                 "spalten": ["", "oberes Abmaß", "unteres Abmaß", "Höchstmaß", "Mindestmaß", "Toleranz T"],
+                 "zeilen": [["Bohrung (eigene Abmaße)" if abmasse_bohrung else f"Bohrung {bohrung}", f"{_vz(ES)} µm", f"{_vz(EI)} µm", mm(ES), mm(EI), f"{fmt(ES - EI)} µm"],
+                            ["Welle (eigene Abmaße)" if abmasse_welle else f"Welle {welle}", f"{_vz(es)} µm", f"{_vz(ei)} µm", mm(es), mm(ei), f"{fmt(es - ei)} µm"]],
+                 "markiert": None}
     if k in EMPFOHLEN:
         r.hinweise.append(f"{k}: {EMPFOHLEN[k]}.")
-    r.hinweise.append("Abmaße nach ISO 286-2 (Werte in µm = 1/1000 mm). Höchstspiel positiv = Spiel, negativ = Übermaß.")
-    # Toleranzfeld-Skizze (x: Breite beliebig, y: µm)
-    alle = [ES, EI, es, ei, 0]
-    spann = max(alle) - min(alle) or 10
-    breite = spann * 1.4
-    fl = [{"pfade": [[[0, EI], [breite, EI], [breite, ES], [0, ES]]], "ton": 0.75, "rand": True},
-          {"pfade": [[[breite * 1.3, ei], [breite * 2.3, ei], [breite * 2.3, es], [breite * 1.3, es]]], "ton": 0.35, "rand": True}]
-    pkt = [{"p": [breite * 0.05, ES], "text": f"Bohrung {bohrung}"}, {"p": [breite * 1.35, es], "text": f"Welle {welle}"},
-           {"p": [-breite * 0.5, 0], "text": "Nulllinie"}]
-    from .geometrie import _mass, _skizze
-    masse_ = [_mass([0, EI], [0, ES], f"{v(ES)}/{v(EI)}", breite * 0.15), _mass([breite * 2.3, ei], [breite * 2.3, es], f"{v(es)}/{v(ei)}", -breite * 0.15)]
-    r.plot = _skizze(f"Toleranzfelder (µm) – {art}", [f"Ø{fmt(d)} {k}", art, f"Spiel {fmt(Pmin)} … {fmt(Pmax)} µm"],
-                     flaechen=fl, hilfs=[[[-breite * 0.6, 0], [breite * 2.9, 0]]], masse=masse_, punkte=pkt)
+    if bohrung.startswith("H") and not abmasse_bohrung and bohrung[1:].isdigit():
+        r.hinweise.append("System Einheitsbohrung: Die Bohrung hat das Grundabmaß H (EI = 0), die Passungsart "
+                          "ergibt sich aus der Welle.")
+    elif welle.startswith("h") and not abmasse_welle and welle[1:].isdigit():
+        r.hinweise.append("System Einheitswelle: Die Welle hat das Grundabmaß h (es = 0), die Passungsart "
+                          "ergibt sich aus der Bohrung.")
+    r.hinweise.append("Abmaße nach ISO 286 (1 µm = 0,001 mm), gültig bei 20 °C. Bei Spielpassungen ist P_SM ≥ 0, "
+                      "bei Übermaßpassungen P_SH ≤ 0, dazwischen liegt eine Übergangspassung.")
+    r.plot = {"typ": "toleranz", "titel": f"Toleranzfelder Ø{fmt(d)} {k}", "art": art, "nennmass": d,
+              "bohrung": {"name": "(eigen)" if abmasse_bohrung else bohrung, "oben": ES, "unten": EI},
+              "welle": {"name": "(eigen)" if abmasse_welle else welle, "oben": es, "unten": ei},
+              "P_SH": Pmax, "P_SM": Pmin}
     return r
 
 

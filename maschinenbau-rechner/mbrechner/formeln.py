@@ -968,8 +968,64 @@ def zylinder(medium: str, p_bar: float, D: float, d: float, hub: float, F_erf: f
 # Einheiten umrechnen: Kraft / Gewicht und Druck
 # ---------------------------------------------------------------------------
 
-UMRECHNUNG_ARTEN = ["Kraft / Gewicht", "Druck"]
 G_NORM = 9.80665
+# Weitere Größen: Einheit → Faktor zur Basiseinheit (erste Einheit mit Faktor 1), dazu Standardeinheit und
+# die Einheiten, die als Kacheln oben gezeigt werden.
+EINHEITEN = {
+    "Länge": ({"mm (Millimeter)": 1e-3, "µm (Mikrometer)": 1e-6, "cm (Zentimeter)": 1e-2, "dm (Dezimeter)": 0.1,
+               "m (Meter)": 1.0, "km (Kilometer)": 1e3, "in (Zoll)": 0.0254, "ft (Fuß)": 0.3048, "yd (Yard)": 0.9144,
+               "mi (Meile)": 1609.344, "sm (Seemeile)": 1852.0, "mil / thou (1/1000 Zoll)": 2.54e-5},
+              "m", "mm (Millimeter)", ["mm (Millimeter)", "m (Meter)", "in (Zoll)", "ft (Fuß)"]),
+    "Fläche": ({"mm²": 1e-6, "cm²": 1e-4, "dm²": 1e-2, "m²": 1.0, "ha (Hektar)": 1e4, "km²": 1e6,
+                "in² (Quadratzoll)": 6.4516e-4, "ft² (Quadratfuß)": 0.09290304},
+               "m²", "mm²", ["mm²", "cm²", "m²", "in² (Quadratzoll)"]),
+    "Volumen": ({"l (Liter = dm³)": 1e-3, "ml (Milliliter = cm³)": 1e-6, "mm³": 1e-9, "m³": 1.0,
+                 "in³ (Kubikzoll)": 1.6387064e-5, "ft³ (Kubikfuß)": 0.028316846592,
+                 "gal (US-Gallone)": 3.785411784e-3, "gal (UK-Gallone)": 4.54609e-3},
+                "m³", "l (Liter = dm³)", ["l (Liter = dm³)", "ml (Milliliter = cm³)", "m³", "gal (US-Gallone)"]),
+    "Masse": ({"kg (Kilogramm)": 1.0, "mg (Milligramm)": 1e-6, "g (Gramm)": 1e-3, "t (Tonne)": 1e3,
+               "lb (Pfund)": 0.45359237, "oz (Unze)": 0.028349523125},
+              "kg", "kg (Kilogramm)", ["g (Gramm)", "kg (Kilogramm)", "t (Tonne)", "lb (Pfund)"]),
+    "Zeit": ({"s (Sekunde)": 1.0, "ms (Millisekunde)": 1e-3, "min (Minute)": 60.0, "h (Stunde)": 3600.0,
+              "d (Tag)": 86400.0, "Woche": 604800.0, "Jahr (365 Tage)": 31536000.0},
+             "s", "h (Stunde)", ["s (Sekunde)", "min (Minute)", "h (Stunde)", "d (Tag)"]),
+    "Geschwindigkeit": ({"m/s": 1.0, "mm/s": 1e-3, "m/min": 1 / 60, "km/h": 1 / 3.6, "mph (Meilen/h)": 0.44704,
+                         "ft/min": 0.00508, "ft/s": 0.3048, "kn (Knoten)": 1852 / 3600},
+                        "m/s", "m/min", ["m/s", "m/min", "mm/s", "km/h"]),
+    "Beschleunigung": ({"m/s²": 1.0, "mm/s²": 1e-3, "g (Erdbeschleunigung)": G_NORM, "ft/s²": 0.3048},
+                       "m/s²", "m/s²", ["m/s²", "mm/s²", "g (Erdbeschleunigung)"]),
+    "Drehzahl / Frequenz": ({"1/min (U/min)": 1 / 60, "1/s (U/s)": 1.0, "Hz (Hertz)": 1.0,
+                             "rad/s (Winkelgeschwindigkeit ω)": 1 / (2 * math.pi), "°/s": 1 / 360},
+                            "1/s", "1/min (U/min)", ["1/min (U/min)", "1/s (U/s)", "rad/s (Winkelgeschwindigkeit ω)"]),
+    "Drehmoment": ({"N·m": 1.0, "N·mm": 1e-3, "N·cm": 1e-2, "kN·m": 1e3, "kp·m": G_NORM,
+                    "lbf·ft": 1.3558179483314, "lbf·in": 0.1129848290276},
+                   "N·m", "N·m", ["N·m", "N·mm", "kN·m", "lbf·ft"]),
+    "Leistung": ({"W (Watt)": 1.0, "kW (Kilowatt)": 1e3, "MW (Megawatt)": 1e6, "PS": 735.49875,
+                  "hp (mechanisch)": 745.69987158227, "kcal/h": 1.163, "BTU/h": 0.29307107017, "N·m/s": 1.0},
+                 "W", "kW (Kilowatt)", ["W (Watt)", "kW (Kilowatt)", "PS", "hp (mechanisch)"]),
+    "Energie / Arbeit": ({"J (Joule = N·m = W·s)": 1.0, "kJ": 1e3, "MJ": 1e6, "Wh": 3600.0, "kWh": 3.6e6,
+                          "cal": 4.1868, "kcal": 4186.8, "BTU": 1055.05585262, "kp·m": G_NORM},
+                         "J", "kWh", ["J (Joule = N·m = W·s)", "kJ", "Wh", "kWh"]),
+    "Temperatur": ({"°C (Celsius)": None, "K (Kelvin)": None, "°F (Fahrenheit)": None},
+                   "K", "°C (Celsius)", ["°C (Celsius)", "K (Kelvin)", "°F (Fahrenheit)"]),
+    "Winkel": ({"° (Grad)": math.pi / 180, "rad (Radiant)": 1.0, "gon (Neugrad)": math.pi / 200,
+                "′ (Winkelminute)": math.pi / 10800, "″ (Winkelsekunde)": math.pi / 648000,
+                "Umdrehung (360°)": 2 * math.pi},
+               "rad", "° (Grad)", ["° (Grad)", "rad (Radiant)", "gon (Neugrad)"]),
+    "Volumenstrom": ({"l/min": 1 / 60000, "l/s": 1e-3, "l/h": 1 / 3.6e6, "m³/h": 1 / 3600, "m³/s": 1.0,
+                      "m³/min": 1 / 60, "cm³/s": 1e-6, "gal/min (US)": 3.785411784e-3 / 60},
+                     "m³/s", "l/min", ["l/min", "l/s", "m³/h", "gal/min (US)"]),
+    "Dichte": ({"kg/m³": 1.0, "g/cm³": 1e3, "kg/dm³": 1e3, "t/m³": 1e3, "g/l": 1.0,
+                "lb/in³": 27679.904710191, "lb/ft³": 16.018463373960},
+               "kg/m³", "g/cm³", ["kg/m³", "g/cm³", "lb/ft³"]),
+    "Viskosität (kinematisch)": ({"mm²/s (= cSt)": 1e-6, "m²/s": 1.0, "St (Stokes)": 1e-4, "cm²/s": 1e-4},
+                                 "m²/s", "mm²/s (= cSt)", ["mm²/s (= cSt)", "m²/s", "St (Stokes)"]),
+    "Viskosität (dynamisch)": ({"Pa·s": 1.0, "mPa·s (= cP)": 1e-3, "P (Poise)": 0.1, "N·s/m²": 1.0},
+                               "Pa·s", "mPa·s (= cP)", ["Pa·s", "mPa·s (= cP)", "P (Poise)"]),
+    "Flächenträgheitsmoment": ({"mm⁴": 1.0, "cm⁴": 1e4, "m⁴": 1e12, "in⁴": 416231.4256},
+                               "mm⁴", "cm⁴", ["mm⁴", "cm⁴", "m⁴", "in⁴"]),
+}
+UMRECHNUNG_ARTEN = ["Kraft / Gewicht", "Druck"] + list(EINHEITEN)
 # Kraft- und Masseneinheiten: (Bezeichnung, ist Masse?, Faktor in N bzw. kg)
 KRAFT_EINHEITEN = {
     "N (Newton)": (False, 1.0), "kN (Kilonewton)": (False, 1e3), "MN (Meganewton)": (False, 1e6),
@@ -984,8 +1040,75 @@ DRUCK_EINHEITEN = {
 }
 
 
-def umrechnung(art: str, wert: float, einheit_kraft: str, einheit_druck: str, g: float = 9.81) -> Rechnung:
-    """Kraft ↔ Gewicht (Masse) und Druck in gängige Einheiten umrechnen."""
+def _kurz(einheit: str) -> str:
+    return einheit.split(" (")[0]
+
+
+def _temperatur_in_k(wert: float, einheit: str) -> float:
+    if einheit.startswith("K"):
+        return wert
+    if einheit.startswith("°F"):
+        return (wert - 32) * 5 / 9 + 273.15
+    return wert + 273.15
+
+
+def _k_in_temperatur(k: float, einheit: str) -> float:
+    if einheit.startswith("K"):
+        return k
+    if einheit.startswith("°F"):
+        return (k - 273.15) * 9 / 5 + 32
+    return k - 273.15
+
+
+def _umrechnung_allgemein(r: Rechnung, art: str, wert: float, einheit: str):
+    tabelle, basis, _, kacheln = EINHEITEN[art]
+    if einheit not in tabelle:
+        einheit = EINHEITEN[art][2]
+    r.eingabe("Wert", "", wert, _kurz(einheit))
+    if art == "Temperatur":
+        if einheit.startswith("°F"):
+            K = r.schritt("Temperatur in Kelvin", r"T = (\vartheta_F - 32) \cdot \frac{5}{9} + 273{,}15", "T", _temperatur_in_k(wert, einheit), "K")
+        elif einheit.startswith("°C"):
+            K = r.schritt("Temperatur in Kelvin", r"T = \vartheta + 273{,}15", "T", _temperatur_in_k(wert, einheit), "K")
+        else:
+            K = wert
+        if K < -1e-9:
+            raise ValueError("Die Temperatur liegt unter dem absoluten Nullpunkt (0 K = −273,15 °C).")
+        r.schritt("Temperatur in °C", r"\vartheta = T - 273{,}15", "t_C", K - 273.15, "°C")
+        r.schritt("Temperatur in °F", r"\vartheta_F = \vartheta \cdot \frac{9}{5} + 32", "t_F", (K - 273.15) * 9 / 5 + 32, "°F")
+        umrechnen = lambda e: _k_in_temperatur(K, e)
+        r.hinweise.append("Temperaturdifferenzen: 1 K = 1 °C, 1 °F = 5/9 K. Der Nullpunkt der Kelvin-Skala ist "
+                          "−273,15 °C (absoluter Nullpunkt).")
+    else:
+        f = tabelle[einheit]
+        si = r.schritt(f"Wert in der Basiseinheit {basis}", r"x_{SI} = x \cdot f", "x_SI", wert * f, basis,
+                       f"{fmt(wert)} {_kurz(einheit)} · {fmt(f)}")
+        umrechnen = lambda e: si / tabelle[e]
+    r.tabelle = {"titel": "Alle Einheiten", "spalten": ["Einheit", "Wert"],
+                 "zeilen": [[e, fmt(umrechnen(e), 6)] for e in tabelle], "markiert": list(tabelle).index(einheit)}
+    lang = lambda e: e.split(" (", 1)[1].rstrip(")") if " (" in e else art
+    r.kennwerte = [(lang(e), f"{fmt(umrechnen(e), 6)} {_kurz(e)}") for e in kacheln if e != einheit][:3]
+    r.kennwerte.insert(0, ("Eingabe", f"{fmt(wert, 6)} {_kurz(einheit)}"))
+    hinweise = {
+        "Drehzahl / Frequenz": "ω = 2·π·n: 1 U/min = 2·π/60 rad/s ≈ 0,1047 rad/s. Hz und 1/s sind gleichwertig.",
+        "Leistung": "1 PS = 735,49875 W (metrisch), 1 hp = 745,7 W (mechanisch, angloamerikanisch). P = M · ω.",
+        "Energie / Arbeit": "1 kWh = 3,6 MJ. 1 J = 1 N·m = 1 W·s.",
+        "Drehmoment": "1 N·m = 1000 N·mm. M = F · r (Kraft mal Hebelarm).",
+        "Volumen": "1 l = 1 dm³ = 1000 cm³, 1 m³ = 1000 l.",
+        "Volumenstrom": "1 m³/h = 16,67 l/min. Q = v · A (Geschwindigkeit mal Querschnitt).",
+        "Viskosität (kinematisch)": "ν = η / ρ. Hydrauliköl ISO VG 46 hat bei 40 °C etwa 46 mm²/s.",
+        "Viskosität (dynamisch)": "η = ν · ρ. Wasser bei 20 °C: ca. 1 mPa·s.",
+        "Länge": "1 Zoll (in) = 25,4 mm, 1 ft = 12 in = 304,8 mm.",
+        "Winkel": "Vollkreis = 360° = 2·π rad = 400 gon.",
+        "Dichte": "1 g/cm³ = 1 kg/dm³ = 1000 kg/m³. Stahl ca. 7,85 g/cm³.",
+    }
+    if art in hinweise:
+        r.hinweise.append(hinweise[art])
+
+
+def umrechnung(art: str, wert: float, einheit_kraft: str, einheit_druck: str, g: float = 9.81,
+               einheit: str = "") -> Rechnung:
+    """Einheiten umrechnen: Kraft ↔ Gewicht (Masse), Druck und viele weitere Größen (siehe EINHEITEN)."""
     r = Rechnung(f"Umrechnung – {art}")
     if art == UMRECHNUNG_ARTEN[0]:
         masse, faktor = KRAFT_EINHEITEN[einheit_kraft]
@@ -1010,6 +1133,8 @@ def umrechnung(art: str, wert: float, einheit_kraft: str, einheit_druck: str, g:
                        ("Masse", f"{fmt(m / 1e3)} t")]
         r.hinweise.append("Masse (kg) und Gewichtskraft (N) hängen über F = m · g zusammen. Normfallbeschleunigung "
                           "g = 9,80665 m/s²; in der Praxis wird oft mit 9,81 m/s² gerechnet. 1 kp = 9,80665 N.")
+    elif art in EINHEITEN:
+        _umrechnung_allgemein(r, art, wert, einheit or EINHEITEN[art][2])
     else:
         faktor = DRUCK_EINHEITEN[einheit_druck]
         r.eingabe("Wert", "", wert, einheit_druck.split(" ")[0])
@@ -1049,6 +1174,8 @@ def querschnittswerte(profil: str, masse: Dict[str, float]) -> Rechnung:
     if profil == "U-Profil":
         r.schritt("Schwerpunktabstand vom Steg", r"e = \frac{\sum A_i\,x_i}{A}", "e", q.ez, "mm")
     r.plot = {"typ": "querschnitt", "umriss": q.umriss, "titel": q.bezeichnung()}
+    r.kennwerte = [("Fläche A", f"{fmt(q.A)} mm²"), ("I_y / I_z", f"{fmt(q.Iy)} / {fmt(q.Iz)} mm⁴"),
+                   ("W_y / W_z", f"{fmt(q.Wy)} / {fmt(q.Wz)} mm³")]
     return r
 
 

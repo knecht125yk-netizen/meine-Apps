@@ -95,7 +95,7 @@ class Rechnung:
     tabelle: Optional[dict] = None
     # wichtigste Ergebnisse als Kacheln [(Bezeichnung, Text)], z. B. Zylinderkräfte
     kennwerte: List[tuple] = field(default_factory=list)
-    rechenweg_zu: bool = False    # Rechenweg zunächst eingeklappt zeigen
+    rechenweg_zu: bool = True     # Rechenweg zunächst eingeklappt zeigen (zum Aufklappen)
     export_auswahl: bool = False  # vor dem Export fragen, welche Teile exportiert werden
     kontext: str = ""             # Kurzname der Seite (für Formelzeichen-Erklärungen)
 

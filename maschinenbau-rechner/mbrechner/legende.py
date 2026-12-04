@@ -128,6 +128,7 @@ KONTEXT["einheiten-umrechnen"] = {
     "F": "Kraft", "F_G": "Gewichtskraft", "F_ein": "eingegebene Kraft", "m": "Masse", "m_ein": "eingegebene Masse",
     "g": "Erdbeschleunigung", "f": "Umrechnungsfaktor der gewählten Einheit", "p": "Druck in Pascal",
     "p_ein": "eingegebener Druck", "p_bar": "Druck in bar", "p_N/mm^2": "Druck in N/mm² (= MPa)",
+    "x": "eingegebener Wert", "x_SI": "Wert in der Basiseinheit (SI)", "T": "absolute Temperatur in Kelvin",
 }
 KONTEXT["auflagerkraefte-4-auflager"] = {
     "a": "Auflagerabstand in x-Richtung (von A nach B)", "b": "Auflagerabstand in y-Richtung (von A nach D)",
@@ -346,7 +347,8 @@ EINGABE_HILFE_KONTEXT: Dict[str, Dict[str, str]] = {
                                "nur bis ca. 70 % auslasten (S ≈ 1,4)."},
     "hydraulikzylinder": {"S": "Sicherheitszuschlag auf die erforderliche Kraft (Reserve für Druckverluste, Reibung)."},
     "einheiten-umrechnen": {"g": "Erdbeschleunigung: Normwert 9,80665 m/s², technisch oft 9,81 m/s².",
-                            "wert": "Zahlenwert in der rechts gewählten Einheit."},
+                            "wert": "Zahlenwert in der darunter gewählten Einheit.",
+                            "temp": "Temperatur in der darunter gewählten Einheit (auch negativ)."},
     "vergleichsspannung": {"sx": "Normalspannung in x-Richtung (Zug +, Druck −).",
                            "sy": "Normalspannung in y-Richtung (Zug +, Druck −).", "tau": "Schubspannung in der x-y-Ebene."},
 }
@@ -377,8 +379,19 @@ EINGABE_HILFE_KONTEXT.update({
                 "gute Schmierung und Sauberkeit ergeben Werte bis über 10, Verschmutzung unter 0,5.",
         "zuv": "90 % ist der Katalogstandard (L10). Höhere Zuverlässigkeit verkürzt die rechnerische Lebensdauer (Faktor a1).",
     },
-    "passungen": {"art": "Empfohlene Passungen nach Einsatzzweck – oder „Bohrung und Welle frei wählen“ für freie Wahl der Toleranzklassen.",
-                  "d": "Nennmaß bis 500 mm (Gültigkeitsbereich der Tabellen)."},
+    "passungen": {"art": "Bewährte Passungen (Einheitsbohrung H bzw. Einheitswelle h), geordnet von großem Spiel bis "
+                         "großem Übermaß – oder „Bohrung und Welle frei wählen“ für jede Toleranzklasse.",
+                  "d": "Nennmaß 1 … 500 mm (Gültigkeitsbereich der ISO-286-Tabellen).",
+                  "b_art": "Toleranzklasse nach ISO 286 oder eigene Abmaße (z. B. aus einer Zeichnung) eingeben.",
+                  "w_art": "Toleranzklasse nach ISO 286 oder eigene Abmaße (z. B. aus einer Zeichnung) eingeben.",
+                  "b_ga": "Grundabmaß (Lage des Toleranzfelds): A … G über der Nulllinie, H beginnt bei 0, "
+                          "K … ZC zunehmend darunter (Übermaß).",
+                  "w_ga": "Grundabmaß (Lage des Toleranzfelds): a … g unter der Nulllinie, h endet bei 0, "
+                          "k … zc zunehmend darüber (Übermaß).",
+                  "b_it": "Toleranzgrad (Größe des Toleranzfelds): kleiner = enger. Üblich IT6 … IT11.",
+                  "w_it": "Toleranzgrad (Größe des Toleranzfelds): kleiner = enger. Üblich IT5 … IT11.",
+                  "ES": "Oberes Abmaß der Bohrung in µm (1 µm = 0,001 mm).", "EI": "Unteres Abmaß der Bohrung in µm.",
+                  "es": "Oberes Abmaß der Welle in µm.", "ei": "Unteres Abmaß der Welle in µm."},
     "pressverband": {
         "uquelle": "Übermaß aus einer ISO-Passung berechnen oder Mindest-/Höchstübermaß direkt eingeben.",
         "DiI": "Bohrung der Hohlwelle; 0 für eine Vollwelle.", "mu": "Haftbeiwert: Stahl/Stahl trocken, Längspressverband "

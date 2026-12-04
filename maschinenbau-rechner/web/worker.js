@@ -67,7 +67,14 @@ onmessage = async ({ data: m }) => {
       postMessage({ id: m.id, typ: "plot", svg: bruecke.plot_svg() });
     } else if (m.typ === "export") {
       await exportVorbereiten();
-      const erg = bruecke.exportiere(m.art, m.projekt || "", m.teile ? JSON.stringify(m.teile) : "");
+      // Anhänge ins virtuelle Dateisystem legen, Python liest sie dort
+      const anhaenge = (m.anhaenge || []).map((a, i) => {
+        const ort = `/tmp/anhang-${m.id}-${i}`;
+        py.FS.writeFile(ort, new Uint8Array(a.bytes));
+        return [a.name, ort];
+      });
+      const erg = bruecke.exportiere(m.art, m.projekt || "", m.teile ? JSON.stringify(m.teile) : "",
+        m.bauteil || "", m.bearbeiter || "", JSON.stringify(anhaenge));
       const [name, daten] = erg.toJs();
       erg.destroy();
       const bytes = daten.toJs ? daten.toJs() : daten;

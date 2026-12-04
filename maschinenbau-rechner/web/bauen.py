@@ -43,13 +43,18 @@ WHEELS = {   # reine Python-Wheels von PyPI (Export)
         "https://files.pythonhosted.org/packages/d0/00/1e03a4989fa5795da308cd774f05b704ace555a70f9bf9d3be057b680bcf/"
         "python_docx-1.2.0-py3-none-any.whl",
         "3fd478f3250fbbbfd3b94fe1e985955737c145627498896a8a6bf81f4baf66c7"),
+    "pypdf-6.17.0-py3-none-any.whl": (   # PDF-Anhänge anfügen und Dateien einbetten
+        "https://files.pythonhosted.org/packages/c1/08/1e9731038124a9127e1d27848952b86fb32b2f45f8f1b94adc7f0817a6ac/"
+        "pypdf-6.17.0-py3-none-any.whl",
+        "5bd827266a21553b74d910e350131a6227b72f2ab4209bf372814b8195fa11c5"),
 }
 # Pyodide-Pakete: Diagramme (beim Start im Hintergrund) und Export (bei Bedarf)
 PLOT_PAKETE = ["matplotlib"]
 EXPORT_PAKETE = ["pillow", "lxml", "typing-extensions", "charset-normalizer"]
 PYODIDE_KERN = ["pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "python_stdlib.zip", "pyodide-lock.json"]
 
-WEB_DATEIEN = ["index.html", "app.js", "diagramme.js", "worker.js", "style.css", "icon.svg"]
+WEB_DATEIEN = ["index.html", "app.js", "diagramme.js", "worker.js", "style.css", "icon.svg",
+               "apple-touch-icon.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "manifest.webmanifest"]
 # Python-Module für den Browser (ohne Qt-Oberfläche)
 PYTHON_DATEIEN = ["bruecke.py"] + [f"mbrechner/{n}" for n in (
     "__init__.py", "rechnung.py", "profile.py", "werkstoffe.py", "formeln.py", "elemente.py", "statik.py", "geometrie.py", "antrieb.py", "fluid.py", "werkstatt.py", "seiten.py", "legende.py",

@@ -54,8 +54,11 @@ def _param_basis(p) -> dict:
         return {"typ": "zahl", "key": p.key, "label": p.label, "einheit": p.einheit, "std": p.std,
                 "min": p.min, "max": p.max, "nachkomma": p.nachkomma, "log": bool(p.log and p.min > 0)}
     if isinstance(p, Auswahl):
-        return {"typ": "auswahl", "key": p.key, "label": p.label, "optionen": list(p.optionen),
-                "std": p.std or list(p.optionen)[0]}
+        d = {"typ": "auswahl", "key": p.key, "label": p.label, "optionen": list(p.optionen),
+             "std": p.std or list(p.optionen)[0]}
+        if p.gruppen:
+            d["gruppen"] = [[g, list(o)] for g, o in p.gruppen.items()]
+        return d
     if isinstance(p, Profil):
         return {"typ": "profil", "key": p.key, "label": "Querschnitt", "nur": list(p.nur), "std": p.std}
     if isinstance(p, Material):
@@ -139,8 +142,12 @@ def plot_svg() -> str:
     return buf.getvalue()
 
 
-def exportiere(art: str, projekt: str = "", teile_json: str = ""):
-    """Letzte Rechnung als PDF oder Word exportieren. Liefert (Dateiname, Bytes)."""
+def exportiere(art: str, projekt: str = "", teile_json: str = "", bauteil: str = "", bearbeiter: str = "",
+               anhaenge_json: str = ""):
+    """Letzte Rechnung als PDF oder Word exportieren. Liefert (Dateiname, Bytes).
+
+    anhaenge_json: Liste [Dateiname, Pfad im virtuellen Dateisystem] (vom Worker abgelegt).
+    """
     r = _letzte["rechnung"]
     if not r:
         raise ValueError("Keine gültige Rechnung vorhanden.")
@@ -148,6 +155,11 @@ def exportiere(art: str, projekt: str = "", teile_json: str = ""):
     name = r.titel.replace(" – ", "_").replace(" ", "_").replace("/", "-")
     pfad = os.path.join(tempfile.gettempdir(), f"{name}.{art}")
     teile = json.loads(teile_json) if teile_json else None
-    (als_pdf if art == "pdf" else als_docx)(r, pfad, projekt, teile)
+    anhaenge = []
+    for dateiname, ort in (json.loads(anhaenge_json) if anhaenge_json else []):
+        with open(ort, "rb") as f:
+            anhaenge.append((dateiname, f.read()))
+        os.remove(ort)
+    (als_pdf if art == "pdf" else als_docx)(r, pfad, projekt, teile, bauteil, bearbeiter, anhaenge)
     with open(pfad, "rb") as f:
         return f"{name}.{art}", f.read()
