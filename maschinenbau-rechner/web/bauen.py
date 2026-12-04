@@ -57,7 +57,7 @@ WEB_DATEIEN = ["index.html", "app.js", "diagramme.js", "worker.js", "style.css",
                "apple-touch-icon.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "manifest.webmanifest"]
 # Python-Module für den Browser (ohne Qt-Oberfläche)
 PYTHON_DATEIEN = ["bruecke.py"] + [f"mbrechner/{n}" for n in (
-    "__init__.py", "rechnung.py", "profile.py", "werkstoffe.py", "formeln.py", "elemente.py", "statik.py", "geometrie.py", "antrieb.py", "fluid.py", "werkstatt.py", "seiten.py", "legende.py",
+    "__init__.py", "rechnung.py", "profile.py", "werkstoffe.py", "formeln.py", "elemente.py", "statik.py", "geometrie.py", "antrieb.py", "fluid.py", "werkstatt.py", "balken.py", "balken_profile.py", "seiten.py", "legende.py",
     "darstellung.py", "export.py", "logo.png")]
 
 

@@ -941,7 +941,7 @@ const Diagramme = (() => {
     stab: { fn: stab }, querschnitt: { fn: querschnitt }, balken: { fn: balken }, pressung: { fn: pressung },
     mohr: { fn: mohr, animiert: true }, passfeder: { fn: passfeder, animiert: true },
     zahnrad: { fn: zahnrad, animiert: true }, zylinder: { fn: zylinder, animiert: true },
-    skizze: { fn: skizze }, auflager: { fn: auflager }, verlauf: { fn: verlauf }, toleranz: { fn: toleranz },
+    skizze: { fn: skizze }, auflager: { fn: auflager }, verlauf: { fn: verlauf }, toleranz: { fn: toleranz }, biegebalken: { fn: biegebalken },
   };
   const FEST = new Set(["typ", "z1", "z2", "n", "fall", "lastfall", "hydraulik", "aus", "D", "d", "titel", "einheit", "art", "ziel", "abgehoben", "steif", "nur_druck", "raum", "kugel", "rand", "info", "text", "name", "log", "fuellen", "gestrichelt", "grenze_text", "xlabel", "xname", "xeinheit"]);
 
@@ -1066,6 +1066,208 @@ const Diagramme = (() => {
     };
   }
 
+  // ------------------------------------------------------------------ Balkenbiegung: System, Q, M, w
+  function biegebalken(p, z) {
+    const W = 760, H = 640, bx = 92, bw = 620, r = z.rampe;
+    const Lg = p.Lg, X = (x) => bx + x / Lg * bw;
+    const n = p.x.length;
+    let m = text(16, 22, p.titel, { "font-size": 13.5, "font-weight": 700 });
+    // Maus → Stelle x
+    let xi = -1;
+    if (z.maus && z.maus.x >= bx - 6 && z.maus.x <= bx + bw + 6 && z.maus.y > 40) {
+      const xm = clamp((z.maus.x - bx) / bw * Lg, 0, Lg);
+      let best = 0;
+      for (let i = 1; i < n; i++) if (Math.abs(p.x[i] - xm) < Math.abs(p.x[best] - xm)) best = i;
+      xi = best;
+    }
+    // --- Systemskizze
+    const y0 = 112;
+    const wmax = Math.max(...p.w.map(Math.abs), 1e-12);
+    const ueber = 28 / wmax;
+    // Streckenlasten
+    const qs = p.lasten.filter((l) => l.art === "q");
+    const qmax = Math.max(...qs.map((l) => Math.max(Math.abs(l.q1), Math.abs(l.q2))), 1e-12);
+    for (const l of qs) {
+      const eg = l.name === "q_eg";
+      const ha = (eg ? 6 : 10 + 26 * Math.abs(l.q1) / qmax), hb = (eg ? 6 : 10 + 26 * Math.abs(l.q2) / qmax);
+      const xa = X(l.x), xb = X(l.x2), farbe = eg ? F.stahlDunkel : "#ea580c";
+      const yb = y0 - 6 - (eg ? 0 : 0);
+      m += polygon([[xa, yb], [xa, yb - ha], [xb, yb - hb], [xb, yb]], { fill: eg ? "#e2e8f0" : "#fed7aa", opacity: eg ? 0.8 : 0.6 });
+      m += linie(xa, yb - ha, xb, yb - hb, { stroke: farbe, "stroke-width": 1.5 });
+      if (!eg) {
+        const k = Math.max(2, Math.round((xb - xa) / 26));
+        for (let i = 0; i <= k; i++) {
+          const u = i / k, hh = ha + u * (hb - ha);
+          if (hh > 9) m += pfeil(xa + u * (xb - xa), yb - hh, xa + u * (xb - xa), yb, farbe, 1.3, 6);
+        }
+        const qt = l.q1 === l.q2 ? `q = ${zahl(l.q1)} N/mm` : `${zahl(l.q1)} → ${zahl(l.q2)} N/mm`;
+        m += text((xa + xb) / 2, yb - Math.max(ha, hb) - 6, qt, { "text-anchor": "middle", "font-size": 11, fill: "#c2410c", "font-weight": 600 });
+      }
+    }
+    // Balken und Biegelinie
+    m += linie(bx, y0, bx + bw, y0, { stroke: F.text2, "stroke-width": 4, "stroke-linecap": "round" });
+    m += polylinie(p.x.map((x, i) => [X(x), y0 + p.w[i] * ueber * r]), { stroke: F.akzent, "stroke-width": 2.2 });
+    // Lager
+    p.lager.forEach(([x, art, name], i) => {
+      const xx = X(x);
+      if (art === "einspannung") {
+        const d = x > Lg / 2 ? 1 : -1, x0 = xx + d * 2;
+        m += rechteck(Math.min(x0, x0 + d * 12), y0 - 24, 12, 48, { fill: "#cbd5e1" });
+        m += linie(x0, y0 - 24, x0, y0 + 24, { stroke: F.text2, "stroke-width": 2.5 });
+        for (let k = -22; k <= 18; k += 7) m += linie(x0, y0 + k, x0 + d * 10, y0 + k + 6, { stroke: F.stahlDunkel });
+      } else {
+        m += polygon([[xx, y0 + 3], [xx - 10, y0 + 19], [xx + 10, y0 + 19]], { fill: "#fff", stroke: F.text2, "stroke-width": 2 });
+        if (i === 0) for (let k = -10; k <= 6; k += 5) m += linie(xx + k, y0 + 21, xx + k + 4, y0 + 27, { stroke: F.stahlDunkel });
+        else m += linie(xx - 12, y0 + 24, xx + 12, y0 + 24, { stroke: F.text2, "stroke-width": 2 });
+      }
+      m += text(xx, y0 + 42, name, { "text-anchor": "middle", "font-size": 12, "font-weight": 700, fill: F.text2 });
+    });
+    // Einzellasten und Momente
+    for (const l of p.lasten) {
+      if (l.art === "F") {
+        const xx = X(l.x), ab = l.wert >= 0;
+        m += ab ? pfeil(xx, y0 - 52, xx, y0 - 4, F.rot, 2.6, 10) : pfeil(xx, y0 + 48, xx, y0 + 4, F.rot, 2.6, 10);
+        m += text(xx + 6, ab ? y0 - 44 : y0 + 46, `${l.name} = ${zahl(Math.abs(l.wert))} N`, { "font-size": 11.5, "font-weight": 700, fill: F.rot });
+      }
+      if (l.art === "M") {
+        const xx = X(l.x), rr = 15, cw = l.wert >= 0;
+        m += el("path", { d: `M ${xx - rr} ${y0 - 6} A ${rr} ${rr} 0 1 1 ${xx + rr} ${y0 - 6}`, fill: "none", stroke: F.rot, "stroke-width": 2.2 });
+        const sx = cw ? xx + rr : xx - rr;
+        m += polygon([[sx, y0 - 1], [sx - 6, y0 - 11], [sx + 6, y0 - 11]], { fill: F.rot });
+        m += text(xx, y0 - rr - 14, `${l.name} = ${zahl(Math.abs(l.wert) / 1000)} Nm`, { "text-anchor": "middle", "font-size": 11.5, "font-weight": 700, fill: F.rot });
+      }
+    }
+    m += text(bx + bw, y0 + 58, `Biegelinie ca. ${zahl(Math.round(ueber))}-fach überhöht`, { "text-anchor": "end", "font-size": 10.5, fill: F.grau });
+    // Maßlinie Gesamtlänge
+    m += pfeil(bx + 2, y0 + 52, bx + bw * 0.02, y0 + 52, F.grau, 1, 1);
+    // --- Verläufe
+    const baender = [
+      { y: 200, h: 118, name: "Querkraft Q(x)", einheit: "N", daten: p.Q, farbe: F.akzent, hell: "#dbeafe", unten: false },
+      { y: 352, h: 118, name: "Biegemoment M(x)", einheit: "Nm", daten: p.M, farbe: "#ea580c", hell: "#ffedd5", unten: true },
+      { y: 504, h: 118, name: "Durchbiegung w(x)", einheit: "mm", daten: p.w, farbe: F.gruen, hell: "#dcfce7", unten: true },
+    ];
+    for (const b of baender) {
+      const mx = Math.max(...b.daten.map(Math.abs), 1e-12);
+      const lo = Math.min(0, ...b.daten), hi = Math.max(0, ...b.daten);
+      // Nulllinie so legen, dass beide Vorzeichen Platz haben
+      const anteil = (hi - lo) > 0 ? (b.unten ? -lo : hi) / (hi - lo) : 0.5;
+      const yN = b.y + 14 + (b.h - 28) * anteil;
+      const s = (b.h - 28) / ((hi - lo) || 1);
+      const Y = (v) => yN + (b.unten ? v : -v) * s * r;
+      m += text(16, b.y - 6, `${b.name} [${b.einheit}]`, { "font-size": 12.5, "font-weight": 700, fill: F.text });
+      m += rechteck(bx, b.y, bw, b.h, { fill: "#fbfdff", stroke: F.rand, rx: 4 });
+      const pts = p.x.map((x, i) => [X(x), Y(b.daten[i])]);
+      m += polygon([[X(p.x[0]), yN], ...pts, [X(p.x[n - 1]), yN]], { fill: b.hell, opacity: 0.85 });
+      m += polylinie(pts, { stroke: b.farbe, "stroke-width": 2 });
+      m += linie(bx, yN, bx + bw, yN, { stroke: F.text2, "stroke-width": 1 });
+      // Extremwerte beschriften
+      let iMax = 0, iMin = 0;
+      b.daten.forEach((v, i) => { if (v > b.daten[iMax]) iMax = i; if (v < b.daten[iMin]) iMin = i; });
+      const marken = [];
+      if (Math.abs(b.daten[iMax]) > mx * 0.02) marken.push(iMax);
+      if (Math.abs(b.daten[iMin]) > mx * 0.02 && iMin !== iMax) marken.push(iMin);
+      for (const i of marken) {
+        const xx = X(p.x[i]), yy = Y(b.daten[i]);
+        m += kreis(xx, yy, 3.2, { fill: b.farbe });
+        const nachUnten = yy > yN;
+        const tx = clamp(xx, bx + 30, bx + bw - 30);
+        m += text(tx, nachUnten ? Math.min(yy + 15, b.y + b.h - 2) : Math.max(yy - 6, b.y + 11), `${zahl(b.daten[i])} ${b.einheit}`,
+          { "text-anchor": "middle", "font-size": 11, "font-weight": 700, fill: F.text });
+      }
+      if (b.name.startsWith("Biegemoment")) for (const x0 of p.null || []) m += kreis(X(x0), yN, 3, { fill: "#fff", stroke: b.farbe, "stroke-width": 1.5 });
+      // x-Achse
+      if (b === baender[2]) {
+        const tk = ticks(0, Lg, 6);
+        tk.forEach((v, i) => {
+          m += linie(X(v), b.y + b.h, X(v), b.y + b.h + 4, { stroke: F.grau });
+          m += text(X(v), b.y + b.h + 16, zahl(v) + (i === tk.length - 1 ? " mm" : ""), { "text-anchor": "middle", "font-size": 10.5, fill: F.grau });
+        });
+      }
+      b.Y = Y;
+    }
+    // Lager-Hilfslinien
+    for (const [x] of p.lager) m += linie(X(x), 150, X(x), 622, { stroke: F.stahlHell, "stroke-dasharray": "3 4" });
+    let tip = "";
+    if (xi >= 0) {
+      const xx = X(p.x[xi]);
+      m += linie(xx, 40, xx, 622, { stroke: F.text, "stroke-width": 1, "stroke-dasharray": "4 3" });
+      baender.forEach((b, k) => { m += kreis(xx, b.Y([p.Q, p.M, p.w][k][xi]), 4, { fill: "#fff", stroke: b.farbe, "stroke-width": 2 }); });
+      tip = tooltip(xx, z.maus.y, [`x = ${zahl(Math.round(p.x[xi]))} mm`, `Q = ${zahl(p.Q[xi])} N`, `M = ${zahl(p.M[xi])} Nm`,
+        `w = ${zahl(p.w[xi])} mm`], W, H);
+    } else m += hinweisText(W, "Maus über die Verläufe: Werte an der Stelle x");
+    return { W, H, svg: m + tip };
+  }
+
+  // ------------------------------------------------------------------ Kleine Bilder für Auswahl-Kacheln
+  function lagerSymbol(x, y, art, rechts, erstes) {
+    if (art === "einspannung") {
+      const d = rechts ? 1 : -1, x0 = x + d * 1.5;
+      let m = rechteck(Math.min(x0, x0 + d * 7), y - 14, 7, 28, { fill: "#cbd5e1" });
+      m += linie(x0, y - 14, x0, y + 14, { stroke: F.text2, "stroke-width": 2 });
+      for (let i = -12; i <= 10; i += 5) m += linie(x0, y + i, x0 + d * 6, y + i + 4, { stroke: F.stahlDunkel, "stroke-width": 1 });
+      return m;
+    }
+    let m = polygon([[x, y + 2], [x - 6, y + 11], [x + 6, y + 11]], { fill: F.text2 });
+    if (erstes) for (let i = -6; i <= 4; i += 4) m += linie(x + i, y + 12, x + i + 3, y + 16, { stroke: F.stahlDunkel, "stroke-width": 1 });
+    else m += linie(x - 7, y + 14, x + 7, y + 14, { stroke: F.text2, "stroke-width": 1.5 });
+    return m;
+  }
+
+  function symbolBalken(p) {
+    const W = 160, H = 72, x0 = 14, x1 = 146, y = 42;
+    const X = (u) => x0 + u * (x1 - x0);
+    let m = "";
+    // Streckenlasten
+    for (const l of p.lasten.filter((l) => l.art === "q")) {
+      const qmax = Math.max(...p.lasten.filter((k) => k.art === "q").map((k) => Math.max(Math.abs(k.q1), Math.abs(k.q2))), 1e-9);
+      const ha = 7 + 15 * Math.abs(l.q1) / qmax, hb = 7 + 15 * Math.abs(l.q2) / qmax;
+      const xa = X(l.x), xb = X(l.x2), n = Math.max(2, Math.round((xb - xa) / 13));
+      m += polygon([[xa, y - 3], [xa, y - 3 - ha], [xb, y - 3 - hb], [xb, y - 3]], { fill: "#fed7aa", opacity: 0.55 });
+      m += linie(xa, y - 3 - ha, xb, y - 3 - hb, { stroke: "#ea580c", "stroke-width": 1.4 });
+      for (let i = 0; i <= n; i++) {
+        const u = i / n, xx = xa + u * (xb - xa), hh = ha + u * (hb - ha);
+        if (hh > 8) m += pfeil(xx, y - 3 - hh, xx, y - 3, "#ea580c", 1.1, 4);
+      }
+    }
+    // Biegelinie (überhöht)
+    const pts = p.w.map((v, i) => [X(i / (p.w.length - 1)), y + v * 9]);
+    m += linie(x0, y, x1, y, { stroke: F.text2, "stroke-width": 3, "stroke-linecap": "round" });
+    m += polylinie(pts, { stroke: F.akzent, "stroke-width": 1.6 });
+    p.lager.forEach(([u, art], i) => { m += lagerSymbol(X(u), y, art, u > 0.5, i === 0); });
+    for (const l of p.lasten) {
+      if (l.art === "F") m += l.wert >= 0 ? pfeil(X(l.x), y - 26, X(l.x), y - 3, F.rot, 1.6, 6) : pfeil(X(l.x), y + 24, X(l.x), y + 3, F.rot, 1.6, 6);
+      if (l.art === "M") {
+        const xx = X(l.x), r = 8, cw = l.wert >= 0;
+        m += el("path", { d: `M ${xx - r} ${y - 4} A ${r} ${r} 0 1 1 ${xx + r} ${y - 4}`, fill: "none", stroke: F.rot, "stroke-width": 1.5 });
+        const sx = cw ? xx + r : xx - r;
+        m += polygon([[sx, y - 1], [sx - 4, y - 8], [sx + 4, y - 8]], { fill: F.rot });
+      }
+    }
+    return { W, H, svg: m };
+  }
+
+  function symbolPassung(p) {
+    const W = 160, H = 72, y0 = 36;
+    const werte = [p.B[0], p.B[1], p.W[0], p.W[1], 0];
+    const lo = Math.min(...werte), hi = Math.max(...werte), sp = (hi - lo) || 1;
+    const sy = (v) => y0 - 5 - (v - (lo + hi) / 2) / sp * 52;
+    let m = linie(6, sy(0), 154, sy(0), { stroke: F.text2, "stroke-width": 1.4, "stroke-dasharray": "5 3" });
+    const frei = p.frei ? { "stroke-dasharray": "3 2" } : {};   // „frei wählen“: gestrichelte Felder
+    m += rechteck(24, sy(p.B[0]), 52, Math.max(1.5, sy(p.B[1]) - sy(p.B[0])), Object.assign({ fill: "#bfdbfe", stroke: F.akzent, "stroke-width": 1.4, rx: 1.5 }, frei));
+    m += rechteck(86, sy(p.W[0]), 52, Math.max(1.5, sy(p.W[1]) - sy(p.W[0])), Object.assign({ fill: "#fed7aa", stroke: "#ea580c", "stroke-width": 1.4, rx: 1.5 }, frei));
+    m += text(50, H - 1, "Bohrung", { "font-size": 10, fill: F.akzent, "text-anchor": "middle", "font-weight": 700 });
+    m += text(112, H - 1, "Welle", { "font-size": 10, fill: "#ea580c", "text-anchor": "middle", "font-weight": 700 });
+    return { W, H, svg: m };
+  }
+
+  const SYMBOLE = { balken: symbolBalken, passung: symbolPassung };
+  function symbolSvg(spec) {
+    const f = spec && SYMBOLE[spec.typ];
+    if (!f) return "";
+    const e = f(spec);
+    return `<svg viewBox="0 0 ${e.W} ${e.H}" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif" aria-hidden="true">${e.svg}</svg>`;
+  }
+
   // Ein Bild als vollständiges SVG (für die Desktop-App, die selbst animiert)
   function bildSvg(plot, z) {
     const erg = DARSTELLUNG[plot.typ].fn(plot, z);
@@ -1074,5 +1276,5 @@ const Diagramme = (() => {
       svg: `<svg viewBox="0 0 ${erg.W} ${erg.H}" width="${erg.W}" height="${erg.H}" font-family="Segoe UI, Arial, sans-serif" xmlns="http://www.w3.org/2000/svg">${DEFS}<g>${erg.svg}</g></svg>` };
   }
 
-  return { erstellen, bildSvg, mischen, kann: (typ) => typ in DARSTELLUNG };
+  return { erstellen, bildSvg, symbolSvg, mischen, kann: (typ) => typ in DARSTELLUNG };
 })();

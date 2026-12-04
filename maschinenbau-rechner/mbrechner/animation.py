@@ -247,3 +247,20 @@ def sauber(x):
     if isinstance(x, (list, tuple)):
         return [sauber(v) for v in x]
     return x
+
+
+_symbol_cache: dict = {}
+
+
+def symbol_svg(spec: dict) -> Optional[str]:
+    """Kleines Vorschaubild (Lagerung/Lastfall, Passung …) als SVG-Text – dieselben Bilder wie im Web."""
+    key = json.dumps(spec, sort_keys=True)
+    if key not in _symbol_cache:
+        try:
+            engine, js = _js()
+            wert = engine.globalObject().property("JSON").property("parse").call([key])
+            erg = js.property("symbolSvg").call([wert])
+            _symbol_cache[key] = None if erg.isError() else erg.toString()
+        except Exception:
+            _symbol_cache[key] = None
+    return _symbol_cache[key]

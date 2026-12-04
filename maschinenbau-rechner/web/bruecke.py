@@ -58,6 +58,8 @@ def _param_basis(p) -> dict:
              "std": p.std or list(p.optionen)[0]}
         if p.gruppen:
             d["gruppen"] = [[g, list(o)] for g, o in p.gruppen.items()]
+        if p.bilder:
+            d["bilder"] = p.bilder
         return d
     if isinstance(p, Profil):
         return {"typ": "profil", "key": p.key, "label": "Querschnitt", "nur": list(p.nur), "std": p.std}
