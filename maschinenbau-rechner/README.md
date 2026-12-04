@@ -1,4 +1,4 @@
-# Engineering Center
+# EngineeringCenter
 
 *© 2026 Yannick Knecht*
 
@@ -21,12 +21,12 @@ Festigkeitsberechnungen für den Maschinenbau mit sichtbarem Rechenweg. Jede For
 | **Zahnräder** | Stirnradpaar gerade/schräg verzahnt (Modul nach DIN 780): Teil-, Kopf-, Fußkreise, Achsabstand, Profil- und Sprungüberdeckung, Umfangs-, Radial- und Axialkraft, **Zahnfuß- und Flankentragfähigkeit** (vereinfacht nach DIN 3990) für Ritzel und Rad, eigene Zahnrad-Werkstofftabelle (σ_Hlim, σ_Flim), Skizze des Radpaars |
 | **Pneumatikzylinder** | doppeltwirkend, Auswahl nach **Baureihe**: Festo DSBC / SMC CP96 (ISO 15552), Festo ADN / SMC C55 (ISO 21287, kompakt), Festo DSNU / SMC C85 (ISO 6432, rund), SMC CQ2 oder eigene Abmessungen. Kolben- und Ringfläche, Aus- und Einfahrkraft, **benötigte Anzahl Zylinder**, Luftverbrauch, kompakte Kraftübersicht der Baureihe beim eingestellten Druck |
 | **Hydraulikzylinder** | doppeltwirkend, Baureihe Rexroth CDT3 / Parker HMI (ISO 6020-2, kleine oder große Stange), ISO 3320 typisch oder eigene Abmessungen (z. B. HEISS, Hänchen): Kräfte, Anzahl, Geschwindigkeiten, Hubzeiten, Leistung, Ölvolumen |
-| **Auflagerkräfte (4 Auflager)** | Rahmen, Maschine oder Platte auf vier Füßen: Eigengewicht im Schwerpunkt plus bis zu 3 Zusatzlasten (kg, N oder kN). Annahme **steifer Rahmen** (gleich nachgiebige Auflager) oder **weicher Rahmen** (Hebelgesetz je Richtung). Erkennt **Abheben** (dann statisch bestimmt auf 3 Auflagern) und **Kippen**, optional verankerte Auflager und Prüfung gegen zulässige Last je Fuß. Draufsicht mit Vorschau beim Überfahren; ein Klick setzt die Lage von Last 1 |
+| **Auflagerkräfte (4 Auflager)** | Rahmen, Maschine oder Platte auf vier Füßen: Eigengewicht im Schwerpunkt plus bis zu 20 Zusatzlasten (kg, N oder kN). Annahme **steifer Rahmen** (gleich nachgiebige Auflager) oder **weicher Rahmen** (Hebelgesetz je Richtung). Erkennt **Abheben** (dann statisch bestimmt auf 3 Auflagern) und **Kippen**, optional verankerte Auflager und Prüfung gegen zulässige Last je Fuß. Draufsicht mit Vorschau beim Überfahren; ein Klick setzt die Lage von Last 1 |
 | **Träger mit mehreren Lasten** | Einfeldträger (Lager frei platzierbar, also auch mit Kragarmen) oder **Durchlaufträger über drei Lager**, bis zu 4 Einzellasten plus Streckenlast. Auflagerkräfte, Querkraft-, Momenten- und Biegelinie in einem Diagramm, Spannungsnachweis |
 | **Schwerpunkt** | Gesamtmasse und Gesamtschwerpunkt (x, y, z) aus bis zu 6 Teilen; Bohrungen/Ausschnitte mit negativem Wert. Draufsicht mit Lage von S |
 | **Anschlagmittel** | 1–4 Stränge unter Neigungswinkel: Strangkraft, Neigungsfaktor und erforderliche Tragfähigkeit nach EN 818-4 / EN 1492, Prüfung gegen WLL |
 | **Wälzlager** | Rillenkugel-, Schrägkugel-, Zylinderrollen-, Kegelrollen-, Pendelrollen- und Axiallager: äquivalente Belastung, **L10, L10h und erweiterte Lebensdauer** (DIN ISO 281, a1, a_ISO), statische Sicherheit, erforderliche Tragzahl, Lebensdauer-Kennlinie |
-| **Passungen** | **ISO 286**: empfohlene Passungen oder Bohrung/Welle frei wählen (27 gängige Toleranzklassen je Seite, C11 … S7 bzw. c11 … s7), Abmaße, Grenzmaße, Höchst-/Mindestspiel bzw. -übermaß, Passungsart, Toleranzfeld-Skizze |
+| **Passungen** | **Passungsrechner nach ISO 286** (Nennmaß 1 … 500 mm): bewährte Passungen nach Einheitsbohrung/Einheitswelle mit Anwendungsbeispielen oder Bohrung und Welle frei wählen – alle Grundabmaße A … ZC / a … zc mit IT1 … IT18 oder eigene Abmaße. Abmaße, Grenzmaße, Toleranzen, Höchst-/Mindestspiel bzw. -übermaß, Passtoleranz, Passungsart und interaktives Toleranzfeld-Diagramm |
 | **Pressverband** | DIN 7190 (elastisch): Übermaß aus ISO-Passung oder direkt, Glättung, Fugendruck, übertragbares Moment und Axialkraft, Spannungen in Nabe und Welle, Fügetemperatur |
 | **Schweißnähte** | Kehlnaht ein-/beidseitig und Stumpfnaht unter Normalkraft, Querkraft und Biegung: Nahtspannungen und vereinfachter Nachweis nach EN 1993-1-8 |
 | **Federn** | Zylindrische Druck- und Zugfedern (EN 13906-1): Federrate, Kraft, korrigierte Schubspannung, zulässige Spannung des Federdrahts, Blocklänge, Hinweis auf Knickgefahr, Federkennlinie |
@@ -42,18 +42,18 @@ Festigkeitsberechnungen für den Maschinenbau mit sichtbarem Rechenweg. Jede For
 | **Profile & Bleche (Gewicht)** | IPE, HEA, HEB, UPN sowie Flach-, Rund-, Vierkantstahl, Rohre, Winkel und Bleche: Querschnitt, Metergewicht, Masse, Flächenmomente der Normprofile |
 | **Flächen** | Kreis, Kreisring, Quadrat, Rechteck, Dreiecke (Grundseite/Höhe, drei Seiten nach Heron, rechtwinklig mit Winkeln), Trapez, Parallelogramm, Raute, Kreisausschnitt, Kreisabschnitt, Ellipse, Langloch, regelmäßiges Vieleck, Sechskant (Schlüsselweite): Fläche, Umfang und weitere Maße mit bemaßter Skizze |
 | **Körper (Volumen & Masse)** | Rundstab, Rohr, Quader/Platte, Würfel, Vierkantrohr, Sechskantstab, Kugel, Kegel, Kegelstumpf, Pyramide, Torus/O-Ring: Volumen (auch in Litern), Oberfläche, Masse und Gewichtskraft für 18 Werkstoffe oder eigene Dichte, mit Stückzahl. 3D-Skizze mit verdeckten Kanten |
-| **Einheiten umrechnen** | Masse und Kraft (kg, g, t, lb ↔ N, kN, MN, daN, kp, lbf, mit wählbarem g) sowie Druck (bar, mbar, Pa, kPa, MPa, N/mm², psi, at, atm) |
+| **Einheiten umrechnen** | Kraft/Gewicht (mit wählbarem g), Druck, Länge, Fläche, Volumen, Masse, Zeit, Geschwindigkeit, Beschleunigung, Drehzahl/Frequenz (1/min, 1/s, Hz, rad/s), Drehmoment, Leistung (W, kW, PS, hp …), Energie/Arbeit, Temperatur (°C, K, °F), Winkel, Volumenstrom, Dichte, Viskosität (kinematisch und dynamisch), Flächenträgheitsmoment – jeweils mit Tabelle aller Einheiten |
 | **Flächenträgheitsmomente** | Rechteck, Rund, Rohr, I-Profil, U-Profil (mit Querschnittsskizze) |
 | **Sicherheitsnachweis** | allgemeiner Nachweis gegen Re oder Rm |
 | **Werkstofftabelle** | 14 gängige Stähle und Aluminiumlegierungen mit E, G, Re/Rp0,2, Rm, ν, ρ, Tetmajer-Werten |
 
-Die Oberfläche ist nach Themen gruppiert (Grundbeanspruchungen, Festigkeit & Stabilität, Statik, Maschinenelemente, Antriebstechnik, Fluidtechnik, Werkstatt, Geometrie, Hilfsmittel, Querschnitte & Werkstoffe). Jede Eingabe hat **Schieberegler und Zahlenfeld**. Bei Kräften und Längen arbeitet der Regler logarithmisch, damit man große Bereiche gut einstellen kann. Oben rechts auf jeder Seite stehen die Buttons **PDF exportieren** und **Word exportieren**. Der Export enthält Eingaben, Formeln, eingesetzte Werte, Zwischenergebnisse, den Nachweis und das Diagramm. Unten links kannst du einen Projekt- oder Bearbeiternamen für den Export eintragen.
+Die Oberfläche ist nach Themen gruppiert (Grundbeanspruchungen, Festigkeit & Stabilität, Statik, Maschinenelemente, Antriebstechnik, Fluidtechnik, Werkstatt, Geometrie, Hilfsmittel, Querschnitte & Werkstoffe). Jede Eingabe hat **Schieberegler und Zahlenfeld**. Bei Kräften und Längen arbeitet der Regler logarithmisch, damit man große Bereiche gut einstellen kann. Oben rechts auf jeder Seite stehen die Buttons **PDF exportieren** und **Word exportieren**. Der Export enthält Eingaben, Formeln, eingesetzte Werte, Zwischenergebnisse, den Nachweis und das Diagramm. Im Export-Dialog lassen sich **Projekt**, **Bauteil / Position** und **Bearbeiter** (jeweils optional) eintragen sowie **Bilder oder Dateien anhängen**: Bilder werden im Bericht eingefügt, PDF-Dateien beim PDF-Export hinten angehängt, andere Dateien in das PDF eingebettet (Word listet sie nur auf).
 
 ## Bedienung
 
 - **Startseite:** Beim Start erscheinen alle Bereiche nach Kategorien, darüber die zuletzt verwendeten.
 - **Erklärungen:** Mit der Maus über ein Formelzeichen fahren (Web: jedes einzelne Zeichen, Desktop: die ganze Formel) zeigt, wofür es steht. Felder mit Abkürzungen haben ein **ⓘ** mit Erklärung. Im Export gibt es zusätzlich eine Tabelle „Formelzeichen“.
-- **Fluidtechnik:** Oben stehen die wichtigsten Ergebnisse als Kacheln (Kräfte, Anzahl, Luftverbrauch bzw. Geschwindigkeit) und der Kraftnachweis. Der ausführliche Rechenweg ist eingeklappt und lässt sich aufklappen. Beim Export wird gefragt, welche Teile hinein sollen (Eingaben, Ergebnis, Rechenweg, Tabelle, Diagramm, Hinweise, Formelzeichen); die Auswahl wird je Seite gemerkt.
+- **Rechenweg:** Auf allen Seiten stehen oben die wichtigsten Ergebnisse als Kacheln. Der ausführliche Rechenweg ist eingeklappt und lässt sich bei Bedarf aufklappen. Beim Export wird gefragt, welche Teile hinein sollen (Eingaben, Ergebnis, Rechenweg, Tabelle, Diagramm, Hinweise, Formelzeichen); die Auswahl wird je Seite gemerkt.
 - **Export:** Logo und Name im Kopf, „Seite X von Y“ in der Fußzeile.
 
 ## Eigene Standardwerte und Einstellungen
@@ -68,7 +68,7 @@ Oben in der Eingabekarte jeder Seite:
 
 Zusätzlich merkt sich der Rechner automatisch die **zuletzt verwendeten Eingaben** jeder Seite und den Projektnamen.
 
-- **Desktop-App:** gespeichert in `einstellungen.json` im Benutzerordner der App (Windows: `%APPDATA%\Engineering Center`). Einstellungen aus der früheren Version „Maschinenbau-Rechner“ werden beim ersten Start automatisch übernommen.
+- **Desktop-App:** gespeichert in `einstellungen.json` im Benutzerordner der App (Windows: `%APPDATA%\EngineeringCenter`). Einstellungen aus der früheren Version „Maschinenbau-Rechner“ werden beim ersten Start automatisch übernommen.
 - **Web-Version:** gespeichert im Browser. Wird dort „Browserdaten löschen“ ausgeführt (manche Firmen-PCs machen das beim Abmelden), sind sie weg.
 - **Einstellungen sichern / Laden** (unten in der Seitenleiste) speichert alles in eine Datei und lädt sie wieder: als Backup, für einen anderen PC und **zwischen Web-Version und Desktop-App** (gleiches Format). Beim Laden werden nur gültige Werte übernommen.
 
@@ -90,8 +90,8 @@ Die Seite veröffentlicht der Workflow `.github/workflows/pages.yml` (siehe unte
 
 **Variante B: fertige .exe**
 1. Auf GitHub den Tab **Actions** öffnen und den Workflow **„Windows-Apps bauen“** wählen.
-2. Den neuesten erfolgreichen Lauf öffnen und unten bei *Artifacts* **Engineering-Center** herunterladen.
-3. ZIP entpacken und `Engineering-Center.exe` starten. Windows SmartScreen fragt evtl. nach; dann auf „Weitere Informationen“ und „Trotzdem ausführen“ klicken.
+2. Den neuesten erfolgreichen Lauf öffnen und unten bei *Artifacts* **EngineeringCenter** herunterladen.
+3. ZIP entpacken und `EngineeringCenter.exe` starten. Windows SmartScreen fragt evtl. nach; dann auf „Weitere Informationen“ und „Trotzdem ausführen“ klicken.
 
 **Variante C: aus dem Quellcode (Python 3.11+)**
 ```bash

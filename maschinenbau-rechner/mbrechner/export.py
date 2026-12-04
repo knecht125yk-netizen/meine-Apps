@@ -64,10 +64,98 @@ def _auswahl(teile: Optional[Iterable[str]]):
 
 
 # ---------------------------------------------------------------------------
+# Angaben (Projekt, Bauteil, Bearbeiter) und Anhänge
+# ---------------------------------------------------------------------------
+
+ANGABEN = [("projekt", "Projekt"), ("bauteil", "Bauteil / Position"), ("bearbeiter", "Bearbeiter")]
+BILD_ENDUNGEN = (".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff")
+MAX_ANHANG_BYTES = 25 * 1024 * 1024
+
+
+def _angaben_zeilen(angaben: dict):
+    """[(Bezeichnung, Text)] der ausgefüllten Angaben plus Datum."""
+    zeilen = [(t, str(angaben.get(k, "")).strip()) for k, t in ANGABEN if str(angaben.get(k, "")).strip()]
+    return zeilen + [("Datum", _datum())]
+
+
+def _kopfzeile(angaben: dict) -> str:
+    return " · ".join(x for x in (str(angaben.get("projekt", "")).strip(), str(angaben.get("bauteil", "")).strip()) if x)
+
+
+def _bild_vorbereiten(daten: bytes):
+    """Bild öffnen, nach EXIF drehen (Handyfotos), verkleinern. Liefert (Bytes, Breite, Höhe) oder None."""
+    try:
+        from PIL import Image, ImageOps
+        with Image.open(io.BytesIO(daten)) as im:
+            im = ImageOps.exif_transpose(im)
+            im.thumbnail((2000, 2000))
+            foto = im.mode in ("RGB", "CMYK", "L") and (im.format or "").upper() != "PNG"
+            buf = io.BytesIO()
+            if foto or im.mode in ("RGB", "CMYK"):
+                im.convert("RGB").save(buf, "JPEG", quality=88)
+            else:
+                im.convert("RGBA").save(buf, "PNG")
+            return buf.getvalue(), im.size[0], im.size[1]
+    except Exception:
+        return None
+
+
+def _pdf_seiten(daten: bytes) -> int:
+    """Seitenzahl einer PDF-Datei (0 = nicht lesbar)."""
+    try:
+        from pypdf import PdfReader
+        reader = PdfReader(io.BytesIO(daten))
+        if reader.is_encrypted:
+            return 0
+        return len(reader.pages)
+    except Exception:
+        return 0
+
+
+def anhaenge_ordnen(anhaenge, fuer_pdf: bool = True):
+    """Anhänge (Name, Bytes) einteilen: Bild, PDF (Seiten anhängen) oder sonstige Datei."""
+    out = []
+    for name, daten in anhaenge or []:
+        name = str(name)[:120] or "Anhang"
+        if len(daten) > MAX_ANHANG_BYTES:
+            raise ValueError(f"Der Anhang „{name}“ ist größer als 25 MB.")
+        eintrag = {"name": name, "daten": daten, "art": "datei"}
+        if name.lower().endswith(BILD_ENDUNGEN):
+            bild = _bild_vorbereiten(daten)
+            if bild:
+                eintrag.update(art="bild", bild=bild[0], breite=bild[1], hoehe=bild[2])
+        elif name.lower().endswith(".pdf") and fuer_pdf:
+            n = _pdf_seiten(daten)
+            if n:
+                eintrag.update(art="pdf", seiten=n)
+        out.append(eintrag)
+    return out
+
+
+def _pdf_ergaenzen(pfad: str, anlagen):
+    """PDF-Anhänge als Seiten anfügen, sonstige Dateien in das PDF einbetten."""
+    if not any(a["art"] in ("pdf", "datei") for a in anlagen):
+        return
+    from pypdf import PdfReader, PdfWriter
+    writer = PdfWriter(clone_from=pfad)
+    for a in anlagen:
+        if a["art"] == "pdf":
+            writer.append(PdfReader(io.BytesIO(a["daten"])))
+    for a in anlagen:
+        if a["art"] == "datei":
+            writer.add_attachment(a["name"], a["daten"])
+    with open(pfad, "wb") as f:
+        writer.write(f)
+
+
+# ---------------------------------------------------------------------------
 # PDF
 # ---------------------------------------------------------------------------
 
-def als_pdf(r: Rechnung, pfad: str, projekt: str = "", teile: Optional[Iterable[str]] = None):
+def als_pdf(r: Rechnung, pfad: str, projekt: str = "", teile: Optional[Iterable[str]] = None,
+            bauteil: str = "", bearbeiter: str = "", anhaenge=None):
+    """PDF-Bericht. anhaenge: Liste (Dateiname, Bytes) – Bilder werden eingefügt, PDFs angehängt,
+    andere Dateien in das PDF eingebettet."""
     from .darstellung import diagramm_png, formel_png   # erst hier: matplotlib wird im Browser spät geladen
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4
@@ -80,6 +168,9 @@ def als_pdf(r: Rechnung, pfad: str, projekt: str = "", teile: Optional[Iterable[
     from reportlab.pdfbase.ttfonts import TTFont
 
     teile = _auswahl(teile)
+    angaben = {"projekt": projekt, "bauteil": bauteil, "bearbeiter": bearbeiter}
+    kopfzeile = _kopfzeile(angaben)
+    anlagen = anhaenge_ordnen(anhaenge, fuer_pdf=True)
     font, font_b = "Helvetica", "Helvetica-Bold"
     # Unicode-Schrift (für σ, τ, ², ≥ …) – DejaVu liegt matplotlib bei
     try:
@@ -123,9 +214,15 @@ def als_pdf(r: Rechnung, pfad: str, projekt: str = "", teile: Optional[Iterable[
         nr[0] += 1
         return Paragraph(f"{nr[0]}. {text}", h2)
 
-    elemente = [Paragraph(r.titel, h1),
-                Paragraph(f"erstellt am {_datum()}" + (f" · {projekt}" if projekt else ""), klein),
-                Spacer(1, 6)]
+    elemente = [Paragraph(r.titel, h1)]
+    zeilen = _angaben_zeilen(angaben)
+    kopf = Table([[Paragraph(f"<font size=7.5 color='#64748b'>{k}</font><br/>{_xml(v)}", normal) for k, v in zeilen]],
+                 colWidths=[170 * mm / len(zeilen)] * len(zeilen))
+    kopf.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.4, colors.HexColor("#cbd5e1")),
+                              ("INNERGRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#cbd5e1")),
+                              ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#f8fafc")),
+                              ("VALIGN", (0, 0), (-1, -1), "TOP")]))
+    elemente += [kopf, Spacer(1, 6)]
 
     if "eingaben" in teile and r.eingaben:
         elemente.append(ueberschrift("Eingaben"))
@@ -213,6 +310,25 @@ def als_pdf(r: Rechnung, pfad: str, projekt: str = "", teile: Optional[Iterable[
         t.setStyle(TableStyle(tabellenstil()))
         elemente.append(t)
 
+    if anlagen:
+        elemente.append(ueberschrift("Anlagen"))
+        for i, a in enumerate(anlagen, 1):
+            name = _xml(a["name"])
+            if a["art"] == "bild":
+                b, hoehe = 165 * mm, 165 * mm * a["hoehe"] / a["breite"]
+                if hoehe > 190 * mm:
+                    b, hoehe = b * 190 * mm / hoehe, 190 * mm
+                elemente.append(KeepTogether([Paragraph(f"<b>Anlage {i}:</b> {name}", normal), Spacer(1, 3),
+                                              Image(io.BytesIO(a["bild"]), width=b, height=hoehe), Spacer(1, 8)]))
+            elif a["art"] == "pdf":
+                elemente.append(Paragraph(f"<b>Anlage {i}:</b> {name} – {a['seiten']} "
+                                          f"{'Seite folgt' if a['seiten'] == 1 else 'Seiten folgen'} im Anschluss an "
+                                          f"diesen Bericht.", normal))
+            else:
+                elemente.append(Paragraph(f"<b>Anlage {i}:</b> {name} – als Datei in dieses PDF eingebettet "
+                                          f"(im PDF-Programm über „Anhänge“ bzw. das Büroklammer-Symbol öffnen).", normal))
+            elemente.append(Spacer(1, 3))
+
     titel = r.titel
 
     class SeitenCanvas(rl_canvas.Canvas):
@@ -244,8 +360,8 @@ def als_pdf(r: Rechnung, pfad: str, projekt: str = "", teile: Optional[Iterable[
             self.drawString(30.5 * mm, h - 13.5 * mm, PROGRAMM)
             self.setFont(font, 8)
             self.setFillColor(colors.grey)
-            if projekt:
-                self.drawRightString(b - 20 * mm, h - 13.5 * mm, projekt)
+            if kopfzeile:
+                self.drawRightString(b - 20 * mm, h - 13.5 * mm, kopfzeile[:90])
             self.setStrokeColor(colors.HexColor("#e2e8f0"))
             self.line(20 * mm, h - 19.5 * mm, b - 20 * mm, h - 19.5 * mm)
             self.line(20 * mm, 14 * mm, b - 20 * mm, 14 * mm)
@@ -257,6 +373,11 @@ def als_pdf(r: Rechnung, pfad: str, projekt: str = "", teile: Optional[Iterable[
     doc = SimpleDocTemplate(pfad, pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm,
                             topMargin=25 * mm, bottomMargin=20 * mm, title=r.titel, author=PROGRAMM)
     doc.build(elemente, canvasmaker=SeitenCanvas)
+    _pdf_ergaenzen(pfad, anlagen)
+
+
+def _xml(text: str) -> str:
+    return str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 # ---------------------------------------------------------------------------
@@ -277,13 +398,18 @@ def _feld(absatz, befehl: str):
     absatz._p.append(feld)
 
 
-def als_docx(r: Rechnung, pfad: str, projekt: str = "", teile: Optional[Iterable[str]] = None):
+def als_docx(r: Rechnung, pfad: str, projekt: str = "", teile: Optional[Iterable[str]] = None,
+             bauteil: str = "", bearbeiter: str = "", anhaenge=None):
+    """Word-Bericht. Bilder aus ``anhaenge`` werden eingefügt, andere Dateien nur aufgelistet."""
     from .darstellung import diagramm_png, formel_png
     from docx import Document
     from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT
     from docx.shared import Cm, Pt, RGBColor
 
     teile = _auswahl(teile)
+    angaben = {"projekt": projekt, "bauteil": bauteil, "bearbeiter": bearbeiter}
+    kopfzeile = _kopfzeile(angaben)
+    anlagen = anhaenge_ordnen(anhaenge, fuer_pdf=False)
     doc = Document()
     stil = doc.styles["Normal"]
     stil.font.name = "Calibri"
@@ -299,8 +425,8 @@ def als_docx(r: Rechnung, pfad: str, projekt: str = "", teile: Optional[Iterable
         lauf = kopf.add_run(f"  {PROGRAMM}")
         lauf.bold = True
         lauf.font.size = Pt(11)
-        if projekt:
-            lauf = kopf.add_run(f"\t{projekt}")
+        if kopfzeile:
+            lauf = kopf.add_run(f"\t{kopfzeile}")
             lauf.font.size = Pt(8)
             lauf.font.color.rgb = grau
         # Fuß: Programm · Copyright · Titel, rechts Seite X von Y
@@ -313,9 +439,15 @@ def als_docx(r: Rechnung, pfad: str, projekt: str = "", teile: Optional[Iterable
             _feld(fuss, feld)
 
     doc.add_heading(r.titel, level=1)
-    p = doc.add_paragraph(f"erstellt am {_datum()}" + (f" · {projekt}" if projekt else ""))
-    p.runs[0].font.color.rgb = RGBColor(0x80, 0x80, 0x80)
-    p.runs[0].font.size = Pt(8)
+    zeilen = _angaben_zeilen(angaben)
+    t = doc.add_table(rows=2, cols=len(zeilen))
+    t.style = "Table Grid"
+    for i, (k, v) in enumerate(zeilen):
+        lauf = t.rows[0].cells[i].paragraphs[0].add_run(k)
+        lauf.font.size = Pt(7.5)
+        lauf.font.color.rgb = grau
+        t.rows[1].cells[i].paragraphs[0].add_run(v).font.size = Pt(9.5)
+    doc.add_paragraph()
 
     nr = [0]
 
@@ -423,6 +555,24 @@ def als_docx(r: Rechnung, pfad: str, projekt: str = "", teile: Optional[Iterable
                 absatz.add_run(i).font.subscript = True
             c[1].text = txt
 
+    if anlagen:
+        ueberschrift("Anlagen")
+        for i, a in enumerate(anlagen, 1):
+            p = doc.add_paragraph()
+            p.add_run(f"Anlage {i}: ").bold = True
+            p.add_run(a["name"])
+            if a["art"] == "bild":
+                if 16 * a["hoehe"] / a["breite"] > 20:
+                    doc.add_picture(io.BytesIO(a["bild"]), height=Cm(20))
+                else:
+                    doc.add_picture(io.BytesIO(a["bild"]), width=Cm(16))
+                doc.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
+            else:
+                lauf = p.add_run(" – Datei kann in Word nicht eingebettet werden, bitte separat beilegen "
+                                 "(im PDF-Export wird sie mitgeliefert).")
+                lauf.font.size = Pt(8.5)
+                lauf.font.color.rgb = grau
+
     doc.save(pfad)
 
 
@@ -436,4 +586,5 @@ def text_zusammenfassung(r: Rechnung) -> str:
     return "\n".join(zeilen)
 
 
-__all__ = ["als_pdf", "als_docx", "text_zusammenfassung", "fmt", "TEILE", "verfuegbare_teile"]
+__all__ = ["als_pdf", "als_docx", "text_zusammenfassung", "fmt", "TEILE", "verfuegbare_teile", "ANGABEN",
+           "anhaenge_ordnen", "BILD_ENDUNGEN"]

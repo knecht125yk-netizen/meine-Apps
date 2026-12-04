@@ -37,7 +37,7 @@ jobs:
       - name: Maschinenbau-Rechner – Tests (Rechenlogik, Web-Brücke, Export)
         working-directory: maschinenbau-rechner
         run: |
-          pip install matplotlib reportlab python-docx Pillow numpy pytest
+          pip install matplotlib reportlab python-docx Pillow numpy pypdf pytest
           python -m pytest -q
 
   build:

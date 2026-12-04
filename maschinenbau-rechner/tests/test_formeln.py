@@ -413,6 +413,31 @@ def test_passung_spiel_und_uebermass():
     assert r.wert("P_SH") == 19 and r.wert("P_SM") == -15
 
 
+@pytest.mark.parametrize("klasse,erwartet", [("K7", (6, -15)), ("M7", (0, -21)), ("N7", (-7, -28)),
+                                             ("P7", (-14, -35)), ("R7", (-20, -41)), ("S7", (-27, -48)),
+                                             ("JS7", (10.5, -10.5))])
+def test_iso286_bohrung_25mm(klasse, erwartet):
+    assert el.bohrung_abmasse(25, klasse) == pytest.approx(erwartet)
+
+
+def test_iso286_sonderfaelle():
+    assert el.welle_abmasse(40, "u8") == (99, 60)
+    with pytest.raises(ValueError):
+        el.welle_abmasse(25, "j9")
+
+
+def test_passung_seite_vorgabe_und_eigene_abmasse():
+    from mbrechner import seiten
+    w = {p.key: p.std if p.std is not None else p.optionen[0] for p in seiten._passung_params()}
+    r = seiten._passung_rechnen(w)
+    assert r.wert("P_SH") == 41 and r.wert("P_SM") == 7          # H7/g6 bei 25 mm
+    p = r.plot
+    assert p["typ"] == "toleranz" and p["bohrung"]["oben"] == 21 and p["welle"]["unten"] == -20
+    w.update(art=el.EIGENE_KLASSEN, b_art="Eigene Abmaße", ES=30, EI=10, w_art="Toleranzklasse", w_ga="h", w_it="IT6")
+    r = seiten._passung_rechnen(w)
+    assert r.wert("P_SH") == 43 and r.wert("P_SM") == 10
+
+
 def test_feder_rate():
     r = el.feder("Druckfeder", 2, 16, 8, 60, 15)
     assert r.wert("R") == pytest.approx(81500 * 2 ** 4 / (8 * 16 ** 3 * 8))

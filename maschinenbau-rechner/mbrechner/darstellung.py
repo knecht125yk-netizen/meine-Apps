@@ -15,6 +15,7 @@ from matplotlib.figure import Figure  # noqa: E402
 from matplotlib.font_manager import FontProperties  # noqa: E402
 from matplotlib import mathtext  # noqa: E402
 from matplotlib.patches import Polygon, Rectangle, Circle, FancyArrowPatch  # noqa: E402
+from .rechnung import fmt  # noqa: E402
 
 # Gemeinsame Farbpalette für Desktop, Web, Diagramme und Export
 FARBEN = {
@@ -90,7 +91,7 @@ def zeichne(plot: dict, fig: Figure):
         "biegung": _biegung, "knickung": _knickung, "torsion": _torsion,
         "querschnitt": _querschnitt, "stab": _stab, "pressung": _pressung,
         "mohr": _mohr, "balken": _balken, "passfeder": _passfeder, "zahnrad": _zahnrad, "zylinder": _zylinder,
-        "skizze": _skizze, "auflager": _auflager, "verlauf": _verlauf,
+        "skizze": _skizze, "auflager": _auflager, "verlauf": _verlauf, "toleranz": _toleranz,
     }.get(typ)
     if fn:
         fn(plot, fig)
@@ -514,7 +515,8 @@ def _auflager(p, fig):
                 ha="center", va="center", fontsize=8, fontweight="bold")
     for l in p["lasten"]:
         ax.plot(l["x"], l["y"], marker="v", color=ORANGE, ms=9)
-        ax.text(l["x"], l["y"] + max(a, b) * 0.035, l["name"], ha="center", fontsize=7)
+        name = l["name"].replace("Last ", "L") if len(p["lasten"]) > 6 else l["name"]
+        ax.text(l["x"], l["y"] + max(a, b) * 0.035, name, ha="center", fontsize=7)
     ax.plot(p["xs"], p["ys"], marker="x", color=FARBEN["text"], ms=9, mew=2)
     ax.set_aspect("equal")
     ax.set_xlim(x0 - 3 * rand, x1 + 3 * rand)
@@ -565,3 +567,39 @@ def _verlauf(p, fig):
     axes[-1].set_xlabel(p.get("xlabel", ""))
     if p.get("titel"):
         fig.suptitle(p["titel"], fontsize=10, fontweight="bold")
+
+
+def _vz(x):
+    return ("+" if x > 0 else "") + fmt(x)
+
+
+def _toleranz(p, fig):
+    """Toleranzfelder von Bohrung und Welle relativ zur Nulllinie (Abmaße in µm)."""
+    ax = fig.add_subplot(1, 1, 1)
+    b, w = p["bohrung"], p["welle"]
+    werte = [b["oben"], b["unten"], w["oben"], w["unten"], 0]
+    lo, hi = min(werte), max(werte)
+    rand = (hi - lo) * 0.18 or 5
+    ax.set_ylim(lo - rand, hi + rand)
+    ax.set_xlim(0, 10)
+    ax.axhline(0, color=FARBEN["text"], lw=1, ls=(0, (5, 4)))
+    ax.text(0.1, 0, " Nulllinie", va="bottom", fontsize=8, color=GRAU)
+    for x0, t, farbe, hell in ((1.5, b, BLAU, "#bfdbfe"), (4.2, w, "#ea580c", "#fed7aa")):
+        ax.add_patch(Rectangle((x0, t["unten"]), 2.0, t["oben"] - t["unten"], facecolor=hell, edgecolor=farbe, lw=1.6))
+        ax.text(x0 + 2.08, t["oben"], _vz(t["oben"]), va="center", fontsize=8.5, color=FARBEN["text"])
+        ax.text(x0 + 2.08, t["unten"], _vz(t["unten"]), va="center", fontsize=8.5, color=FARBEN["text"])
+        ax.text(x0 + 1.0, (t["oben"] + t["unten"]) / 2, t["name"], ha="center", va="center", fontsize=10,
+                fontweight="bold", color=farbe)
+    # Höchst- und Mindestspiel als Maßpfeile
+    for x, y1, y2, pos, neg in ((7.6, w["unten"], b["oben"], "Höchstspiel", "Mindestübermaß"),
+                                (8.9, w["oben"], b["unten"], "Mindestspiel", "Höchstübermaß")):
+        ax.annotate("", xy=(x, y2), xytext=(x, y1), arrowprops=dict(arrowstyle="<|-|>", color=FARBEN["text"], lw=0.9,
+                                                                    shrinkA=0, shrinkB=0))
+        for y in (y1, y2):
+            ax.plot([x - 0.25, x + 0.25], [y, y], color=GRAU, lw=0.8)
+        wert = y2 - y1
+        ax.text(x + 0.12, (y1 + y2) / 2, f"{pos if wert >= 0 else neg}\n{fmt(abs(wert))} µm", fontsize=7.5,
+                va="center", color=FARBEN["text"])
+    ax.set_ylabel("Abmaß in µm")
+    ax.set_xticks([])
+    ax.set_title(f"{p['titel']} – {p['art']}", fontsize=10, loc="left")

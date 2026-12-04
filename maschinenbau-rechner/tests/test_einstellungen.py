@@ -41,6 +41,7 @@ def test_standard_und_werte_dauerhaft(tmp_path):
     e.standard_speichern(ZYL, eigen)
     e.werte_merken(ZYL, dict(eigen, F=1234.0))
     e.projekt = "Halle 3"
+    e.angaben_setzen({"bauteil": "Pos. 7", "bearbeiter": "M. Muster", "fremd": "x"})
     e.speichern()
 
     neu = Einstellungen(pfad, SEITEN)            # „Programm neu gestartet“
@@ -48,6 +49,7 @@ def test_standard_und_werte_dauerhaft(tmp_path):
     assert neu.standard(ZYL)["g"] == "Ø 80 (Stange Ø 25)"
     assert neu.werte(ZYL)["F"] == 1234.0
     assert neu.projekt == "Halle 3"
+    assert neu.angaben() == {"projekt": "Halle 3", "bauteil": "Pos. 7", "bearbeiter": "M. Muster"}
     neu.standard_loeschen(ZYL)
     assert neu.standard(ZYL) == werkswerte(ZYL)
 

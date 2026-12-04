@@ -59,3 +59,52 @@ def test_export_hohe_skizze(tmp_path):
         r = geo.koerper(form, w, "Stahl – 7,85 g/cm³")
         als_pdf(r, str(tmp_path / "k.pdf"))
         als_docx(r, str(tmp_path / "k.docx"))
+
+
+def _testbild(fmt="PNG", groesse=(300, 200)):
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", groesse, (37, 99, 235)).save(buf, fmt)
+    return buf.getvalue()
+
+
+def _test_pdf():
+    from reportlab.pdfgen import canvas
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf)
+    for i in range(2):
+        c.drawString(100, 700, f"Datenblatt Seite {i + 1}")
+        c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+def test_export_angaben_und_anhaenge(tmp_path):
+    """Projekt, Bauteil, Bearbeiter erscheinen im Bericht; Bilder werden eingefügt, PDFs angehängt,
+    andere Dateien in das PDF eingebettet (Word: nur aufgelistet)."""
+    from pypdf import PdfReader
+    r = alle_rechnungen()[0]
+    anh = [("foto.jpg", _testbild("JPEG", (400, 900))), ("skizze.png", _testbild()),
+           ("datenblatt.pdf", _test_pdf()), ("liste.xlsx", b"PK\x03\x04 beliebige Datei")]
+    pdf = tmp_path / "a.pdf"
+    als_pdf(r, str(pdf), "Anlage 7", None, "Pos. 12 – Konsole", "Max Muster", anh)
+    reader = PdfReader(str(pdf))
+    text = "".join(p.extract_text() for p in reader.pages)
+    for s in ("Anlage 7", "Pos. 12 – Konsole", "Max Muster", "Bauteil / Position", "Anlagen", "foto.jpg",
+              "Datenblatt Seite 2"):
+        assert s in text, s
+    assert "liste.xlsx" in reader.attachments
+    docx = tmp_path / "a.docx"
+    als_docx(r, str(docx), "Anlage 7", None, "Pos. 12", "Max Muster", anh)
+    from docx import Document
+    d = Document(str(docx))
+    alles = "\n".join(p.text for p in d.paragraphs) + "".join(c.text for t in d.tables for row in t.rows for c in row.cells)
+    assert "Max Muster" in alles and "Pos. 12" in alles and "datenblatt.pdf" in alles
+    assert len(d.inline_shapes) >= 3   # Formeln/Diagramm + 2 Bilder
+
+
+def test_export_kaputtes_bild_wird_datei(tmp_path):
+    r = alle_rechnungen()[0]
+    als_pdf(r, str(tmp_path / "b.pdf"), anhaenge=[("kaputt.png", b"kein Bild")])
+    from pypdf import PdfReader
+    assert "kaputt.png" in PdfReader(str(tmp_path / "b.pdf")).attachments

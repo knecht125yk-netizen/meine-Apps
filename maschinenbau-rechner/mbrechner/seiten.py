@@ -46,6 +46,8 @@ class Auswahl:
     sichtbar: Optional[Callable[[dict], bool]] = None
     # Einträge, die abhängig von anderen Eingaben angeboten werden (z. B. Baugrößen einer Baureihe)
     optionen_von: Optional[Callable[[dict], Sequence[str]]] = None
+    # Einträge in Gruppen mit Überschrift anzeigen: {Gruppe: [Einträge]} (Reihenfolge wie optionen)
+    gruppen: Optional[Dict[str, List[str]]] = None
 
 
 @dataclass
@@ -114,6 +116,20 @@ def _zylinder_rechnen(medium: str, w: dict):
                        baureihe=w["reihe"], **zusatz)
 
 
+def _einheit_key(art: str) -> str:
+    return "e_" + slug(art).replace("-", "_")
+
+
+def _umrechnung_rechnen(w):
+    art = w["art"]
+    if art == "Temperatur":
+        return fm.umrechnung(art, w["temp"], w["ek"], w["ep"], w["g"], w[_einheit_key(art)])
+    return fm.umrechnung(art, w["wert"], w["ek"], w["ep"], w["g"], w[_einheit_key(art)] if art in fm.EINHEITEN else "")
+
+
+AUFLAGER_LASTEN_MAX = 20
+
+
 def _auflager_params() -> list:
     E = lambda w: w["einheit"]
     lasten = lambda i: (lambda w: w["anz"] != "keine" and int(w["anz"]) >= i)
@@ -126,9 +142,12 @@ def _auflager_params() -> list:
         Zahl("G", "Eigengewicht G", "kg", 400, 0, 1e7, 1, einheit_von=E),
         Zahl("xG", "Schwerpunkt G: x", "mm", 600, -50000, 50000, 0),
         Zahl("yG", "Schwerpunkt G: y", "mm", 400, -50000, 50000, 0),
-        Auswahl("anz", "Anzahl Zusatzlasten", ["keine", "1", "2", "3"], "1"),
+        Auswahl("anz", "Anzahl Zusatzlasten", ["keine"] + [str(i) for i in range(1, AUFLAGER_LASTEN_MAX + 1)], "1"),
     ]
-    for i, (F, x, y) in enumerate([(200, 950, 300), (150, 300, 600), (100, 600, 650)], 1):
+    std = [(200, 950, 300), (150, 300, 600), (100, 600, 650)]
+    # weitere Lasten auf einem Raster verteilt, damit sie sich nicht überdecken
+    std += [(50, 100 + (i % 6) * 200, 150 + (i // 6) * 200) for i in range(AUFLAGER_LASTEN_MAX - len(std))]
+    for i, (F, x, y) in enumerate(std, 1):
         params += [
             Zahl(f"F{i}", f"Last {i}: F{i}", "kg", F, -1e7, 1e7, 1, sichtbar=lasten(i), einheit_von=E),
             Zahl(f"x{i}", f"Last {i}: Lage x{i}", "mm", x, -50000, 50000, 0, sichtbar=lasten(i)),
@@ -203,14 +222,42 @@ def _schwerpunkt_params():
     return out
 
 
-def _passung_von(w):
-    if w["art"] == el.EIGENE_KLASSEN:
-        return w["bohrung"], w["welle"]
-    return w["art"].split(" ")[0].split("/")
+_FREI = lambda w: w["art"] == el.EIGENE_KLASSEN
+_IT_GRADE = [f"IT{g}" for g in el.TOLERANZGRADE]
+
+
+def _passung_rechnen(w):
+    if not _FREI(w):
+        k = el.PASSUNG_TEXT.get(w["art"], (w["art"].split(" ")[0],))[0]
+        B, W = k.split("/")
+        return el.passung(w["d"], B, W)
+    eigen_b = w["b_art"] == "Eigene Abmaße"
+    eigen_w = w["w_art"] == "Eigene Abmaße"
+    B = "Bohrung" if eigen_b else w["b_ga"] + w["b_it"][2:]
+    W = "Welle" if eigen_w else w["w_ga"] + w["w_it"][2:]
+    return el.passung(w["d"], B, W, (w["ES"], w["EI"]) if eigen_b else None, (w["es"], w["ei"]) if eigen_w else None)
+
+
+def _passung_params():
+    frei_klasse = lambda teil: (lambda w: _FREI(w) and w[f"{teil}_art"] == "Toleranzklasse")
+    frei_eigen = lambda teil: (lambda w: _FREI(w) and w[f"{teil}_art"] == "Eigene Abmaße")
+    return [
+        Zahl("d", "Nennmaß", "mm", 25, 1, 500, 1, log=True),
+        Auswahl("art", "Passung", el.PASSUNG_AUSWAHL, "H7/g6 – geringes Spiel", gruppen=el.PASSUNG_GRUPPEN),
+        Auswahl("b_art", "Bohrung", ["Toleranzklasse", "Eigene Abmaße"], sichtbar=_FREI),
+        Auswahl("b_ga", "Bohrung: Grundabmaß", el.GRUNDABMASSE_BOHRUNG, "H", sichtbar=frei_klasse("b")),
+        Auswahl("b_it", "Bohrung: Toleranzgrad", _IT_GRADE, "IT7", sichtbar=frei_klasse("b")),
+        Zahl("ES", "Bohrung: oberes Abmaß ES", "µm", 21, -5000, 5000, 1, sichtbar=frei_eigen("b")),
+        Zahl("EI", "Bohrung: unteres Abmaß EI", "µm", 0, -5000, 5000, 1, sichtbar=frei_eigen("b")),
+        Auswahl("w_art", "Welle", ["Toleranzklasse", "Eigene Abmaße"], sichtbar=_FREI),
+        Auswahl("w_ga", "Welle: Grundabmaß", el.GRUNDABMASSE_WELLE, "g", sichtbar=frei_klasse("w")),
+        Auswahl("w_it", "Welle: Toleranzgrad", _IT_GRADE, "IT6", sichtbar=frei_klasse("w")),
+        Zahl("es", "Welle: oberes Abmaß es", "µm", -7, -5000, 5000, 1, sichtbar=frei_eigen("w")),
+        Zahl("ei", "Welle: unteres Abmaß ei", "µm", -20, -5000, 5000, 1, sichtbar=frei_eigen("w")),
+    ]
 
 
 _WST = [w.name for w in WERKSTOFFE]
-_PASSUNG_AUSWAHL = [f"{k} – {v.split(' – ')[0]}" for k, v in el.EMPFOHLEN.items()] + [el.EIGENE_KLASSEN]
 
 
 def _pressverband_rechnen(w):
@@ -337,18 +384,22 @@ def _roh():
         ("Hydraulikzylinder", "Doppeltwirkende Hydraulikzylinder (Rexroth, Parker, HEISS u. a.): Kräfte je "
                               "Baugröße, benötigte Anzahl, Geschwindigkeiten und Leistung.", _zylinder_params("Hydraulik"),
          lambda w: _zylinder_rechnen("Hydraulik", w)),
-        ("Einheiten umrechnen", "Gewicht (kg, t …) in Kraft (N, kN …) umrechnen und umgekehrt, außerdem Druckeinheiten.", [
+        ("Einheiten umrechnen", "Kraft/Gewicht, Druck, Länge, Fläche, Volumen, Masse, Drehzahl, Drehmoment, Leistung, "
+                                "Energie, Temperatur, Geschwindigkeit, Volumenstrom, Viskosität und mehr umrechnen.", [
             Auswahl("art", "Was umrechnen?", fm.UMRECHNUNG_ARTEN),
-            Zahl("wert", "Wert", "", 100, 0.001, 1e9, 3, log=True),
+            Zahl("wert", "Wert", "", 100, 0.001, 1e9, 3, log=True, sichtbar=lambda w: w["art"] != "Temperatur"),
+            Zahl("temp", "Temperatur", "", 20, -459.67, 10000, 2, sichtbar=lambda w: w["art"] == "Temperatur"),
             Auswahl("ek", "Einheit", list(fm.KRAFT_EINHEITEN), "kg (Kilogramm)",
                     sichtbar=lambda w: w["art"] == fm.UMRECHNUNG_ARTEN[0]),
             Auswahl("ep", "Einheit", list(fm.DRUCK_EINHEITEN), "bar",
                     sichtbar=lambda w: w["art"] == fm.UMRECHNUNG_ARTEN[1]),
+        ] + [Auswahl(_einheit_key(a), "Einheit", list(d[0]), d[2], sichtbar=(lambda a: lambda w: w["art"] == a)(a))
+             for a, d in fm.EINHEITEN.items()] + [
             Zahl("g", "Erdbeschleunigung g", "m/s²", 9.81, 9.7, 9.9, 5,
                  sichtbar=lambda w: w["art"] == fm.UMRECHNUNG_ARTEN[0]),
-        ], lambda w: fm.umrechnung(w["art"], w["wert"], w["ek"], w["ep"], w["g"])),
+        ], _umrechnung_rechnen),
         ("Auflagerkräfte (4 Auflager)", "Rahmen, Maschine oder Platte auf vier Füßen: Auflagerkräfte aus "
-                                        "Eigengewicht und Zusatzlasten – mit Abheben und Kippen.",
+                                        "Eigengewicht und bis zu 20 Zusatzlasten – mit Abheben und Kippen.",
          _auflager_params(), _auflager_rechnen),
         ("Träger mit mehreren Lasten", "Einfeldträger mit Kragarm oder Durchlaufträger über drei Lager: bis zu vier "
                                         "Einzellasten und Streckenlast, Querkraft, Moment und Biegelinie.", [
@@ -386,13 +437,9 @@ def _roh():
             Zahl("s0", "erf. statische Sicherheit s0", "", 1.0, 0.5, 10, 2),
         ], lambda w: el.waelzlager(w["art"], w["C"], w["C0"], w["Fr"], w["Fa"], w["n"], w["L"], w["zuv"], w["e"], w["Y"],
                                    w["aiso"], w["s0"])),
-        ("Passungen", "ISO-Passungen nach ISO 286: Abmaße, Grenzmaße, Spiel bzw. Übermaß – empfohlene Passungen "
-                      "oder Bohrung und Welle frei wählbar.", [
-            Zahl("d", "Nennmaß", "mm", 25, 1, 500, 1, log=True),
-            Auswahl("art", "Passung", _PASSUNG_AUSWAHL, "H7/k6 – Übergang (meist Spiel)"),
-            Auswahl("bohrung", "Bohrung", el.BOHRUNGEN, "H7", sichtbar=lambda w: w["art"] == el.EIGENE_KLASSEN),
-            Auswahl("welle", "Welle", el.WELLEN, "g6", sichtbar=lambda w: w["art"] == el.EIGENE_KLASSEN),
-        ], lambda w: el.passung(w["d"], *_passung_von(w))),
+        ("Passungen", "Passungsrechner nach ISO 286: Grenzabmaße, Höchst- und Mindestmaße, Spiel bzw. Übermaß und "
+                      "Toleranzfelder – bewährte Passungen oder alle Toleranzklassen A … ZC / a … zc, IT1 … IT18, "
+                      "auch mit eigenen Abmaßen.", _passung_params(), _passung_rechnen),
         ("Pressverband", "Zylindrischer Pressverband (DIN 7190, elastisch): Fugendruck, übertragbares Moment, "
                          "Spannungen in Welle und Nabe, Fügetemperatur.", [
             Zahl("DF", "Fugendurchmesser D_F", "mm", 40, 2, 1000, 1, log=True),

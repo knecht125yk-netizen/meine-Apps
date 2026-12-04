@@ -265,7 +265,8 @@ function feldBauen(p) {
   if (p.typ === "zahl") return zahlFeld(p, id, () => w[p.key], (v) => { w[p.key] = v; geaendert(); });
   if (p.typ === "auswahl") {
     const sel = h("select", { id, onchange: (e) => { w[p.key] = e.target.value; geaendert(); } },
-      p.optionen.map((o) => h("option", { value: o, text: o })));
+      p.gruppen ? p.gruppen.map(([g, os]) => h("optgroup", { label: g }, os.map((o) => h("option", { value: o, text: o }))))
+        : p.optionen.map((o) => h("option", { value: o, text: o })));
     sel.value = w[p.key];
     return h("div", { class: "feld" }, beschriftung(id, p), sel);
   }
@@ -585,13 +586,48 @@ function ergebnisZeigen(d) {
 // ---------------------------------------------------------------------------
 // Export, Zurücksetzen
 // ---------------------------------------------------------------------------
-// Vor dem Export fragen, welche Teile hinein sollen (Seiten mit export_auswahl, z. B. Fluidtechnik)
-function exportAuswahl(art) {
+// Angaben für den Export (Projekt, Bauteil, Bearbeiter) – werden gemerkt
+const ANGABEN = [["projekt", "Projekt"], ["bauteil", "Bauteil / Position"], ["bearbeiter", "Bearbeiter"]];
+function angabenLesen() {
+  const a = speicher.lesen("angaben", null) || { projekt: speicher.lesen("projekt", "") };
+  return Object.fromEntries(ANGABEN.map(([k]) => [k, typeof a[k] === "string" ? a[k] : ""]));
+}
+const BILD = /\.(png|jpe?g|gif|bmp|webp|tiff?)$/i;
+const groesseText = (n) => n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1).replace(".", ",")} MB`;
+
+// Export-Dialog: Angaben, Anhänge und Auswahl der Inhalte. Liefert {angaben, teile, anhaenge} oder null.
+function exportDialog(art) {
   const d = aktuell.ergebnis, sl = aktuell.seite.slug;
   const gespeichert = speicher.lesen("export:" + sl, null);
   const tip = $("#tip");
   if (tip) tip.classList.remove("sichtbar");
+  const anhaenge = sitzung[sl + ":anhaenge"] ||= [];   // bleiben für diese Seite bis zum Neuladen
   return new Promise((fertig) => {
+    const angaben = angabenLesen();
+    const felder = ANGABEN.map(([k, t]) => {
+      const e = h("input", { type: "text", id: "ex-" + k, maxlength: "200", autocomplete: "off", value: angaben[k] });
+      e.value = angaben[k];
+      return [k, e, h("div", { class: "export-feld" }, h("label", { for: "ex-" + k }, t, " ", h("small", { text: "(optional)" })), e)];
+    });
+    const liste = h("ul", { class: "anhang-liste" });
+    const zeigen = () => {
+      liste.replaceChildren(...anhaenge.map((a, i) => h("li", {},
+        h("span", { class: "anhang-symbol", "aria-hidden": "true", text: BILD.test(a.name) ? "🖼" : /\.pdf$/i.test(a.name) ? "📄" : "📎" }),
+        h("span", { class: "anhang-name", text: a.name }), h("small", { text: groesseText(a.bytes.byteLength) }),
+        h("button", { class: "anhang-weg", type: "button", "aria-label": `${a.name} entfernen`, title: "Entfernen",
+          onclick: () => { anhaenge.splice(i, 1); zeigen(); } }, "×"))));
+      liste.hidden = !anhaenge.length;
+    };
+    const datei = h("input", { type: "file", multiple: true, hidden: true });
+    datei.addEventListener("change", async () => {
+      for (const f of datei.files) {
+        if (f.size > 25 * 1024 * 1024) { hinweis(`„${f.name}“ ist größer als 25 MB und wurde nicht hinzugefügt.`, true); continue; }
+        anhaenge.push({ name: f.name, bytes: await f.arrayBuffer() });
+      }
+      datei.value = "";
+      zeigen();
+    });
+    zeigen();
     const boxen = d.teile.map(([k, t]) => {
       const c = h("input", { type: "checkbox", value: k });
       c.checked = gespeichert ? gespeichert.includes(k) : true;
@@ -604,12 +640,23 @@ function exportAuswahl(art) {
     boxen.forEach((b) => b.firstChild.addEventListener("change", pruefen));
     los.addEventListener("click", () => {
       const teile = boxen.filter((b) => b.firstChild.checked).map((b) => b.firstChild.value);
+      const werte = Object.fromEntries(felder.map(([k, e]) => [k, e.value.trim()]));
       speicher.schreiben("export:" + sl, teile);
-      schliessen(teile);
+      speicher.schreiben("angaben", werte);
+      schliessen({ teile, angaben: werte, anhaenge: anhaenge.map((a) => ({ name: a.name, bytes: a.bytes.slice(0) })) });
     });
     dlg.append(
-      h("h2", { id: "export-titel", text: "Was soll exportiert werden?" }),
-      h("p", { class: "beschreibung", text: "Die Auswahl wird für diese Seite gemerkt." }),
+      h("h2", { id: "export-titel", text: `${art === "pdf" ? "PDF" : "Word"} exportieren` }),
+      h("h3", { class: "export-abschnitt", text: "Angaben" }),
+      h("div", { class: "export-felder" }, felder.map((f) => f[2])),
+      h("h3", { class: "export-abschnitt", text: "Bilder & Dateien" }),
+      h("p", { class: "beschreibung", text: art === "pdf"
+        ? "Bilder werden im Bericht eingefügt, PDF-Dateien hinten angehängt, andere Dateien in das PDF eingebettet."
+        : "Bilder werden im Bericht eingefügt. Andere Dateien werden nur aufgelistet (Word kann sie nicht einbetten – dafür den PDF-Export verwenden)." }),
+      liste,
+      h("button", { class: "knopf-klein", type: "button", onclick: () => datei.click() }, "+ Bilder oder Dateien hinzufügen"),
+      datei,
+      h("h3", { class: "export-abschnitt", text: "Inhalte" }),
       h("div", { class: "export-teile" }, boxen),
       h("div", { class: "export-knoepfe" },
         h("button", { class: "knopf-klein", type: "button", onclick: () => { boxen.forEach((b) => { b.firstChild.checked = true; }); pruefen(); } }, "Alle"),
@@ -621,23 +668,21 @@ function exportAuswahl(art) {
     document.body.append(dlg);
     pruefen();
     dlg.showModal();
+    felder[0][1].focus();
   });
 }
 
 async function exportieren(art) {
   const knopf = $(art === "pdf" ? "#export-pdf" : "#export-docx");
-  if (!knopf || knopf.disabled) return;
-  let teile = null;
-  if (aktuell.ergebnis && aktuell.ergebnis.export_auswahl) {
-    teile = await exportAuswahl(art);
-    if (!teile) return;
-  }
+  if (!knopf || knopf.disabled || !aktuell.ergebnis) return;
+  const wahl = await exportDialog(art);
+  if (!wahl) return;
   const alt = knopf.textContent;
   knopf.disabled = true;
   knopf.classList.add("laedt");
   knopf.textContent = "Wird erstellt …";
   try {
-    const { name, bytes } = await rufe("export", { art, projekt: $("#projekt").value.trim(), teile });
+    const { name, bytes } = await rufe("export", { art, teile: wahl.teile, ...wahl.angaben, anhaenge: wahl.anhaenge });
     const typ = art === "pdf" ? "application/pdf"
       : "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
     const url = URL.createObjectURL(new Blob([bytes], { type: typ }));
@@ -693,7 +738,7 @@ function werkseinstellung() {
 const FORMAT = "maschinenbau-rechner-einstellungen";
 
 function einstellungenSichern() {
-  const daten = { format: FORMAT, version: 1, projekt: $("#projekt").value, seiten: {} };
+  const daten = { format: FORMAT, version: 1, ...angabenLesen(), seiten: {} };
   META.seiten.forEach((seite, i) => {
     const sl = slug(seite.titel), eintrag = {};
     const werte = zustaende[i] || speicher.lesen("werte:" + sl, null);
@@ -703,7 +748,7 @@ function einstellungenSichern() {
     if (werte || std) daten.seiten[sl] = eintrag;
   });
   const url = URL.createObjectURL(new Blob([JSON.stringify(daten, null, 1)], { type: "application/json" }));
-  const a = h("a", { href: url, download: "engineering-center-einstellungen.json" });
+  const a = h("a", { href: url, download: "engineeringcenter-einstellungen.json" });
   document.body.append(a);
   a.click();
   a.remove();
@@ -725,7 +770,9 @@ async function einstellungenLaden(datei) {
     delete zustaende[i];
     anzahl++;
   });
-  if (typeof daten.projekt === "string") { $("#projekt").value = daten.projekt.slice(0, 200); speicher.schreiben("projekt", $("#projekt").value); }
+  const angaben = angabenLesen();
+  for (const [k] of ANGABEN) if (typeof daten[k] === "string") angaben[k] = daten[k].slice(0, 200);
+  speicher.schreiben("angaben", angaben);
   route();
   hinweis(`Einstellungen für ${anzahl} Seiten geladen.`);
 }
@@ -867,9 +914,6 @@ function starten() {
   for (const el of document.querySelectorAll("[data-copyright]")) el.textContent = META.copyright;
   tooltipEinrichten();
   navigationBauen();
-  const projekt = $("#projekt");
-  projekt.value = speicher.lesen("projekt", "");
-  projekt.addEventListener("input", () => speicher.schreiben("projekt", projekt.value));
   $("#sichern").addEventListener("click", einstellungenSichern);
   $("#laden-knopf").addEventListener("click", () => $("#laden-datei").click());
   $("#laden-datei").addEventListener("change", (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) einstellungenLaden(f); });

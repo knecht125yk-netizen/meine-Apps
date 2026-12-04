@@ -3,10 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Engineering Center</title>
+  <title>EngineeringCenter</title>
   <meta name="description" content="Festigkeitsberechnungen und Maschinenelemente mit vollständigem Rechenweg – direkt im Browser, ohne Installation.">
   <meta name="theme-color" content="#0f172a">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="apple-mobile-web-app-title" content="EngineeringCenter">
+  <meta name="application-name" content="EngineeringCenter">
   <link rel="stylesheet" href="katex/katex.min.css">
   <link rel="stylesheet" href="style.css">
   <script defer src="katex/katex.min.js"></script>
@@ -20,21 +25,19 @@
     <button id="menue" class="menue-knopf" type="button" aria-label="Menü öffnen">
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
     </button>
-    <span class="kopf-titel" data-name>Engineering Center</span>
+    <span class="kopf-titel" data-name>EngineeringCenter</span>
   </header>
 
   <aside class="seitenleiste">
     <div class="logo">
       <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><use href="icon.svg#zahnrad"/></svg>
       <div>
-        <strong data-name>Engineering Center</strong>
+        <strong data-name>EngineeringCenter</strong>
         <span>Maschinenbau · Fluidtechnik</span>
       </div>
     </div>
     <nav id="navigation" aria-label="Berechnungen"></nav>
     <div class="projekt">
-      <label for="projekt">Projekt / Bearbeiter</label>
-      <input id="projekt" type="text" placeholder="erscheint im Export" autocomplete="off">
       <div class="projekt-knoepfe">
         <button id="sichern" type="button" title="Alle Eingaben und eigenen Standards als Datei sichern – als Backup oder für einen anderen PC/Browser">Einstellungen sichern</button>
         <button id="laden-knopf" type="button" title="Gesicherte Einstellungen laden – auch aus der Desktop-App">Laden</button>
@@ -50,7 +53,7 @@
   <div id="laden" class="laden" role="status">
     <div class="laden-box">
       <svg class="laden-zahnrad" viewBox="0 0 32 32" width="56" height="56" aria-hidden="true"><use href="icon.svg#zahnrad"/></svg>
-      <strong>Engineering Center</strong>
+      <strong>EngineeringCenter</strong>
       <p id="lade-text">Wird gestartet …</p>
       <p id="lade-detail" class="lade-detail">Beim ersten Aufruf werden einmalig ca. 13 MB geladen, danach startet der Rechner deutlich schneller.</p>
     </div>
