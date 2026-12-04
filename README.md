@@ -4,7 +4,7 @@ Sammlung kleiner Programme. Jede App liegt in einem eigenen Ordner und hat dort 
 
 | App | Plattform | Kurzbeschreibung |
 |---|---|---|
-| [Engineering Center](maschinenbau-rechner/) | Windows (.exe) **und** Web (Browser, ohne Installation) | Biegung, Knickung, Zug/Druck, Torsion, Schub, Flächenpressung, von Mises, Schrauben, Wellen, Passfedern, Zahnräder, Pneumatik- und Hydraulikzylinder (Festo, SMC, Rexroth, Parker), Einheiten-Umrechnung, Profile, Werkstoffe. Formeln werden angezeigt, Export als PDF und Word |
+| [Engineering Center](maschinenbau-rechner/) | Windows (.exe) **und** Web (Browser, ohne Installation) | Biegung, Knickung, Zug/Druck, Torsion, Schub, Flächenpressung, von Mises, Schrauben, Wellen, Passfedern, Zahnräder, Pneumatik- und Hydraulikzylinder (Festo, SMC, Rexroth, Parker), Wälzlager, ISO-Passungen, Pressverband, Schweißnähte, Federn, Riemen-/Kettentrieb, Motorauslegung, Massenträgheit, Gewindetrieb, Rohrleitungen, Hydrospeicher, Auflagerkräfte, Träger mit mehreren Lasten, Schwerpunkt, Anschlagmittel, Schnittwerte, Blech biegen, Wärmeausdehnung, Profilgewichte, Flächen, Volumen & Masse von Körpern, Einheiten-Umrechnung, Profile, Werkstoffe. Formeln werden angezeigt, Export als PDF und Word |
 | [Kassenbuch & Rechnungen](kassenbuch/) | Windows (.exe) | Kleinunternehmer (§ 19 UStG): Kunden, Artikel, Angebote → Rechnungen, fortlaufende Nummern, Kassenbuch, Export als PDF, CSV und Excel |
 | [Programmsperre](programmsperre/) | Windows (.exe) | Sperrt ausgewählte Programme per PIN (nicht den PC), läuft im Infobereich, Autostart |
 | [To-Do-Widget](todo-widget/) | Windows (.exe) | Schwebendes Symbol mit ausklappbarer To-Do-Liste (Priorität, Fälligkeit) |

@@ -129,7 +129,96 @@ KONTEXT["einheiten-umrechnen"] = {
     "g": "Erdbeschleunigung", "f": "Umrechnungsfaktor der gewählten Einheit", "p": "Druck in Pascal",
     "p_ein": "eingegebener Druck", "p_bar": "Druck in bar", "p_N/mm^2": "Druck in N/mm² (= MPa)",
 }
+KONTEXT["auflagerkraefte-4-auflager"] = {
+    "a": "Auflagerabstand in x-Richtung (von A nach B)", "b": "Auflagerabstand in y-Richtung (von A nach D)",
+    "F": "Summe der Lasten", "F_i": "einzelne Last (Eigengewicht bzw. Zusatzlast)", "F_ges": "Gesamtlast (Summe aller Lasten)",
+    "x_i": "x-Lage der Last ab Auflager A", "y_i": "y-Lage der Last ab Auflager A",
+    "x_s": "x-Lage der Resultierenden (Lastschwerpunkt)", "y_s": "y-Lage der Resultierenden (Lastschwerpunkt)",
+    "e_x": "Ausmittigkeit der Resultierenden zur Rahmenmitte in x", "e_y": "Ausmittigkeit der Resultierenden zur Rahmenmitte in y",
+    "R_A": "Auflagerkraft A (links vorne, x = 0, y = 0)", "R_B": "Auflagerkraft B (rechts vorne, x = a, y = 0)",
+    "R_C": "Auflagerkraft C (rechts hinten, x = a, y = b)", "R_D": "Auflagerkraft D (links hinten, x = 0, y = b)",
+    "R_max": "größte Auflagerkraft", "R_zul": "zulässige Last je Auflager (z. B. Maschinenfuß)",
+    "M_x": "Momentensumme um die x-Achse", "M_y": "Momentensumme um die y-Achse", "S": "vorhandene Sicherheit der Auflager",
+}
+KONTEXT["flaechen"] = {
+    "A": "Fläche", "U": "Umfang", "U_a": "Umfang außen", "U_i": "Umfang innen",
+    "D": "Durchmesser (außen)", "d": "Innendurchmesser bzw. Schenkellänge (Trapez)", "r": "Radius",
+    "a": "Seite a (Länge, Grundseite, Kathete bzw. Seitenlänge)", "b": "Seite b (Breite, Kathete) bzw. Bogenlänge (Kreis)",
+    "c": "Seite c (Grundseite, oben beim Trapez, Hypotenuse)", "g": "Grundseite", "h": "Höhe",
+    "h_c": "Höhe auf die Seite c", "s": "halber Umfang (Heron), Wandstärke (Ring) bzw. Sehnenlänge",
+    "e": "Diagonale (Quadrat, Rechteck, Raute) bzw. Eckmaß (Sechskant)", "f": "Diagonale f (Raute)",
+    "m": "Mittellinie des Trapezes", "alpha": "Winkel α", "beta": "Winkel β bzw. Innenwinkel", "gamma": "Winkel γ",
+    "hat_alpha": "Winkel α im Bogenmaß (α · π / 180°)", "lambda": "Achsenverhältnis (a − b) / (a + b)",
+    "L": "Gesamtlänge des Langlochs", "B": "Breite des Langlochs", "l_m": "Mittenabstand der Rundungen",
+    "n": "Eckenzahl", "r_u": "Umkreisradius", "r_i": "Inkreisradius", "s_w": "Schlüsselweite SW",
+}
+KONTEXT["koerper-volumen-masse"] = {
+    "V": "Volumen", "V_i": "Innenvolumen (Füllmenge)", "O": "Oberfläche", "M": "Mantelfläche", "A": "Querschnittsfläche",
+    "D": "Durchmesser (außen bzw. groß)", "d": "Innendurchmesser, kleiner Durchmesser bzw. Schnurstärke",
+    "d_i": "Innendurchmesser des Rings", "a": "Länge bzw. Seite a", "b": "Breite bzw. Seite b",
+    "h": "Höhe bzw. Länge", "t": "Wandstärke", "s": "Mantellinie (Kegel) bzw. Wandstärke (Rohr)",
+    "e": "Raumdiagonale bzw. Eckmaß (Sechskant)", "h_a": "Höhe der Seitenfläche über a",
+    "h_b": "Höhe der Seitenfläche über b", "s_w": "Schlüsselweite SW", "rho": "Dichte des Werkstoffs",
+    "m": "Masse je Stück", "m_ges": "Gesamtmasse", "n": "Stückzahl",
+}
 KONTEXT["flaechentraegheitsmomente"] = {"b": "Breite bzw. Flanschbreite", "h": "Höhe", "e": "Schwerpunktabstand vom Steg"}
+
+KONTEXT["traeger-mit-mehreren-lasten"] = {
+    "L": "Trägerlänge", "x": "Laufkoordinate entlang des Trägers (von links)", "x_A": "Lage von Lager A",
+    "x_B": "Lage von Lager B", "x_C": "Lage von Lager C", "M": "Biegemoment an der Stelle x",
+    "w": "Durchbiegung an der Stelle x", "w_0B": "Durchbiegung an Lager B, wenn es entfernt wird (nur A und C tragen)",
+    "delta_BB": "Durchbiegung an B infolge einer Einheitskraft 1 N an B (Nachgiebigkeit)",
+}
+KONTEXT["schwerpunkt"] = {
+    "x_s": "Gesamtschwerpunkt in x", "y_s": "Gesamtschwerpunkt in y", "z_s": "Gesamtschwerpunkt in z",
+    "y_i": "y-Lage des Schwerpunkts von Teil i", "z_i": "z-Lage des Schwerpunkts von Teil i",
+}
+KONTEXT["anschlagmittel"] = {"M": "Neigungs-/Lastfaktor nach EN 818-4 (Tragfähigkeit Gehänge = M · WLL je Strang)",
+                             "W": "WLL: Tragfähigkeit (Working Load Limit) je Strang"}
+KONTEXT["waelzlager"] = {
+    "C": "dynamische Tragzahl (Katalog)", "C_0": "statische Tragzahl (Katalog)", "C_erf": "erforderliche dynamische Tragzahl",
+    "K": "Kugellager", "R": "Rollenlager", "L_10": "nominelle Lebensdauer in Mio. Umdrehungen (90 % Erlebenswahrscheinlichkeit)",
+    "L_10h": "nominelle Lebensdauer in Betriebsstunden", "L_herf": "geforderte Lebensdauer in Stunden",
+    "L_nm": "erweiterte modifizierte Lebensdauer (mit a1 und a_ISO)", "X_0": "Radialfaktor (statisch)",
+    "Y_0": "Axialfaktor (statisch)",
+}
+KONTEXT["passungen"] = {"N": "Nennmaß", "T_B": "Maßtoleranz der Bohrung (ES − EI)", "T_W": "Maßtoleranz der Welle (es − ei)",
+                        "T_P": "Passtoleranz = T_B + T_W"}
+KONTEXT["pressverband"] = {
+    "K": "Hilfsgröße aus Elastizität und Durchmesserverhältnissen von Nabe und Welle", "R": "gemittelte Rautiefe Rz",
+    "T": "Temperaturdifferenz zum Fügen (Nabe erwärmen)", "M_terf": "erforderliches Drehmoment",
+    "R_eA": "Streckgrenze Nabe (Außenteil)", "R_eI": "Streckgrenze Welle (Innenteil)", "U_max": "Höchstübermaß",
+    "U_min": "Mindestübermaß", "alpha_A": "Wärmeausdehnungskoeffizient der Nabe", "mu": "Haftbeiwert in der Fuge",
+}
+KONTEXT["schweissnaehte"] = {"W_w": "Widerstandsmoment der Nahtfläche", "gamma_M0": "Teilsicherheitsbeiwert Grundwerkstoff",
+                             "gamma_M2": "Teilsicherheitsbeiwert Schweißverbindung"}
+KONTEXT["federn"] = {"L": "Federlänge", "L_0": "unbelastete Länge", "L_c": "Blocklänge (alle Windungen liegen an)",
+                     "R": "Federrate (Kraft je mm Federweg)", "w": "Wickelverhältnis D/d"}
+KONTEXT["riemen-kettentrieb"] = {"L": "Riemenlänge (Wirklänge)", "M_1": "Drehmoment treibende Scheibe/Rad",
+                                 "M_2": "Drehmoment getriebene Scheibe/Rad", "X": "Gliederzahl (rechnerisch)",
+                                 "X_gew": "gewählte Gliederzahl (gerade Zahl)", "z_1": "Zähnezahl treibend",
+                                 "z_2": "Zähnezahl getrieben"}
+KONTEXT["motorauslegung"] = {"M_Mot": "Motormoment beim Beschleunigen", "M_Motst": "Motormoment bei konstanter Fahrt",
+                             "M_N": "Nennmoment des gewählten Motors", "M_R": "Moment an Rad bzw. Trommel",
+                             "mu": "Reibungs- bzw. Rollwiderstandszahl"}
+KONTEXT["massentraegheit-hochlauf"] = {
+    "J": "Massenträgheitsmoment des Körpers", "J_ges": "gesamtes Trägheitsmoment an der Motorwelle",
+    "J_red": "auf die Motorwelle reduziertes Trägheitsmoment (J / i²)", "J_zus": "Zusatzträgheit (Motor, Kupplung)",
+    "L": "Länge bzw. Dicke", "M_L": "Lastmoment an der Motorwelle", "M_Mot": "Motormoment im Hochlauf",
+    "omega": "Winkelgeschwindigkeit", "r": "Abstand der Punktmasse von der Drehachse", "rho": "Dichte",
+}
+KONTEXT["gewindetrieb"] = {
+    "C": "dynamische Tragzahl", "H_1": "Flankenüberdeckung (tragende Gewindetiefe)", "L_10": "Lebensdauer in Mio. Umdrehungen",
+    "L_h": "Lebensdauer in Stunden", "L_herf": "geforderte Lebensdauer in Stunden", "M": "Antriebsmoment",
+    "M_R": "Moment beim Rückdrehen", "M_S": "Spindelmoment", "mu": "Reibzahl im Gewinde", "rho": "Reibungswinkel",
+}
+KONTEXT["rohrleitungen"] = {"L": "Leitungslänge", "R": "Reynoldszahl Re", "rho": "Dichte des Mediums"}
+KONTEXT["schnittwerte"] = {"L": "Bearbeitungslänge", "M_c": "Schnittmoment am Bohrer", "z": "Zähnezahl des Fräsers"}
+KONTEXT["blech-biegen"] = {"L": "gestreckte Länge (Zuschnitt)", "r": "Innenbiegeradius"}
+KONTEXT["waermeausdehnung"] = {"L": "Länge bzw. Durchmesser", "L_1": "Länge bei T1", "L_2": "Länge bei T2",
+                               "T": "Temperatur", "T_1": "Temperatur vorher", "T_2": "Temperatur nachher",
+                               "alpha": "Längenausdehnungskoeffizient", "alpha_2": "Ausdehnungskoeffizient Vergleichswerkstoff"}
+KONTEXT["profile-bleche-gewicht"] = {"L": "Länge", "r": "Ausrundungsradius zwischen Steg und Flansch", "rho": "Dichte"}
 
 
 def schluessel(basis: str, index: str) -> str:
@@ -220,6 +309,29 @@ EINGABE_HILFE: Dict[str, str] = {
     "F": "Kraft, die der Zylinder bzw. die Zylinder zusammen aufbringen müssen.",
 }
 EINGABE_HILFE_KONTEXT: Dict[str, Dict[str, str]] = {
+    "auflagerkraefte-4-auflager": {
+        "annahme": "Steifer Rahmen: der Rahmen verformt sich nicht, alle Auflager federn gleich (Maschinen, "
+                   "verwindungssteife Grundrahmen). Weicher Rahmen: Lasten werden mit dem Hebelgesetz je Richtung "
+                   "auf die Ecken verteilt (verwindungsweiche Rahmen, Roste).",
+        "zug": "Normale Füße/Auflager können nur drücken. Erhält ein Auflager rechnerisch Zug, hebt es ab "
+               "– dann trägt der Rahmen auf drei Auflagern. Verankerte Auflager (Dübel, Schrauben) können Zug aufnehmen.",
+        "einheit": "Einheit für alle Lasten und Ergebnisse: kg (Masse, wird mit g = 9,81 m/s² umgerechnet), N oder kN.",
+        "a": "Abstand der Auflager in x-Richtung (A → B). Auflager A liegt im Ursprung (x = 0, y = 0).",
+        "b": "Abstand der Auflager in y-Richtung (A → D).",
+        "G": "Eigengewicht von Rahmen bzw. Maschine, wirkt im Schwerpunkt (x_G, y_G).",
+        "xG": "x-Lage des Schwerpunkts, gemessen ab Auflager A. Werte < 0 oder > a liegen außerhalb der Auflager.",
+        "yG": "y-Lage des Schwerpunkts, gemessen ab Auflager A.",
+        "anz": "Weitere Einzellasten (z. B. Aufbauten, Motor, Nutzlast) mit eigener Lage. Lage von Last 1 kann "
+               "auch per Klick in die Draufsicht gesetzt werden.",
+        "Rzul": "Zulässige Last je Auflager (z. B. Tragfähigkeit eines Maschinenfußes). 0 = keine Prüfung.",
+    },
+    "flaechen": {"form": "Form der Fläche. Die benötigten Maße werden darunter angezeigt."},
+    "koerper-volumen-masse": {
+        "form": "Form des Körpers. Die benötigten Maße werden darunter angezeigt.",
+        "dichte": "Werkstoff für die Masseberechnung. Für andere Werkstoffe „Eigene Dichte eingeben“ wählen.",
+        "rho": "Dichte in g/cm³ (= kg/dm³ = t/m³).",
+        "anzahl": "Stückzahl für die Gesamtmasse.",
+    },
     "zahnraeder": {"m": "Normalmodul mn nach DIN 780: Maß für die Zahngröße (Teilkreis-Ø = m · z bei Geradverzahnung).",
                    "beta": "Schrägungswinkel β: 0° = Geradverzahnung, üblich 8–20° bei Schrägverzahnung.",
                    "P": "Übertragene Leistung in kW.", "n1": "Drehzahl des Ritzels (kleineres Rad)."},
@@ -241,6 +353,72 @@ EINGABE_HILFE_KONTEXT: Dict[str, Dict[str, str]] = {
 
 
 _NUR_ZYLINDER = {"n", "Q", "r", "g", "reihe", "p", "F"}   # Schlüssel mit anderer Bedeutung auf anderen Seiten
+
+
+EINGABE_HILFE_KONTEXT.update({
+    "traeger-mit-mehreren-lasten": {
+        "lagerung": "Zwei Lager: Einfeldträger, Lager dürfen auch innen liegen (Kragarme). Drei Lager: Durchlaufträger "
+                    "(statisch unbestimmt, gerechnet mit gleicher Biegesteifigkeit über die ganze Länge).",
+        "xA": "Abstand von Lager A zum linken Trägerende.", "q": "Gleichmäßig verteilte Last über die ganze Länge, "
+        "z. B. Eigengewicht (IPE 200 ≈ 0,22 N/mm).",
+        "anz": "Anzahl der Einzellasten. Lasten nach unten positiv eingeben.",
+    },
+    "schwerpunkt": {"anz": "Anzahl der Teile. Bohrungen oder Ausschnitte mit negativer Masse bzw. Fläche eingeben."},
+    "anschlagmittel": {
+        "n": "Anzahl der Stränge. Bei 3 und 4 Strängen rechnet EN 818-4 mit höchstens 3 tragenden Strängen, "
+             "weil sich die Last nie genau gleich verteilt.",
+        "beta": "Winkel jedes Strangs zur Senkrechten. Über 60° ist das Anschlagen nicht zulässig.",
+        "wll": "Tragfähigkeit eines einzelnen Strangs laut Kennzeichnung (Anhänger). 0 = nur Kräfte berechnen.",
+    },
+    "waelzlager": {
+        "e": "Grenzwert e aus dem Lagerkatalog (Kegelrollen-/Schrägkugellager). Bei Rillenkugellagern wird e aus Fa/C0 ermittelt.",
+        "Y": "Axialfaktor Y aus dem Lagerkatalog für Fa/Fr > e.",
+        "aiso": "Lebensdauerbeiwert für Schmierung und Sauberkeit (Herstellerdiagramm). 1 = Normalbedingungen; "
+                "gute Schmierung und Sauberkeit ergeben Werte bis über 10, Verschmutzung unter 0,5.",
+        "zuv": "90 % ist der Katalogstandard (L10). Höhere Zuverlässigkeit verkürzt die rechnerische Lebensdauer (Faktor a1).",
+    },
+    "passungen": {"art": "Empfohlene Passungen nach Einsatzzweck – oder „Bohrung und Welle frei wählen“ für freie Wahl der Toleranzklassen.",
+                  "d": "Nennmaß bis 500 mm (Gültigkeitsbereich der Tabellen)."},
+    "pressverband": {
+        "uquelle": "Übermaß aus einer ISO-Passung berechnen oder Mindest-/Höchstübermaß direkt eingeben.",
+        "DiI": "Bohrung der Hohlwelle; 0 für eine Vollwelle.", "mu": "Haftbeiwert: Stahl/Stahl trocken, Längspressverband "
+        "≈ 0,07–0,1; Querpressverband (geschrumpft) ≈ 0,12–0,2.",
+        "Mt": "Drehmoment, das sicher übertragen werden soll. 0 = keine Prüfung.",
+        "Sr": "Erforderliche Rutschsicherheit, üblich 1,5–2.",
+    },
+    "schweissnaehte": {
+        "a": "Kehlnaht: Höhe des eingeschriebenen gleichschenkligen Dreiecks. Stumpfnaht: Blechdicke (durchgeschweißt).",
+        "l": "Wirksame Länge einer Naht (ohne Endkrater). Bei Doppelnähten ist es die Länge jeder einzelnen Naht.",
+        "Mb": "Biegemoment um die Nahtachse quer zur Nahtlänge.",
+    },
+    "federn": {"D": "Mittlerer Windungsdurchmesser = Außendurchmesser − d.", "n": "Anzahl der federnden Windungen "
+               "(ohne die angelegten Endwindungen).", "F0": "Innere Vorspannkraft der Zugfeder (Datenblatt); erst "
+               "darüber beginnt die Feder sich zu dehnen."},
+    "riemen-kettentrieb": {"a": "Gewünschter Achsabstand. Bei Zahnriemen und Ketten wird er auf eine ganze Zahn-/Gliederzahl angepasst."},
+    "motorauslegung": {
+        "i": "Übersetzung des Getriebes. 0 = aus Motordrehzahl und Abtriebsdrehzahl berechnen.",
+        "Sf": "Zuschlag auf die berechnete Leistung für Reserve und Betriebsart (üblich 1,1–1,5).",
+        "s": "Verfahrweg für das Bewegungsprofil (Beschleunigen – Konstantfahrt – Bremsen). 0 = ohne.",
+        "mu": "Fahrantrieb auf Schiene ≈ 0,005–0,01; Gummirad ≈ 0,02–0,03; Förderband ≈ 0,03–0,05.",
+    },
+    "massentraegheit-hochlauf": {"i": "Übersetzung zwischen Motor und Last (Motordrehzahl / Lastdrehzahl).",
+                                 "Jz": "Trägheitsmoment von Motorläufer, Kupplung und Bremse (Datenblatt).",
+                                 "ML": "Lastmoment während des Hochlaufs, bezogen auf die Motorwelle."},
+    "gewindetrieb": {"mu": "Reibzahl Stahl/Bronze geschmiert ≈ 0,08–0,12; Stahl/Kunststoff ≈ 0,1–0,15.",
+                     "m": "Tragende Länge der Mutter.", "pzul": "Zulässige Flächenpressung: Bronze ≈ 10–15 N/mm², "
+                     "Kunststoff ≈ 2–5 N/mm², Grauguss ≈ 5–7 N/mm²."},
+    "rohrleitungen": {"zeta": "Summe der Widerstandsbeiwerte aller Bögen, Verschraubungen, Ventile usw.",
+                      "art": "Richtwert für die Strömungsgeschwindigkeit, aus dem der empfohlene Durchmesser folgt."},
+    "hydrospeicher": {"z": "Isotherm bei langsamem Laden/Entladen (über ca. 3 min), adiabat bei schnellen Vorgängen.",
+                      "f": "Vorfülldruck bezogen auf den minimalen Betriebsdruck, üblich 0,9."},
+    "schnittwerte": {"vc": "0 = Richtwert aus der Tabelle für Werkstoff und Schneidstoff verwenden.",
+                     "f": "Drehen/Bohren: Vorschub je Umdrehung. Fräsen: Vorschub je Zahn fz.",
+                     "D": "Drehen: Werkstückdurchmesser. Fräsen/Bohren: Werkzeugdurchmesser."},
+    "blech-biegen": {"beta": "Öffnungswinkel zwischen den Schenkeln: 90° = rechtwinklige Kante, 180° wäre flach.",
+                     "a": "Schenkellänge als Außenmaß (bis zur Schnittlinie der Außenkanten)."},
+    "waermeausdehnung": {"L": "Ausgangslänge oder -durchmesser bei der Temperatur T1."},
+    "profile-bleche-gewicht": {"g": "Profilgröße nach Norm (IPE/HEA/HEB: EN 10365, UPN: DIN 1026)."},
+})
 
 
 def eingabe_hilfe(kontext: str, key: str) -> str:

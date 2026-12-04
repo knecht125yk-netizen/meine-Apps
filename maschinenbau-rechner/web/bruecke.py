@@ -17,8 +17,8 @@ from mbrechner.export import verfuegbare_teile
 from mbrechner.legende import eingabe_hilfe, markiert
 from mbrechner.profile import MASSE
 from mbrechner.rechnung import fmt
-from mbrechner.seiten import (Auswahl, GRUPPEN, Material, Profil, Zahl, optionen, sichtbarkeit, seiten, slug,
-                              werte_umwandeln)
+from mbrechner.seiten import (Auswahl, GRUPPEN, Material, Profil, Zahl, beschriftungen, optionen, sichtbarkeit, seiten,
+                              slug, werte_umwandeln)
 from mbrechner.werkstoffe import WERKSTOFFE
 
 SEITEN = seiten()
@@ -86,12 +86,13 @@ def rechne(index: int, roh_json: str) -> str:
     roh = json.loads(roh_json)
     sichtbar = sichtbarkeit(seite, roh)   # Bedingungen hängen nur von Auswahl-/Zahlwerten ab
     angebote = optionen(seite, roh)
+    texte = beschriftungen(seite, roh)
     try:
         r = seite.rechne(werte_umwandeln(seite, roh))
     except (ValueError, ZeroDivisionError, KeyError) as e:
         _letzte["rechnung"] = None
         return json.dumps({"ok": False, "fehler": str(e) or "Ungültige Eingabe", "sichtbar": sichtbar,
-                           "optionen": angebote},
+                           "optionen": angebote, "beschriftungen": texte},
                           ensure_ascii=False)
     _letzte["rechnung"] = r
 
@@ -103,6 +104,7 @@ def rechne(index: int, roh_json: str) -> str:
         "ok": True,
         "sichtbar": sichtbar,
         "optionen": angebote,
+        "beschriftungen": texte,
         "kennwerte": [list(k) for k in r.kennwerte],
         "rechenweg_zu": r.rechenweg_zu,
         "export_auswahl": r.export_auswahl,

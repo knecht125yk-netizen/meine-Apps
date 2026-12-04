@@ -9,9 +9,12 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence
 
 from . import formeln as fm
+from . import antrieb, elemente as el, fluid, werkstatt as ws
+from . import geometrie as geo
+from . import statik
 from .profile import PROFILE, berechne as profil_berechnen
-from .rechnung import Rechnung
-from .werkstoffe import werkstoff
+from .rechnung import Rechnung, fmt
+from .werkstoffe import WERKSTOFFE, werkstoff
 
 # ---------------------------------------------------------------------------
 # Parameter-Beschreibungen
@@ -29,6 +32,9 @@ class Zahl:
     nachkomma: int = 1
     log: bool = False
     sichtbar: Optional[Callable[[dict], bool]] = None
+    # Bezeichnung/Einheit, die von anderen Eingaben abhängen (z. B. Maße je Form, Lasteinheit)
+    label_von: Optional[Callable[[dict], str]] = None
+    einheit_von: Optional[Callable[[dict], str]] = None
 
 
 @dataclass
@@ -106,6 +112,125 @@ def _zylinder_rechnen(medium: str, w: dict):
     zusatz = {"Q_lmin": w["Q"]} if medium == "Hydraulik" else {"spiele_min": w["n"]}
     return fm.zylinder(medium, w["p"], D, d, w["hub"], w["F"], w["r"], w["eta"], w["S"],
                        baureihe=w["reihe"], **zusatz)
+
+
+def _auflager_params() -> list:
+    E = lambda w: w["einheit"]
+    lasten = lambda i: (lambda w: w["anz"] != "keine" and int(w["anz"]) >= i)
+    params = [
+        Auswahl("annahme", "Rahmen", statik.ANNAHMEN),
+        Auswahl("zug", "Auflager", statik.ZUG),
+        Auswahl("einheit", "Einheit der Lasten", list(statik.LAST_EINHEITEN), "kg"),
+        Zahl("a", "Auflagerabstand a (x)", "mm", 1200, 1, 50000, 0, log=True),
+        Zahl("b", "Auflagerabstand b (y)", "mm", 800, 1, 50000, 0, log=True),
+        Zahl("G", "Eigengewicht G", "kg", 400, 0, 1e7, 1, einheit_von=E),
+        Zahl("xG", "Schwerpunkt G: x", "mm", 600, -50000, 50000, 0),
+        Zahl("yG", "Schwerpunkt G: y", "mm", 400, -50000, 50000, 0),
+        Auswahl("anz", "Anzahl Zusatzlasten", ["keine", "1", "2", "3"], "1"),
+    ]
+    for i, (F, x, y) in enumerate([(200, 950, 300), (150, 300, 600), (100, 600, 650)], 1):
+        params += [
+            Zahl(f"F{i}", f"Last {i}: F{i}", "kg", F, -1e7, 1e7, 1, sichtbar=lasten(i), einheit_von=E),
+            Zahl(f"x{i}", f"Last {i}: Lage x{i}", "mm", x, -50000, 50000, 0, sichtbar=lasten(i)),
+            Zahl(f"y{i}", f"Last {i}: Lage y{i}", "mm", y, -50000, 50000, 0, sichtbar=lasten(i)),
+        ]
+    params.append(Zahl("Rzul", "zul. Last je Auflager", "kg", 0, 0, 1e7, 1, einheit_von=E))
+    return params
+
+
+def _auflager_rechnen(w: dict):
+    n = 0 if w["anz"] == "keine" else int(w["anz"])
+    lasten = [("Eigengewicht G", w["G"], w["xG"], w["yG"])]
+    lasten += [(f"Last {i}", w[f"F{i}"], w[f"x{i}"], w[f"y{i}"]) for i in range(1, n + 1)]
+    r = statik.vier_punkte(w["a"], w["b"], lasten, w["annahme"], w["zug"], w["einheit"], w["Rzul"])
+    r.plot["ziel"] = {"x": "x1", "y": "y1", "name": "Last 1"} if n else {"x": "xG", "y": "yG", "name": "Eigengewicht G"}
+    return r
+
+
+_FLAECHEN_STD = {"D": 100, "d": 60, "a": 100, "b": 60, "c": 80, "h": 50, "r": 50, "alpha": 90, "n": 6, "sw": 24}
+_KOERPER_STD = {"D": 60, "d": 40, "a": 200, "b": 100, "h": 200, "t": 5, "sw": 24}
+
+
+def _form_zahl(key, std, formen):
+    return Zahl(key, f"Maß {key}", "°" if key == "alpha" else ("" if key == "n" else "mm"), std,
+                3 if key == "n" else (0.1 if key == "alpha" else 0.01),
+                100 if key == "n" else (360 if key == "alpha" else 1e6),
+                0 if key == "n" else 1, log=key not in ("n", "alpha"),
+                sichtbar=lambda w: key in formen[w["form"]],
+                label_von=lambda w: formen[w["form"]].get(key, key))
+
+
+def _flaechen_params() -> list:
+    return [Auswahl("form", "Form", list(geo.FLAECHEN), "Kreis")] + [
+        _form_zahl(k, v, geo.FLAECHEN) for k, v in _FLAECHEN_STD.items()]
+
+
+def _koerper_params() -> list:
+    return [Auswahl("form", "Körper", list(geo.KOERPER))] + [
+        _form_zahl(k, v, geo.KOERPER) for k, v in _KOERPER_STD.items()] + [
+        Auswahl("dichte", "Werkstoff (Dichte)", list(geo.DICHTEN)),
+        Zahl("rho", "Dichte ρ", "g/cm³", 7.85, 0.01, 25, 3, sichtbar=lambda w: w["dichte"] == geo.EIGENE_DICHTE),
+        Zahl("anzahl", "Stückzahl n", "", 1, 1, 100000, 0, log=True),
+    ]
+
+
+def _lasten_params(n_max=4, std=((5000, 500), (3000, 1500), (2000, 2200), (1000, 2600))):
+    sicht = lambda i: (lambda w: w["anz"] != "keine" and int(w["anz"]) >= i)
+    out = [Auswahl("anz", "Anzahl Einzellasten", ["keine"] + [str(i) for i in range(1, n_max + 1)], "2")]
+    for i, (F, x) in enumerate(std[:n_max], 1):
+        out += [Zahl(f"F{i}", f"Einzellast F{i}", "N", F, -1e7, 1e7, 0, sichtbar=sicht(i)),
+                Zahl(f"x{i}", f"Lage x{i}", "mm", x, 0, 100000, 0, sichtbar=sicht(i))]
+    return out
+
+
+def _traeger_rechnen(w):
+    n = 0 if w["anz"] == "keine" else int(w["anz"])
+    lasten = [(w[f"F{i}"], w[f"x{i}"]) for i in range(1, n + 1)]
+    return statik.traeger(w["L"], w["lagerung"], w["xA"], w["xB"], w["xC"], w["q"], lasten, w["querschnitt"],
+                          w["werkstoff"], w["S"])
+
+
+def _schwerpunkt_params():
+    sicht = lambda i: (lambda w: int(w["anz"]) >= i)
+    std = [(120, 0, 0, 0), (40, 600, 200, 300), (25, 900, 500, 150), (10, 300, 600, 500), (5, 100, 100, 800), (5, 700, 700, 100)]
+    out = [Auswahl("anz", "Anzahl Teile", [str(i) for i in range(2, 7)], "3")]
+    for i, (m, x, y, z) in enumerate(std, 1):
+        v = sicht(i) if i > 2 else None
+        out += [Zahl(f"m{i}", f"Teil {i}: Masse", "kg", m, -1e6, 1e6, 2, sichtbar=v),
+                Zahl(f"x{i}", f"Teil {i}: x", "mm", x, -1e5, 1e5, 0, sichtbar=v),
+                Zahl(f"y{i}", f"Teil {i}: y", "mm", y, -1e5, 1e5, 0, sichtbar=v),
+                Zahl(f"z{i}", f"Teil {i}: z", "mm", z, -1e5, 1e5, 0, sichtbar=v)]
+    return out
+
+
+def _passung_von(w):
+    if w["art"] == el.EIGENE_KLASSEN:
+        return w["bohrung"], w["welle"]
+    return w["art"].split(" ")[0].split("/")
+
+
+_WST = [w.name for w in WERKSTOFFE]
+_PASSUNG_AUSWAHL = [f"{k} – {v.split(' – ')[0]}" for k, v in el.EMPFOHLEN.items()] + [el.EIGENE_KLASSEN]
+
+
+def _pressverband_rechnen(w):
+    from .werkstoffe import werkstoff
+    wa, wi = werkstoff(w["wa"]), werkstoff(w["wi"])
+    if w["uquelle"] == "Übermaß aus ISO-Passung":
+        B, W = w["passung"].split("/")
+        ES, EI = el.bohrung_abmasse(w["DF"], B)
+        es, ei = el.welle_abmasse(w["DF"], W)
+        umin, umax, q = ei - ES, es - EI, w["passung"]
+        if umin <= 0:
+            raise ValueError(f"Die Passung {q} ergibt bei Ø{fmt(w['DF'])} kein sicheres Übermaß (U_min = {fmt(umin)} µm).")
+    else:
+        umin, umax, q = w["Umin"], w["Umax"], ""
+    return el.pressverband(w["DF"], w["DaA"], w["DiI"], w["lF"], umin, umax, wa.E, wa.nu, wa.Re, wi.E, wi.nu, wi.Re,
+                           w["mu"], w["RzA"], w["RzI"], 11.5e-6 if wa.E > 150000 else 23e-6, w["Mt"], w["Sr"], q)
+
+
+def _profil_vorhanden(w):
+    return w["art"] in ws.REIHEN
 
 
 def _roh():
@@ -222,6 +347,231 @@ def _roh():
             Zahl("g", "Erdbeschleunigung g", "m/s²", 9.81, 9.7, 9.9, 5,
                  sichtbar=lambda w: w["art"] == fm.UMRECHNUNG_ARTEN[0]),
         ], lambda w: fm.umrechnung(w["art"], w["wert"], w["ek"], w["ep"], w["g"])),
+        ("Auflagerkräfte (4 Auflager)", "Rahmen, Maschine oder Platte auf vier Füßen: Auflagerkräfte aus "
+                                        "Eigengewicht und Zusatzlasten – mit Abheben und Kippen.",
+         _auflager_params(), _auflager_rechnen),
+        ("Träger mit mehreren Lasten", "Einfeldträger mit Kragarm oder Durchlaufträger über drei Lager: bis zu vier "
+                                        "Einzellasten und Streckenlast, Querkraft, Moment und Biegelinie.", [
+            Zahl("L", "Trägerlänge L", "mm", 3000, 10, 100000, 0, log=True),
+            Auswahl("lagerung", "Lagerung", statik.LAGERUNGEN),
+            Zahl("xA", "Lager A bei x", "mm", 0, 0, 100000, 0),
+            Zahl("xB", "Lager B bei x", "mm", 2000, 0, 100000, 0),
+            Zahl("xC", "Lager C bei x", "mm", 3000, 0, 100000, 0, sichtbar=lambda w: w["lagerung"] == statik.LAGERUNGEN[1]),
+            Zahl("q", "Streckenlast q (ganze Länge)", "N/mm", 0.3, 0, 1000, 2),
+        ] + _lasten_params() + [Profil(std="I-Profil"), Material(), Zahl("S", "erf. Sicherheit S", "", 1.5, 1, 10, 2)],
+         _traeger_rechnen),
+        ("Schwerpunkt", "Gesamtschwerpunkt und Gesamtmasse aus bis zu sechs Teilen (Massen oder Flächen).",
+         _schwerpunkt_params(), lambda w: statik.schwerpunkt(
+             [(f"Teil {i}", w[f"m{i}"], w[f"x{i}"], w[f"y{i}"], w[f"z{i}"]) for i in range(1, int(w["anz"]) + 1)])),
+        ("Anschlagmittel", "Seil-, Ketten- und Hebebandkräfte bei 1 bis 4 Strängen und Neigungswinkel, "
+                           "erforderliche Tragfähigkeit (EN 818-4 / EN 1492).", [
+            Zahl("m", "Lastmasse m", "kg", 2000, 1, 1e6, 0, log=True),
+            Auswahl("n", "Anzahl Stränge", statik.STRAENGE, "2 Stränge"),
+            Zahl("beta", "Neigungswinkel β zur Senkrechten", "°", 45, 0, 60, 0, sichtbar=lambda w: w["n"] != "1 Strang"),
+            Zahl("wll", "Tragfähigkeit je Strang WLL (0 = ohne)", "kg", 0, 0, 1e6, 0),
+        ], lambda w: statik.anschlag(w["m"], w["n"], w["beta"], w["wll"])),
+        ("Wälzlager", "Nominelle und erweiterte Lebensdauer (DIN ISO 281), äquivalente Belastung, statische "
+                      "Tragsicherheit und erforderliche Tragzahl.", [
+            Auswahl("art", "Lagerart", el.LAGERARTEN),
+            Zahl("C", "dynamische Tragzahl C", "kN", 14, 0.1, 10000, 2, log=True),
+            Zahl("C0", "statische Tragzahl C0", "kN", 7.8, 0.1, 20000, 2, log=True),
+            Zahl("Fr", "Radialkraft Fr", "kN", 2, 0, 5000, 3),
+            Zahl("Fa", "Axialkraft Fa", "kN", 0.5, 0, 5000, 3),
+            Zahl("e", "Grenzwert e (Katalog)", "", 0.37, 0.05, 2, 2, sichtbar=lambda w: w["art"] in el.LAGERARTEN[1:2] + el.LAGERARTEN[3:5]),
+            Zahl("Y", "Axialfaktor Y (Katalog)", "", 1.6, 0.3, 5, 2, sichtbar=lambda w: w["art"] in el.LAGERARTEN[1:2] + el.LAGERARTEN[3:5]),
+            Zahl("n", "Drehzahl n", "1/min", 1500, 1, 50000, 0, log=True),
+            Zahl("L", "geforderte Lebensdauer", "h", 20000, 100, 500000, 0, log=True),
+            Auswahl("zuv", "Erlebenswahrscheinlichkeit", list(el.ZUVERLAESSIGKEIT)),
+            Zahl("aiso", "Lebensdauerbeiwert a_ISO", "", 1.0, 0.1, 50, 2, log=True),
+            Zahl("s0", "erf. statische Sicherheit s0", "", 1.0, 0.5, 10, 2),
+        ], lambda w: el.waelzlager(w["art"], w["C"], w["C0"], w["Fr"], w["Fa"], w["n"], w["L"], w["zuv"], w["e"], w["Y"],
+                                   w["aiso"], w["s0"])),
+        ("Passungen", "ISO-Passungen nach ISO 286: Abmaße, Grenzmaße, Spiel bzw. Übermaß – empfohlene Passungen "
+                      "oder Bohrung und Welle frei wählbar.", [
+            Zahl("d", "Nennmaß", "mm", 25, 1, 500, 1, log=True),
+            Auswahl("art", "Passung", _PASSUNG_AUSWAHL, "H7/k6 – Übergang (meist Spiel)"),
+            Auswahl("bohrung", "Bohrung", el.BOHRUNGEN, "H7", sichtbar=lambda w: w["art"] == el.EIGENE_KLASSEN),
+            Auswahl("welle", "Welle", el.WELLEN, "g6", sichtbar=lambda w: w["art"] == el.EIGENE_KLASSEN),
+        ], lambda w: el.passung(w["d"], *_passung_von(w))),
+        ("Pressverband", "Zylindrischer Pressverband (DIN 7190, elastisch): Fugendruck, übertragbares Moment, "
+                         "Spannungen in Welle und Nabe, Fügetemperatur.", [
+            Zahl("DF", "Fugendurchmesser D_F", "mm", 40, 2, 1000, 1, log=True),
+            Zahl("DaA", "Außendurchmesser Nabe D_aA", "mm", 80, 3, 2000, 1, log=True),
+            Zahl("DiI", "Innendurchmesser Welle (0 = voll)", "mm", 0, 0, 900, 1),
+            Zahl("lF", "Fugenlänge l_F", "mm", 40, 1, 2000, 1, log=True),
+            Auswahl("uquelle", "Übermaß", ["Übermaß aus ISO-Passung", "Übermaß direkt eingeben"]),
+            Auswahl("passung", "Passung", ["H7/s6", "H7/r6", "H7/p6"],
+                    sichtbar=lambda w: w["uquelle"] == "Übermaß aus ISO-Passung"),
+            Zahl("Umin", "Mindestübermaß", "µm", 20, 0, 2000, 0, sichtbar=lambda w: w["uquelle"] != "Übermaß aus ISO-Passung"),
+            Zahl("Umax", "Höchstübermaß", "µm", 60, 0, 3000, 0, sichtbar=lambda w: w["uquelle"] != "Übermaß aus ISO-Passung"),
+            Auswahl("wa", "Werkstoff Nabe", _WST, "S355J2"), Auswahl("wi", "Werkstoff Welle", _WST, "C45E (vergütet)"),
+            Zahl("mu", "Haftbeiwert μ", "", 0.12, 0.03, 0.4, 2),
+            Zahl("RzA", "Rauheit Nabe Rz", "µm", 6.3, 0.4, 40, 1),
+            Zahl("RzI", "Rauheit Welle Rz", "µm", 4, 0.4, 40, 1),
+            Zahl("Mt", "erforderliches Drehmoment (0 = ohne)", "N·m", 200, 0, 1e6, 0),
+            Zahl("Sr", "erf. Rutschsicherheit", "", 1.5, 1, 10, 2),
+        ], _pressverband_rechnen),
+        ("Schweißnähte", "Kehl- und Stumpfnähte unter Normalkraft, Querkraft und Biegung – vereinfachter Nachweis "
+                         "nach EN 1993-1-8.", [
+            Auswahl("art", "Nahtart", el.NAHTARTEN),
+            Zahl("a", "Nahtdicke a", "mm", 4, 1, 50, 1),
+            Zahl("l", "Nahtlänge l (je Naht)", "mm", 100, 5, 5000, 0, log=True),
+            Zahl("FN", "Normalkraft F_N", "N", 20000, -1e7, 1e7, 0),
+            Zahl("FQ", "Querkraft F_Q", "N", 15000, -1e7, 1e7, 0),
+            Zahl("Mb", "Biegemoment M_b", "N·m", 500, -1e6, 1e6, 0),
+            Auswahl("stahl", "Stahlsorte", list(el.SCHWEISS_STAHL)),
+            Zahl("gM2", "Teilsicherheitsbeiwert γM2", "", 1.25, 1, 3, 2),
+        ], lambda w: el.schweissnaht(w["art"], w["a"], w["l"], w["FN"], w["FQ"], w["Mb"], w["stahl"], w["gM2"])),
+        ("Federn", "Zylindrische Druck- und Zugfedern (EN 13906-1): Federrate, Kraft, Schubspannung, Blocklänge "
+                   "und Federkennlinie.", [
+            Auswahl("art", "Federart", el.FEDERARTEN),
+            Zahl("d", "Drahtdurchmesser d", "mm", 2, 0.1, 30, 2, log=True),
+            Zahl("D", "mittlerer Windungs-Ø D", "mm", 16, 1, 300, 1, log=True),
+            Zahl("n", "federnde Windungen n", "", 8, 1, 100, 1, log=True),
+            Zahl("L0", "unbelastete Länge L0", "mm", 60, 2, 2000, 1, log=True),
+            Zahl("s", "Federweg s", "mm", 15, 0, 1000, 1),
+            Zahl("F0", "innere Vorspannkraft F0", "N", 5, 0, 10000, 1, sichtbar=lambda w: w["art"] == "Zugfeder"),
+        ], lambda w: el.feder(w["art"], w["d"], w["D"], w["n"], w["L0"], w["s"], w["F0"])),
+        ("Riemen- & Kettentrieb", "Keilriemen, Zahnriemen und Rollenketten: Übersetzung, Länge bzw. Gliederzahl, "
+                                  "Achsabstand, Umschlingung, Kräfte.", [
+            Auswahl("art", "Art", el.ZUGMITTEL),
+            Zahl("P", "Leistung P", "kW", 3, 0.01, 2000, 2, log=True),
+            Zahl("n1", "Drehzahl treibend n1", "1/min", 1450, 1, 20000, 0, log=True),
+            Zahl("a", "Achsabstand a", "mm", 400, 10, 10000, 0, log=True),
+            Zahl("d1", "Wirk-Ø treibend d1", "mm", 100, 10, 3000, 0, log=True, sichtbar=lambda w: w["art"] == el.ZUGMITTEL[0]),
+            Zahl("d2", "Wirk-Ø getrieben d2", "mm", 200, 10, 3000, 0, log=True, sichtbar=lambda w: w["art"] == el.ZUGMITTEL[0]),
+            Zahl("z1", "Zähnezahl treibend z1", "", 19, 8, 150, 0, sichtbar=lambda w: w["art"] != el.ZUGMITTEL[0]),
+            Zahl("z2", "Zähnezahl getrieben z2", "", 38, 8, 300, 0, sichtbar=lambda w: w["art"] != el.ZUGMITTEL[0]),
+            Auswahl("kette", "Kette", list(el.KETTEN), "10B (5/8″, p = 15,875)", sichtbar=lambda w: w["art"] == "Rollenkette"),
+            Zahl("p", "Teilung Zahnriemen p", "mm", 8, 2, 30, 2, sichtbar=lambda w: w["art"] == "Zahnriemen"),
+        ], lambda w: el.zugmittel(w["art"], w["P"], w["n1"], w["a"], w["d1"], w["d2"], int(round(w["z1"])), int(round(w["z2"])),
+                                  el.KETTEN[w["kette"]] if w["art"] == "Rollenkette" else w["p"])),
+        ("Motorauslegung", "Leistung, Drehmoment und Getriebeübersetzung für Hubwerke, Fahrantriebe und Förderbänder "
+                           "– mit Motorvorschlag aus der IEC-Reihe und Bewegungsprofil.", [
+            Auswahl("art", "Antrieb", antrieb.ANTRIEBSARTEN),
+            Zahl("m", "bewegte Masse m", "kg", 1000, 0.1, 1e6, 1, log=True),
+            Zahl("v", "Geschwindigkeit v", "m/s", 0.5, 0.001, 20, 3, log=True),
+            Zahl("ta", "Beschleunigungszeit t_a", "s", 1, 0.05, 60, 2, log=True),
+            Zahl("D", "Rad-/Trommel-Ø D", "mm", 200, 10, 3000, 0, log=True),
+            Zahl("mu", "Reibungs-/Rollwiderstandszahl μ", "", 0.02, 0, 1, 3, sichtbar=lambda w: not w["art"].startswith("Hub")),
+            Zahl("alpha", "Steigung α", "°", 0, 0, 89, 1, sichtbar=lambda w: not w["art"].startswith("Hub")),
+            Zahl("eta", "Gesamtwirkungsgrad η", "", 0.85, 0.3, 1, 2),
+            Zahl("nmot", "Motordrehzahl", "1/min", 1450, 100, 6000, 0),
+            Zahl("i", "Getriebe i (0 = berechnen)", "", 0, 0, 1000, 2),
+            Zahl("Sf", "Leistungszuschlag", "", 1.2, 1, 3, 2),
+            Zahl("s", "Verfahrweg (0 = ohne)", "m", 0, 0, 10000, 2),
+        ], lambda w: antrieb.motor(w["art"], w["m"], w["v"], w["ta"], w["D"], w["eta"], w["i"], w["mu"], w["alpha"],
+                                   w["nmot"], w["Sf"], w["s"])),
+        ("Massenträgheit & Hochlauf", "Massenträgheitsmoment von Zylinder, Rohr, Kugel, Quader, reduziert über ein "
+                                      "Getriebe, kinetische Energie und Hochlaufzeit.", [
+            Auswahl("form", "Körper", antrieb.TRAEG_FORMEN),
+            Zahl("D", "Durchmesser D (Punktmasse: 2·Radius)", "mm", 300, 1, 10000, 0, log=True),
+            Zahl("d", "Innen-Ø d bzw. Dicke", "mm", 100, 0.1, 10000, 1, log=True,
+                 sichtbar=lambda w: w["form"] in antrieb.TRAEG_FORMEN[1:2] + antrieb.TRAEG_FORMEN[3:4]),
+            Zahl("L", "Länge L", "mm", 50, 0.1, 20000, 1, log=True,
+                 sichtbar=lambda w: w["form"] in antrieb.TRAEG_FORMEN[:2] + antrieb.TRAEG_FORMEN[3:4]),
+            Zahl("b", "Breite b", "mm", 100, 0.1, 20000, 1, log=True, sichtbar=lambda w: w["form"] == antrieb.TRAEG_FORMEN[3]),
+            Zahl("mp", "Masse", "kg", 10, 0.001, 1e6, 3, log=True, sichtbar=lambda w: w["form"] == antrieb.TRAEG_FORMEN[4]),
+            Zahl("rho", "Dichte ρ", "g/cm³", 7.85, 0.1, 25, 2, sichtbar=lambda w: w["form"] != antrieb.TRAEG_FORMEN[4]),
+            Zahl("i", "Getriebeübersetzung i", "", 10, 1, 1000, 2, log=True),
+            Zahl("Jz", "Zusatz-Trägheit (Motor)", "kg·m²", 0.005, 0, 100, 4),
+            Zahl("nL", "Drehzahl der Last", "1/min", 145, 1, 30000, 0, log=True),
+            Zahl("MM", "Motormoment (Hochlauf)", "N·m", 20, 0.01, 1e5, 2, log=True),
+            Zahl("ML", "Lastmoment an der Motorwelle", "N·m", 5, 0, 1e5, 2),
+        ], lambda w: antrieb.traegheit(w["form"], w["D"], w["d"], w["L"], w["b"], w["rho"], w["mp"], w["Jz"], w["i"],
+                                       w["nL"], w["MM"], w["ML"])),
+        ("Gewindetrieb", "Trapezgewindespindel und Kugelgewindetrieb: Antriebsmoment, Wirkungsgrad, Selbsthemmung, "
+                         "Flächenpressung bzw. Lebensdauer.", [
+            Auswahl("art", "Art", antrieb.SPINDELARTEN),
+            Zahl("F", "Axialkraft F", "N", 5000, 1, 1e7, 0, log=True),
+            Zahl("v", "Verfahrgeschwindigkeit v", "mm/s", 20, 0.01, 5000, 2, log=True),
+            Auswahl("g", "Gewinde", list(antrieb.TRAPEZ), "Tr 20×4", sichtbar=lambda w: w["art"].startswith("Trapez")),
+            Zahl("mu", "Reibzahl μ", "", 0.1, 0.01, 0.5, 3, sichtbar=lambda w: w["art"].startswith("Trapez")),
+            Zahl("m", "Mutterlänge", "mm", 30, 2, 1000, 0, sichtbar=lambda w: w["art"].startswith("Trapez")),
+            Zahl("pzul", "zul. Flächenpressung", "N/mm²", 10, 1, 100, 1, sichtbar=lambda w: w["art"].startswith("Trapez")),
+            Zahl("dk", "Nenn-Ø Kugelgewinde", "mm", 20, 4, 200, 0, sichtbar=lambda w: not w["art"].startswith("Trapez")),
+            Zahl("Pk", "Steigung P", "mm", 5, 1, 100, 1, sichtbar=lambda w: not w["art"].startswith("Trapez")),
+            Zahl("etak", "Wirkungsgrad η", "", 0.9, 0.5, 0.99, 2, sichtbar=lambda w: not w["art"].startswith("Trapez")),
+            Zahl("Ck", "dyn. Tragzahl C", "kN", 12, 0.5, 2000, 1, log=True, sichtbar=lambda w: not w["art"].startswith("Trapez")),
+            Zahl("Lk", "geforderte Lebensdauer", "h", 10000, 100, 200000, 0, log=True, sichtbar=lambda w: not w["art"].startswith("Trapez")),
+        ], lambda w: antrieb.gewindetrieb(w["art"], w["F"], w["v"], w["g"], w["mu"], w["m"], w["pzul"], w["dk"], w["Pk"],
+                                          w["etak"], w["Ck"], w["Lk"])),
+        ("Rohrleitungen", "Hydraulik- und Wasserleitungen: Strömungsgeschwindigkeit, Reynoldszahl, Druckverlust und "
+                          "empfohlener Innendurchmesser.", [
+            Zahl("Q", "Volumenstrom Q", "l/min", 40, 0.1, 10000, 1, log=True),
+            Zahl("d", "Innendurchmesser d", "mm", 12, 1, 1000, 1, log=True),
+            Zahl("L", "Leitungslänge L", "m", 5, 0.1, 10000, 1, log=True),
+            Auswahl("medium", "Medium", list(fluid.MEDIEN)),
+            Zahl("nu", "kinematische Viskosität ν", "mm²/s", 46, 0.1, 5000, 1, log=True,
+                 sichtbar=lambda w: w["medium"] == "Eigene Werte eingeben"),
+            Zahl("rho", "Dichte ρ", "kg/m³", 870, 500, 2000, 0, sichtbar=lambda w: w["medium"] == "Eigene Werte eingeben"),
+            Auswahl("k", "Leitung (Rauheit)", list(fluid.ROHR_RAUHEIT), "Hydraulikschlauch (k = 0,02 mm)"),
+            Zahl("zeta", "Summe Einzelwiderstände Σζ", "", 2, 0, 200, 1),
+            Auswahl("art", "Leitungsart (Richtwert v)", list(fluid.LEITUNGEN)),
+        ], lambda w: fluid.rohrleitung(w["Q"], w["d"], w["L"], w["medium"], w["nu"], w["rho"], w["k"], w["zeta"], w["art"])),
+        ("Hydrospeicher", "Blasen- und Membranspeicher: erforderliches Volumen aus Nutzvolumen und Drücken, "
+                          "isotherm oder adiabat.", [
+            Zahl("p1", "minimaler Betriebsdruck p1", "bar", 100, 1, 1000, 0, log=True),
+            Zahl("p2", "maximaler Betriebsdruck p2", "bar", 180, 1, 1000, 0, log=True),
+            Zahl("dV", "Nutzvolumen ΔV", "l", 1.5, 0.01, 500, 2, log=True),
+            Auswahl("z", "Zustandsänderung", fluid.ZUSTAND),
+            Zahl("f", "Vorfüllfaktor p0/p1", "", 0.9, 0.3, 0.97, 2),
+        ], lambda w: fluid.hydrospeicher(w["p1"], w["p2"], w["dV"], w["z"], w["f"])),
+        ("Schnittwerte", "Drehen, Fräsen, Bohren: Drehzahl, Vorschubgeschwindigkeit, Zeitspanvolumen, Schnittkraft "
+                         "und Leistung – mit Richtwerten je Werkstoff.", [
+            Auswahl("verf", "Verfahren", ws.VERFAHREN),
+            Auswahl("wst", "Werkstoff", list(ws.ZERSPAN)),
+            Auswahl("ss", "Schneidstoff", ws.SCHNEIDSTOFFE),
+            Zahl("D", "Durchmesser D", "mm", 50, 0.5, 2000, 1, log=True),
+            Zahl("vc", "Schnittgeschwindigkeit (0 = Richtwert)", "m/min", 0, 0, 2000, 0),
+            Zahl("f", "Vorschub f bzw. fz", "mm", 0.2, 0.005, 3, 3, log=True),
+            Zahl("z", "Zähnezahl z", "", 4, 1, 50, 0, sichtbar=lambda w: w["verf"] == "Fräsen"),
+            Zahl("ap", "Schnitttiefe ap", "mm", 2, 0.05, 50, 2, sichtbar=lambda w: w["verf"] != "Bohren"),
+            Zahl("ae", "Arbeitseingriff ae", "mm", 20, 0.1, 500, 1, sichtbar=lambda w: w["verf"] == "Fräsen"),
+            Zahl("L", "Bearbeitungslänge L", "mm", 100, 1, 10000, 0, log=True),
+            Zahl("eta", "Wirkungsgrad Maschine η", "", 0.8, 0.4, 1, 2),
+        ], lambda w: ws.schnittwerte(w["verf"], w["wst"], w["ss"], w["D"], w["vc"], w["f"], int(round(w["z"])), w["ap"],
+                                     w["ae"], w["L"], w["eta"])),
+        ("Blech biegen", "Gestreckte Länge (Zuschnitt) von Biegeteilen nach DIN 6935 mit Ausgleichswert und k-Faktor.", [
+            Auswahl("form", "Biegeteil", ws.BIEGEFORMEN),
+            Zahl("t", "Blechdicke s", "mm", 2, 0.1, 50, 2, log=True),
+            Zahl("r", "Innenradius r", "mm", 2, 0, 500, 1),
+            Zahl("beta", "Öffnungswinkel β (90° = rechtwinklig)", "°", 90, 1, 179, 0),
+            Zahl("a", "Schenkel a (außen)", "mm", 50, 1, 10000, 1, log=True),
+            Zahl("b", "Schenkel b (außen)", "mm", 30, 1, 10000, 1, log=True),
+            Zahl("c", "Schenkel c (außen)", "mm", 50, 1, 10000, 1, log=True, sichtbar=lambda w: w["form"] != ws.BIEGEFORMEN[0]),
+        ], lambda w: ws.blech_biegen(w["form"], w["t"], w["r"], w["beta"], w["a"], w["b"], w["c"])),
+        ("Wärmeausdehnung", "Längen- und Durchmesseränderung bei Temperaturänderung, Wärmespannung und Vergleich "
+                            "zweier Werkstoffe.", [
+            Auswahl("w1", "Werkstoff", list(ws.AUSDEHNUNG)),
+            Zahl("L", "Länge bzw. Durchmesser", "mm", 1000, 0.1, 1e6, 1, log=True),
+            Zahl("T1", "Temperatur vorher T1", "°C", 20, -200, 1000, 1),
+            Zahl("T2", "Temperatur nachher T2", "°C", 80, -200, 1000, 1),
+            Auswahl("w2", "Vergleich mit", ["kein Vergleich"] + list(ws.AUSDEHNUNG), "kein Vergleich"),
+        ], lambda w: ws.waermeausdehnung(w["w1"], w["L"], w["T1"], w["T2"], werkstoff2=w["w2"])),
+        ("Profile & Bleche (Gewicht)", "Metergewicht und Masse von IPE, HEA, HEB, UPN, Flach-, Rund-, Vierkantstahl, "
+                                       "Rohren, Winkeln und Blechen – mit Querschnittswerten.", [
+            Auswahl("art", "Profil", ws.PROFILARTEN),
+            Auswahl("g", "Größe", [g for a in ws.REIHEN for g in ws.profil_groessen(a)], "IPE 200",
+                    sichtbar=_profil_vorhanden, optionen_von=lambda w: ws.profil_groessen(w["art"]) or ["IPE 200"]),
+            Zahl("a", "Maß a", "mm", 50, 0.5, 10000, 1, log=True, sichtbar=lambda w: not _profil_vorhanden(w),
+                 label_von=lambda w: {"Rundstahl": "Durchmesser d", "Rundrohr": "Außendurchmesser D",
+                                      "Blech / Platte": "Länge a"}.get(w["art"], "Breite / Schenkel a")),
+            Zahl("b", "Maß b", "mm", 30, 0.5, 10000, 1, log=True,
+                 sichtbar=lambda w: w["art"] in ("Vierkant-/Rechteckrohr", "Blech / Platte"),
+                 label_von=lambda w: "Breite b"),
+            Zahl("t", "Dicke t", "mm", 5, 0.1, 500, 2, log=True,
+                 sichtbar=lambda w: w["art"] in ("Flachstahl", "Rundrohr", "Vierkant-/Rechteckrohr", "Winkel gleichschenklig", "Blech / Platte"),
+                 label_von=lambda w: "Wandstärke t" if "rohr" in w["art"] else "Dicke t"),
+            Zahl("L", "Länge L", "m", 6, 0.01, 100, 2, sichtbar=lambda w: w["art"] != "Blech / Platte"),
+            Zahl("n", "Stückzahl", "", 1, 1, 100000, 0, log=True),
+            Auswahl("rho", "Werkstoff", list(ws.DICHTE_STAHL)),
+        ], lambda w: ws.profil_gewicht(w["art"], w["g"], w["a"], w["b"], w["t"], w["L"], int(round(w["n"])), w["rho"])),
+        ("Flächen", "Fläche, Umfang und weitere Maße von Kreis, Ring, Rechteck, Dreieck, Trapez, Ellipse, "
+                    "Langloch, Sechskant und mehr.", _flaechen_params(), lambda w: geo.flaeche(w["form"], w)),
+        ("Körper (Volumen & Masse)", "Volumen, Oberfläche und Gewicht von Rundstab, Rohr, Platte, Vierkantrohr, "
+                                     "Kugel, Kegel, O-Ring und mehr – für viele Werkstoffe.", _koerper_params(),
+         lambda w: geo.koerper(w["form"], w, w["dichte"], w["rho"], int(round(w["anzahl"])))),
         ("Sicherheitsnachweis", "Allgemeiner Nachweis: vorhandene Spannung gegen Werkstoffkennwert.", [
             Zahl("s", "vorhandene Spannung σ", "N/mm²", 120, 0.1, 2000, 1, log=True),
             Auswahl("g", "Grenzwert", fm.GRENZEN), Material(),
@@ -237,8 +587,13 @@ def _roh():
 GRUPPEN = {
     "Grundbeanspruchungen": ["Zug / Druck", "Biegung", "Torsion", "Schub / Abscheren", "Flächenpressung"],
     "Festigkeit & Stabilität": ["Knickung", "Vergleichsspannung", "Sicherheitsnachweis"],
-    "Maschinenelemente": ["Schrauben", "Wellen", "Passfedern", "Zahnräder"],
-    "Fluidtechnik": ["Pneumatikzylinder", "Hydraulikzylinder"],
+    "Statik": ["Auflagerkräfte (4 Auflager)", "Träger mit mehreren Lasten", "Schwerpunkt", "Anschlagmittel"],
+    "Maschinenelemente": ["Schrauben", "Wellen", "Passfedern", "Zahnräder", "Wälzlager", "Passungen", "Pressverband",
+                          "Schweißnähte", "Federn", "Riemen- & Kettentrieb"],
+    "Antriebstechnik": ["Motorauslegung", "Massenträgheit & Hochlauf", "Gewindetrieb"],
+    "Fluidtechnik": ["Pneumatikzylinder", "Hydraulikzylinder", "Rohrleitungen", "Hydrospeicher"],
+    "Werkstatt": ["Schnittwerte", "Blech biegen", "Wärmeausdehnung", "Profile & Bleche (Gewicht)"],
+    "Geometrie": ["Flächen", "Körper (Volumen & Masse)"],
     "Hilfsmittel": ["Einheiten umrechnen"],
     "Querschnitte & Werkstoffe": ["Flächenträgheitsmomente"],
 }
@@ -312,3 +667,13 @@ def optionen(seite: Seite, werte: dict) -> Dict[str, List[str]]:
 
 def sichtbarkeit(seite: Seite, werte: dict) -> Dict[str, bool]:
     return {p.key: bool(p.sichtbar(werte)) if p.sichtbar else True for p in seite.params}
+
+
+def beschriftungen(seite: Seite, werte: dict) -> Dict[str, dict]:
+    """Bezeichnungen und Einheiten der Zahlenfelder, die von anderen Eingaben abhängen."""
+    out = {}
+    for p in seite.params:
+        if isinstance(p, Zahl) and (p.label_von or p.einheit_von):
+            out[p.key] = {"label": p.label_von(werte) if p.label_von else p.label,
+                          "einheit": p.einheit_von(werte) if p.einheit_von else p.einheit}
+    return out

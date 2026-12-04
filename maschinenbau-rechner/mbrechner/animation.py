@@ -224,9 +224,7 @@ class DiagrammAnsicht(QWidget):
         if erg.isError():
             return None
         klick = erg.property("klick")
-        klick = None if klick.isNull() or klick.isUndefined() else {
-            "typ": klick.property("typ").toString(), "key": klick.property("key").toString(),
-            "wert": klick.property("wert").toString()}
+        klick = None if klick.isNull() or klick.isUndefined() else klick.toVariant()
         return (erg.property("svg").toString(), erg.property("W").toNumber(), erg.property("H").toNumber(),
                 erg.property("cursor").toString(), klick)
 

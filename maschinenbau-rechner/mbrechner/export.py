@@ -193,7 +193,10 @@ def als_pdf(r: Rechnung, pfad: str, projekt: str = "", teile: Optional[Iterable[
             elemente.append(ueberschrift("Diagramm / Skizze"))
             w, h = _bildgroesse(png)
             b = 165 * mm
-            elemente.append(Image(io.BytesIO(png), width=b, height=b * h / w))
+            hoehe = b * h / w
+            if hoehe > 150 * mm:   # hohe Skizzen (z. B. lange Stäbe) auf die Seite begrenzen
+                b, hoehe = b * 150 * mm / hoehe, 150 * mm
+            elemente.append(Image(io.BytesIO(png), width=b, height=hoehe))
 
     if "hinweise" in teile and r.hinweise:
         elemente.append(ueberschrift("Hinweise"))
@@ -394,7 +397,11 @@ def als_docx(r: Rechnung, pfad: str, projekt: str = "", teile: Optional[Iterable
         png = diagramm_png(r.plot)
         if png:
             ueberschrift("Diagramm / Skizze")
-            doc.add_picture(io.BytesIO(png), width=Cm(16))
+            w, h = _bildgroesse(png)
+            if 16 * h / w > 15:   # hohe Skizzen auf die Seite begrenzen
+                doc.add_picture(io.BytesIO(png), height=Cm(15))
+            else:
+                doc.add_picture(io.BytesIO(png), width=Cm(16))
             doc.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
 
     if "hinweise" in teile and r.hinweise:

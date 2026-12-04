@@ -90,6 +90,7 @@ def zeichne(plot: dict, fig: Figure):
         "biegung": _biegung, "knickung": _knickung, "torsion": _torsion,
         "querschnitt": _querschnitt, "stab": _stab, "pressung": _pressung,
         "mohr": _mohr, "balken": _balken, "passfeder": _passfeder, "zahnrad": _zahnrad, "zylinder": _zylinder,
+        "skizze": _skizze, "auflager": _auflager, "verlauf": _verlauf,
     }.get(typ)
     if fn:
         fn(plot, fig)
@@ -430,3 +431,137 @@ def _zylinder(p, fig):
     ax2.set_title(f"Anzahl je Baugröße für {p['F_erf']:,.0f} N".replace(",", "."), fontsize=9)
     ax2.tick_params(axis="x", labelsize=7, rotation=60)
     ax2.grid(alpha=0.6, axis="y")
+
+
+# ---------------------------------------------------------------------------
+# Geometrie-Skizzen und Auflagerkräfte
+# ---------------------------------------------------------------------------
+
+def _ton_farbe(ton):
+    """Helligkeit 0 … 1 → Blauton (dunkel → hell)."""
+    a, b = (29, 78, 216), (219, 234, 254)
+    return tuple((a[k] + (b[k] - a[k]) * max(0.0, min(1.0, ton))) / 255 for k in range(3))
+
+
+def _mass_zeichnen(ax, m, skala):
+    (x1, y1), (x2, y2) = m["von"], m["bis"]
+    lg = math.hypot(x2 - x1, y2 - y1) or 1
+    nx, ny = -(y2 - y1) / lg, (x2 - x1) / lg
+    a = m["abstand"]
+    p1, p2 = (x1 + nx * a, y1 + ny * a), (x2 + nx * a, y2 + ny * a)
+    if abs(a) > 1e-9:
+        ue = math.copysign(skala * 0.02, a)
+        for (x, y), (px, py) in (((x1, y1), p1), ((x2, y2), p2)):
+            ax.plot([x, px + nx * ue], [y, py + ny * ue], color=GRAU, lw=0.6)
+    ax.annotate("", xy=p2, xytext=p1, arrowprops=dict(arrowstyle="<|-|>", color=FARBEN["text"], lw=0.9,
+                                                       shrinkA=0, shrinkB=0, mutation_scale=8))
+    s = 1 if a >= 0 else -1
+    if abs(a) < 1e-9:
+        s = 1
+    ax.text((p1[0] + p2[0]) / 2 + nx * skala * 0.035 * s, (p1[1] + p2[1]) / 2 + ny * skala * 0.035 * s, m["text"],
+            ha="center", va="center", fontsize=8, color=FARBEN["text"],
+            bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.85))
+
+
+def _skizze(p, fig):
+    from matplotlib.path import Path
+    from matplotlib.patches import PathPatch
+    ax = fig.add_subplot(1, 1, 1)
+    alle = [pt for f in p["flaechen"] for pf in f["pfade"] for pt in pf] + [pt for l in p["linien"] for pt in l]
+    alle += [pt for m in p["masse"] for pt in (m["von"], m["bis"])]
+    xs, ys = [q[0] for q in alle], [q[1] for q in alle]
+    skala = max(max(xs) - min(xs), max(ys) - min(ys)) or 1
+    for f in p["flaechen"]:
+        verts, codes = [], []
+        for pf in f["pfade"]:
+            verts += list(pf) + [pf[0]]
+            codes += [Path.MOVETO] + [Path.LINETO] * (len(pf) - 1) + [Path.CLOSEPOLY]
+        farbe = _ton_farbe(f["ton"])
+        ax.add_patch(PathPatch(Path(verts, codes), facecolor=farbe, edgecolor=BLAU if f.get("rand") else farbe,
+                               lw=1.8 if f.get("rand") else 0.3, alpha=0.55 if f.get("rand") else 1.0))
+    for l in p["hilfs"]:
+        ax.plot([q[0] for q in l], [q[1] for q in l], color=ROT, lw=0.7, ls="-.")
+    for l in p["verdeckt"]:
+        ax.plot([q[0] for q in l], [q[1] for q in l], color=GRAU, lw=0.8, ls=(0, (4, 3)))
+    for l in p["linien"]:
+        ax.plot([q[0] for q in l], [q[1] for q in l], color=FARBEN["akzent_dunkel"], lw=1.6)
+    for m in p["masse"]:
+        _mass_zeichnen(ax, m, skala)
+    for pt in p["punkte"]:
+        ax.text(pt["p"][0], pt["p"][1], " " + pt["text"], fontsize=8, color=FARBEN["text"], va="bottom")
+    ax.set_xlim(min(xs) - skala * 0.12, max(xs) + skala * 0.12)
+    ax.set_ylim(min(ys) - skala * 0.12, max(ys) + skala * 0.12)
+    ax.set_aspect("equal")
+    ax.axis("off")
+    ax.set_title(p.get("titel", ""), fontsize=9)
+
+
+def _auflager(p, fig):
+    a, b, R, E = p["a"], p["b"], p["R"], p["einheit"]
+    ax = fig.add_subplot(1, 2, 1)
+    xs = [0, a] + [l["x"] for l in p["lasten"]]
+    ys = [0, b] + [l["y"] for l in p["lasten"]]
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    rand = max(x1 - x0, y1 - y0) * 0.08
+    ax.add_patch(Rectangle((x0 - rand, y0 - rand), x1 - x0 + 2 * rand, y1 - y0 + 2 * rand,
+                           facecolor="#f1f5f9", edgecolor="#cbd5e1", lw=1))
+    ax.add_patch(Rectangle((0, 0), a, b, facecolor="none", edgecolor=GRAU, lw=0.8, ls="--"))
+    rmax = max(abs(v) for v in R) or 1
+    for (x, y), n, v in zip([(0, 0), (a, 0), (a, b), (0, b)], "ABCD", R):
+        farbe = ROT if v < -1e-9 else (GRAU if n == p.get("abgehoben") else GRUEN)
+        ax.add_patch(Circle((x, y), max(a, b) * (0.02 + 0.05 * abs(v) / rmax), color=farbe, alpha=0.8))
+        ax.text(x, y - max(a, b) * 0.1 if y == 0 else y + max(a, b) * 0.1, f"{n}: {v:.4g} {E}".replace(".", ","),
+                ha="center", va="center", fontsize=8, fontweight="bold")
+    for l in p["lasten"]:
+        ax.plot(l["x"], l["y"], marker="v", color=ORANGE, ms=9)
+        ax.text(l["x"], l["y"] + max(a, b) * 0.035, l["name"], ha="center", fontsize=7)
+    ax.plot(p["xs"], p["ys"], marker="x", color=FARBEN["text"], ms=9, mew=2)
+    ax.set_aspect("equal")
+    ax.set_xlim(x0 - 3 * rand, x1 + 3 * rand)
+    ax.set_ylim(y0 - 3 * rand, y1 + 3 * rand)
+    ax.set_xlabel("x in mm")
+    ax.set_ylabel("y in mm")
+    ax.set_title("Draufsicht (× = Resultierende)", fontsize=9)
+    ax2 = fig.add_subplot(1, 2, 2)
+    farben = [ROT if v < 0 else GRUEN for v in R]
+    ax2.bar(list("ABCD"), R, color=farben)
+    ax2.axhline(0, color=GRAU, lw=0.8)
+    for i, v in enumerate(R):
+        ax2.text(i, v, f"{v:.4g}".replace(".", ","), ha="center", va="bottom" if v >= 0 else "top", fontsize=8)
+    ax2.set_ylabel(f"Auflagerkraft in {E}")
+    ax2.set_title("Auflagerkräfte", fontsize=9)
+    ax2.grid(alpha=0.6, axis="y")
+
+
+PALETTE = ["#2563eb", "#f59e0b", "#16a34a", "#dc2626", "#64748b", "#7c3aed"]
+
+
+def _verlauf(p, fig):
+    felder = p["felder"]
+    axes = fig.subplots(len(felder), 1, sharex=True, squeeze=False)[:, 0]
+    for ax, f in zip(axes, felder):
+        for i, k in enumerate(f["kurven"]):
+            farbe = PALETTE[(k.get("farbe") if k.get("farbe") is not None else i) % len(PALETTE)]
+            xs = [x for x, y in zip(k["x"], k["y"]) if y is not None]
+            ys = [y for y in k["y"] if y is not None]
+            ax.plot(xs, ys, color=farbe, lw=1.8, ls="--" if k.get("gestrichelt") else "-", label=k["name"])
+            if f.get("fuellen") and i == 0:
+                ax.fill_between(xs, ys, 0, color=farbe, alpha=0.12)
+        if f.get("grenze") is not None:
+            ax.axhline(f["grenze"], color=ROT, ls="--", lw=1)
+        if f.get("log"):
+            ax.set_yscale("log")
+        for mk in p.get("marken", []):
+            ax.axvline(mk["x"], color=GRAU, ls=":", lw=0.8)
+        for pt in [q for q in p.get("punkte", []) if q.get("feld", 0) == felder.index(f)]:
+            ax.plot(pt["x"], pt["y"], "o", color=ROT)
+            if pt.get("text"):
+                ax.annotate(pt["text"], (pt["x"], pt["y"]), textcoords="offset points", xytext=(6, 6), fontsize=7, color=ROT)
+        ax.set_title(f.get("titel", ""), fontsize=9, loc="left")
+        ax.set_ylabel(f.get("einheit", ""))
+        ax.grid(alpha=0.6)
+        if len(f["kurven"]) > 1:
+            ax.legend(fontsize=7)
+    axes[-1].set_xlabel(p.get("xlabel", ""))
+    if p.get("titel"):
+        fig.suptitle(p["titel"], fontsize=10, fontweight="bold")
