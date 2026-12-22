@@ -6,6 +6,7 @@ Sammlung kleiner Programme. Jede App liegt in einem eigenen Ordner und hat dort 
 |---|---|---|
 | [EngineeringCenter](maschinenbau-rechner/) | Windows (.exe) **und** Web (Browser, ohne Installation) | Biegung, Knickung, Zug/Druck, Torsion, Schub, Flächenpressung, von Mises, Schrauben, Wellen, Passfedern, Zahnräder, Pneumatik- und Hydraulikzylinder (Festo, SMC, Rexroth, Parker), Wälzlager, ISO-Passungen, Pressverband, Schweißnähte, Federn, Riemen-/Kettentrieb, Motorauslegung, Massenträgheit, Gewindetrieb, Rohrleitungen, Hydrospeicher, Auflagerkräfte, Träger mit mehreren Lasten, Schwerpunkt, Anschlagmittel, Schnittwerte, Blech biegen, Wärmeausdehnung, Profilgewichte, Flächen, Volumen & Masse von Körpern, Einheiten-Umrechnung, Profile, Werkstoffe. Formeln werden angezeigt, Export als PDF und Word |
 | [TechHub](techhub/) | Web (Browser, ohne Installation) | Nachschlagewerk für die Konstruktion: Regel-, Fein- und Zollgewinde, Durchgangs- und Sacklöcher, Schlüsselweiten, Anziehmomente, Passungen ISO 286, Allgemeintoleranzen, Oberflächen, Form & Lage, Werkstoffkennwerte (inkl. 3D-Druck), Härteverfahren, Beschichtungen, Passfedern, Sicherungsringe, Zeichnungsnormen, Schweißsymbole, Einheiten |
+| [Teile-Übersicht](teile-uebersicht/) | Web-App / PWA (PC mit Chrome oder Edge) | CAD-Teile im eigenen Ordner durchsuchen, mit Stichwörtern versehen und kurz benennen, mit Vorschaubildern und Favoriten |
 | [Kassenbuch & Rechnungen](kassenbuch/) | Windows (.exe) | Kleinunternehmer (§ 19 UStG): Kunden, Artikel, Angebote → Rechnungen, fortlaufende Nummern, Kassenbuch, Export als PDF, CSV und Excel |
 | [Programmsperre](programmsperre/) | Windows (.exe) | Sperrt ausgewählte Programme per PIN (nicht den PC), läuft im Infobereich, Autostart |
 | [To-Do-Widget](todo-widget/) | Windows (.exe) | Schwebendes Symbol mit ausklappbarer To-Do-Liste (Priorität, Fälligkeit) |
@@ -28,6 +29,7 @@ Der Workflow `.github/workflows/pages.yml` testet die Web-Apps und veröffentlic
 | `https://knecht125yk-netizen.github.io/meine-Apps/` | Startseite mit Links |
 | `…/meine-Apps/maschinenbau-rechner/` | EngineeringCenter im Browser |
 | `…/meine-Apps/techhub/` | TechHub |
+| `…/meine-Apps/teile-uebersicht/` | Teile-Übersicht |
 | `…/meine-Apps/trainings-app/` | Trainings-App |
 
 **Einmalig einrichten:** im Repository unter **Settings → Pages → Build and deployment → Source** „**GitHub Actions**“ auswählen. Danach wird bei jeder Änderung im Standard-Branch automatisch neu veröffentlicht (oder manuell unter *Actions → Web-Apps testen & veröffentlichen → Run workflow*).

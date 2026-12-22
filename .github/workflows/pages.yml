@@ -6,10 +6,11 @@ on:
       - "trainings-app/**"
       - "maschinenbau-rechner/**"
       - "techhub/**"
+      - "teile-uebersicht/**"
       - ".github/pages/**"
       - ".github/workflows/pages.yml"
   pull_request:
-    paths: ["trainings-app/**", "maschinenbau-rechner/**", "techhub/**"]
+    paths: ["trainings-app/**", "maschinenbau-rechner/**", "techhub/**", "teile-uebersicht/**"]
   workflow_dispatch:
 
 permissions:
@@ -60,6 +61,7 @@ jobs:
           cp -r trainings-app _site/trainings-app
           rm -rf _site/trainings-app/tests
           cp -r techhub _site/techhub
+          cp -r teile-uebersicht _site/teile-uebersicht
           python maschinenbau-rechner/web/bauen.py _site/maschinenbau-rechner
       - uses: actions/upload-pages-artifact@v3
         with:
