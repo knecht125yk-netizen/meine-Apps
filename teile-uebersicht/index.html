@@ -23,7 +23,7 @@ input,select,textarea{background:var(--card);border:1px solid var(--line);border
 main,header{max-width:1240px;margin:auto;padding:16px}
 header{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 h1{font-size:20px;margin:0;margin-right:auto}h2{font-size:20px;margin:0 0 12px;overflow-wrap:anywhere}
-#start{max-width:640px;margin:6vh auto;padding:0 16px}#start h1{font-size:32px;line-height:1.15;margin-bottom:12px}
+#start{max-width:640px;min-height:80vh;margin:6vh auto;padding:0 16px}#start h1{font-size:32px;line-height:1.15;margin-bottom:12px}
 #start .row{margin:22px 0}.row{display:flex;gap:10px;flex-wrap:wrap}
 .mut{color:var(--mut);font-size:14px}
 .msg{background:var(--warnbg);color:var(--warn);padding:10px 14px;border-radius:6px;margin:0 0 12px}
@@ -57,6 +57,7 @@ dialog .pic{border-radius:6px;max-height:280px;width:100%;margin-bottom:10px}
 <section id="start">
   <h1>Teile-Übersicht</h1>
   <p>Wähle den Ordner in deiner OneDrive, in dem deine Konstruktionen liegen. Die Übersicht liest ihn samt Unterordnern ein. Deine CAD-Dateien werden nie verändert oder verschoben.</p>
+  <p id="tip" class="msg" hidden>Chrome möchte den Ordner einmal bestätigt haben. Wähle dabei „Bei jedem Besuch zulassen“, dann öffnet er sich künftig von selbst.</p>
   <p id="nope" class="msg" hidden>Den Ordner öffnen klappt nur am PC mit Edge oder Chrome. Die Beispielansicht funktioniert auch hier.</p>
   <p id="serr" class="msg" role="alert" hidden></p>
   <div class="row"><button class="p" id="again" hidden></button><button class="p" id="pick">Ordner auswählen</button><button id="demo">Beispiel ansehen</button></div>
@@ -443,7 +444,15 @@ $("pick").onclick=pick;$("demo").onclick=startDemo;$("neu").onclick=neu;$("wort"
 $("other").onclick=()=>can?pick():(($("app").hidden=true),($("start").hidden=false));
 $("q").oninput=draw;$("sort").onchange=draw;$("ttl").onclick=()=>go("");
 $("pick").disabled=!can;$("nope").hidden=can;
-if(can)kget("dir").then(d=>{if(!d)return;const b=$("again");b.textContent="„"+d.name+"“ öffnen";b.hidden=false;$("pick").classList.remove("p");b.onclick=async()=>{try{if(await d.requestPermission({mode:"readwrite"})==="granted")await use(d);else err("Ohne Freigabe kann der Ordner nicht gelesen werden.")}catch{err("Der Ordner ist nicht mehr da. Bitte neu auswählen.")}}});
+// Zuletzt benutzten Ordner gleich öffnen. Fehlt die Freigabe, reicht ein Klick irgendwo oder eine Taste.
+if(can)kget("dir").then(async d=>{
+  if(!d)return;
+  const b=$("again"),fail=()=>err("Der Ordner ist nicht mehr da. Bitte neu auswählen.");let busy=false;
+  const ask=async()=>{if(busy)return;busy=true;err("");try{if(await d.requestPermission({mode:"readwrite"})==="granted")await use(d);else err("Ohne Freigabe kann der Ordner nicht gelesen werden.")}catch{fail()}busy=false};
+  b.textContent="„"+d.name+"“ öffnen";b.hidden=false;$("pick").classList.remove("p");b.onclick=ask;b.focus();
+  try{if(await d.queryPermission({mode:"readwrite"})==="granted")return await use(d)}catch{return fail()}
+  $("tip").hidden=false;$("start").addEventListener("click",e=>{if(!e.target.closest("button"))ask()});
+});
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
