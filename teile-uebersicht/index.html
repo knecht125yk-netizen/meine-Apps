@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- Diese Zeile verbietet der Seite, Daten irgendwohin zu senden. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'">
+<title>Teile-Übersicht</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#0b5d7a">
+<style>
+:root{--bg:#eef1f3;--card:#fff;--ink:#17242d;--mut:#586873;--line:#cfd7dc;--acc:#0b5d7a;--on:#fff;--soft:#dcebf1;--warn:#8a4b00;--warnbg:#fff0d9}
+@media(prefers-color-scheme:dark){:root{--bg:#12191e;--card:#1b252c;--ink:#e6edf1;--mut:#9fb0ba;--line:#33424c;--acc:#6cc3e2;--on:#0b1a21;--soft:#22404d;--warn:#ffc777;--warnbg:#3a2b14}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Segoe UI",system-ui,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 14px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button.p{background:var(--acc);color:var(--on);border-color:var(--acc);font-weight:600}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+input,select,textarea{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:9px 11px;width:100%;min-width:0}
+main,header{max-width:1240px;margin:auto;padding:16px}
+header{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+h1{font-size:20px;margin:0;margin-right:auto}h2{font-size:20px;margin:0 0 12px;overflow-wrap:anywhere}
+#start{max-width:640px;margin:6vh auto;padding:0 16px}#start h1{font-size:32px;line-height:1.15;margin-bottom:12px}
+#start .row{margin:22px 0}.row{display:flex;gap:10px;flex-wrap:wrap}
+.mut{color:var(--mut);font-size:14px}
+.msg{background:var(--warnbg);color:var(--warn);padding:10px 14px;border-radius:6px;margin:0 0 12px}
+#q{font-size:18px;padding:13px 15px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}
+.chips button{padding:5px 11px;font-size:14px}.chips button[aria-pressed=true]{background:var(--acc);color:var(--on);border-color:var(--acc)}
+.bar{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:12px}.bar{flex-wrap:wrap}#crumb{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:14px 0 0}#crumb button{border:0;background:none;padding:4px 6px;color:var(--acc);text-decoration:underline;text-underline-offset:3px}#crumb b{padding:4px 6px}#crumb .star{text-decoration:none}
+.dir{display:flex;align-items:stretch;background:var(--card);border:1px solid var(--line);border-radius:6px;overflow:hidden}.dir:hover{border-color:var(--acc)}
+.dir button{border:0;border-radius:0;background:none}.dir .go{flex:1;min-width:0;display:flex;gap:12px;align-items:center;text-align:left;padding:12px 4px 12px 14px}.dir .go b{display:block;overflow-wrap:anywhere;line-height:1.3;font-weight:600}
+.ic{flex:none;width:30px;height:21px;background:var(--acc);border-radius:3px;position:relative;margin-top:4px}.ic:before{content:"";position:absolute;left:0;top:-4px;width:14px;height:7px;background:inherit;border-radius:3px 3px 0 0}
+.star{font-size:22px;line-height:1;padding:0 12px;color:var(--mut)}.star[aria-pressed=true]{color:#c98600}.wide{grid-column:1/-1;justify-self:start}
+dialog select{margin-bottom:14px}ol{padding-left:22px}li{margin:4px 0}.bar select{width:auto;max-width:300px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.card{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;text-align:left;padding:0;overflow:hidden;width:100%}
+.pic{aspect-ratio:4/3;background:var(--soft);display:grid;place-items:center;color:var(--mut);font-size:14px;overflow:hidden}
+.pic img{width:100%;height:100%;object-fit:contain;display:block}
+.card .t{padding:10px 12px}.card b{display:block;overflow-wrap:anywhere;font-weight:600;line-height:1.3}
+.tag{display:inline-block;background:var(--soft);border-radius:4px;padding:1px 7px;font-size:13px;margin:5px 4px 0 0}
+dialog{border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);width:min(680px,calc(100vw - 24px));max-height:92vh;padding:20px;overflow:auto}
+dialog::backdrop{background:#0009}
+.f{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}.f .w{grid-column:1/-1}
+@media(max-width:520px){.f{grid-template-columns:1fr}}
+label span{display:block;font-size:14px;margin-bottom:4px;color:var(--mut)}
+.nm{font:600 17px Consolas,ui-monospace,monospace}#also{margin:6px 0 0}#also:empty{display:none}.sec{grid-column:1/-1;margin:12px 0 0}.sug{margin:8px 0 0}
+.files{list-style:none;padding:0;margin:8px 0 14px}.files li{display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);padding:8px 0}.files li>span{flex:1;overflow-wrap:anywhere;font-size:14px}
+dialog .pic{border-radius:6px;max-height:280px;width:100%;margin-bottom:10px}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:6px}
+</style>
+</head>
+<body>
+<section id="start">
+  <h1>Teile-Übersicht</h1>
+  <p>Wähle den Ordner in deiner OneDrive, in dem deine Konstruktionen liegen. Die Übersicht liest ihn samt Unterordnern ein. Deine CAD-Dateien werden nie verändert oder verschoben.</p>
+  <p id="nope" class="msg" hidden>Den Ordner öffnen klappt nur am PC mit Edge oder Chrome. Die Beispielansicht funktioniert auch hier.</p>
+  <p id="serr" class="msg" role="alert" hidden></p>
+  <div class="row"><button class="p" id="again" hidden></button><button class="p" id="pick">Ordner auswählen</button><button id="demo">Beispiel ansehen</button></div>
+  <p class="mut">Stichwörter und eigene Bilder landen in einer Datei „_Teile-Uebersicht.json“ im selben Ordner. Nichts wird ins Internet geschickt.</p>
+</section>
+<div id="app" hidden>
+  <header><h1 id="ttl"></h1><button id="other">Anderer Ordner</button><button id="wort">Ähnliche Begriffe</button><button id="scan">Neu einlesen</button><button class="p" id="neu">Neues Teil</button></header>
+  <main>
+    <p id="err" class="msg" role="alert" hidden></p>
+    <input id="q" type="search" placeholder="Suchen, z. B. Box oder Saugroboter" aria-label="Teile suchen">
+    <p class="mut" id="also"></p>
+    <nav id="crumb" aria-label="Ordner"></nav>
+    <div class="chips" id="chips"></div>
+    <div class="bar"><span class="mut" id="cnt" aria-live="polite"></span><select id="sort" aria-label="Sortierung"><option value="n">Name A–Z</option><option value="d">Zuletzt geändert</option></select></div>
+    <div id="grid"></div>
+  </main>
+</div>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" hidden></div>
+<script>
+"use strict";
+const $=i=>document.getElementById(i);
+const h=(t,p={},...c)=>{const e=document.createElement(t);for(const k in p){if(k in e)e[k]=p[k];else e.setAttribute(k,p[k])}e.append(...c.filter(x=>x!=null));return e};
+const DB="_Teile-Uebersicht.json";
+const EXT=new Set("ipt iam idw ipn dwg dxf f3d f3z step stp stl 3mf obj igs iges sat".split(" "));
+// Begriffsgruppen: Wer eins davon sucht, findet auch die anderen. Das erste Wort ist die Art.
+const GR=`Abstandshalter,Distanz,Distanzhülse,Hülse,Buchse,Spacer,Unterlage,Unterlegscheibe
+Sortierkasten,Sortimentskasten,Sortiment,Sortierbox,Organizer,Einsatz,Fächer,Trennwand,Gridfinity,Kleinteile,Box,Kiste,Kasten,Schublade
+Box,Kiste,Kasten,Kästchen,Schachtel,Behälter,Dose,Schublade,Schubfach,Sortimentskasten,Sortierkasten,Organizer,Truhe,Koffer,Container,Gehäuse,Case,Etui,Aufbewahrung
+Gehäuse,Case,Hülle,Schutzhülle,Enclosure,Housing,Box
+Halter,Halterung,Aufnahme,Befestigung,Clip,Klemme,Klammer,Schelle,Holder,Mount,Ständer,Haken,Wandhalter,Träger
+Ständer,Stand,Standfuß,Dock,Ablage,Halter,Sockel,Stütze
+Haken,Aufhänger,Aufhängung,Garderobe,Hook
+Winkel,Eckverbinder,Bracket,Konsole,Knotenblech
+Verbinder,Verbindung,Kupplung,Muffe,Stecker,Steckverbinder,Connector
+Adapter,Reduzierung,Übergang,Anschluss,Stutzen,Zwischenstück
+Deckel,Abdeckung,Kappe,Verschluss,Stopfen,Blende,Cover,Haube,Klappe
+Platte,Blech,Grundplatte,Montageplatte,Frontplatte,Bodenplatte,Brett,Panel
+Griff,Knauf,Henkel,Hebel,Knopf,Drehknopf,Handgriff
+Führung,Schiene,Laufschiene,Gleiter,Schlitten,Nut
+Rolle,Zahnrad,Riemenscheibe,Spule,Walze,Laufrad,Getriebe,Gear
+Scharnier,Gelenk,Hinge
+Fuß,Füße,Standfuß,Gummifuß,Möbelfuß
+Rohr,Schlauch,Leitung,Kanal,Kabelkanal,Kabelführung
+Trichter,Düse,Einfüllhilfe
+Schablone,Lehre,Bohrschablone,Bohrlehre,Vorrichtung,Anschlag,Jig
+Rahmen,Gestell,Bilderrahmen,Frame
+Regal,Ablage,Fachboden,Shelf
+Vase,Blumenvase,Übertopf,Blumentopf,Pflanztopf,Topf
+Schild,Beschriftung,Logo,Schriftzug,Namensschild,Etikett
+Lampe,Leuchte,Lampenschirm,Licht,LED
+Schlüssel,Werkzeug,Schraubendreher,Schraubenschlüssel,Tool
+Schraube,Mutter,Gewinde,Bolzen,Stift,Dübel
+Dichtung,Dichtring,O-Ring
+Figur,Deko,Dekoration,Anhänger,Schlüsselanhänger
+Baugruppe,Zusammenbau,Assembly`.split("\n").map(l=>l.split(","));
+const ART=GR.map(g=>g[0]);
+const norm=s=>(s||"").toLowerCase().normalize("NFC").replace(/ä/g,"ae").replace(/ö/g,"oe").replace(/ü/g,"ue").replace(/ß/g,"ss");
+const toks=t=>norm(t.replace(/([a-zäöüß])([A-ZÄÖÜ])/g,"$1 $2")).split(/[^a-z0-9]+/).filter(Boolean);
+const own=()=>(db.woerter?.text||"").split("\n").map(l=>l.split(",").map(x=>x.trim()).filter(Boolean)).filter(g=>g.length>1);
+// Kurze Begriffe nur am Wortanfang oder -ende, sonst findet man Unsinn.
+const inTok=(T,w)=>T.some(t=>w.length<5?t.startsWith(w)||t.endsWith(w):t.includes(w));
+function near(a,b){ // höchstens ein Tippfehler
+  if(a===b)return true;if(Math.abs(a.length-b.length)>1||a[0]!==b[0])return false;let i=0;while(i<a.length&&a[i]===b[i])i++;
+  const x=a.slice(i),y=b.slice(i);return x.slice(1)===y.slice(1)||x.slice(1)===y||x===y.slice(1)||(x[0]===y[1]&&x[1]===y[0]&&x.slice(2)===y.slice(2))}
+function expand(w){
+  if(w.length<3)return[];const out=new Map();
+  for(const g of[...own(),...GR])if(g.some(x=>{const n=norm(x);return n===w||(w.length>3&&n.startsWith(w))||(n.length>3&&w.endsWith(n))||(w.length>4&&near(n,w))}))for(const x of g)if(norm(x)!==w)out.set(norm(x),x);
+  return[...out]}
+const tagsOf=m=>[...new Set([m.wofuer,...(m.tags||"").split(","),m.detail,m.mass].map(x=>(x||"").trim()).filter(Boolean))];
+let root=null,parts=[],db={v:1,teile:{}},art="",demo=false;
+const thumbs=new Map();
+
+const TO=$("toast");function toast(t){const e=TO;e.textContent=t;e.hidden=false;if($("dlg").open)$("dlg").append(e);else document.body.append(e);clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,2600)}
+async function copy(t){try{await navigator.clipboard.writeText(t)}catch{const a=h("textarea",{value:t});($("dlg").open?$("dlg"):document.body).append(a);a.select();document.execCommand("copy");a.remove()}toast("Kopiert: "+t)}
+function err(t){const e=$($("app").hidden?"serr":"err");e.textContent=t;e.hidden=!t}
+
+/* ---------- Gemerkter Ordner ---------- */
+function kv(mode,fn){return new Promise((ok,no)=>{const r=indexedDB.open("teile-uebersicht",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onerror=()=>no(r.error);r.onsuccess=()=>{const q=fn(r.result.transaction("kv",mode).objectStore("kv"));q.onsuccess=()=>{ok(q.result);r.result.close()};q.onerror=()=>no(q.error)}})}
+const kget=async k=>{try{return await kv("readonly",s=>s.get(k))}catch{}};
+const kset=async(k,v)=>{try{await kv("readwrite",s=>s.put(v,k))}catch{}};
+
+/* ---------- Einlesen ---------- */
+async function readDb(){
+  let f;try{f=await(await root.getFileHandle(DB)).getFile()}catch(e){if(e.name==="NotFoundError")return{v:1,teile:{}};throw e}
+  const j=JSON.parse(await f.text());if(!j||typeof j.teile!=="object")throw Error("Format");return j;
+}
+let queue=Promise.resolve();
+function save(){
+  if(demo)return Promise.resolve();
+  const job=queue.then(async()=>{
+    const cur=await readDb();                       // Stand eines anderen PCs nicht überschreiben
+    for(const k in cur.teile)if(!db.teile[k]||(cur.teile[k].t||0)>(db.teile[k].t||0))db.teile[k]=cur.teile[k];
+    for(const k of["woerter","fav"])if((cur[k]?.t||0)>(db[k]?.t||0))db[k]=cur[k];
+    const w=await(await root.getFileHandle(DB,{create:true})).createWritable();
+    await w.write(JSON.stringify(db,null,1));await w.close();
+  });
+  queue=job.catch(()=>{});return job;
+}
+async function scan(){if(scan.on)return;scan.on=true;try{await scan0()}finally{scan.on=false;scan.t=Date.now()}}
+async function scan0(){
+  err("");$("cnt").textContent="Ordner wird eingelesen …";
+  const m=new Map(),ds=new Set();let bad=0;
+  async function walk(dir,path){
+    for await(const [n,x] of dir.entries()){
+      if(x.kind==="directory"){if(!/^(oldversions|\.|\$)/i.test(n)){ds.add(path+n+"/");try{await walk(x,path+n+"/")}catch{bad++}}continue}
+      const i=n.lastIndexOf("."),e=n.slice(i+1).toLowerCase();if(i<1||!EXT.has(e))continue;
+      try{const f=await x.getFile(),k=path+n.slice(0,i);
+        if(!m.has(k))m.set(k,{key:k,name:n.slice(0,i),path,files:[],d:0});
+        const p=m.get(k);p.files.push({n,e,h:x,size:f.size,d:f.lastModified});p.d=Math.max(p.d,f.lastModified)}catch{bad++}
+    }
+  }
+  try{db=await readDb()}catch{err("Die Datei "+DB+" ist nicht lesbar. Stichwörter können gerade nicht gespeichert werden. OneDrive kann eine ältere Version davon wiederherstellen.")}
+  try{await walk(root,"")}catch{return err("Der Ordner lässt sich nicht lesen. Bitte neu auswählen.")}
+  parts=[...m.values()];dirs=ds;
+  if(bad)err(bad+" Dateien oder Ordner konnten nicht gelesen werden.");else if(relink())save().catch(()=>{});
+  draw();
+}
+const fps=p=>p.files.map(f=>f.e+":"+f.size+":"+f.d);
+// Im Explorer umbenannt oder verschoben? Dann die Stichwörter mitnehmen.
+function relink(){
+  const have=new Set(parts.map(p=>p.key)),free=parts.filter(p=>!live(p.key));let ch=false;
+  for(const p of parts){const o=live(p.key);if(o&&fps(p).join()!==(o.fp||[]).join()){o.fp=fps(p);ch=true}}
+  for(const k of Object.keys(db.teile)){
+    const o=db.teile[k];if(o.del||have.has(k))continue;
+    let c=free.filter(p=>fps(p).some(x=>(o.fp||[]).includes(x)));
+    if(!c.length)c=free.filter(p=>norm(p.name)===norm(k.split("/").pop()));
+    if(c.length!==1)continue;
+    const t=Date.now();db.teile[c[0].key]={...o,fp:fps(c[0]),t};db.teile[k]={del:true,t};free.splice(free.indexOf(c[0]),1);ch=true;
+  }return ch;
+}
+const live=k=>{const o=db.teile[k];return o&&!o.del?o:null};
+const meta=p=>live(p.key)||{};
+// Einzahl und Mehrzahl gleich behandeln: Sortierboxen = Sortierbox, Kästen = Kasten.
+const stem=w=>{w=w.replace(/ae/g,"a").replace(/oe/g,"o").replace(/([^aeq])ue/g,"$1u");return w.length>3?w.replace(/(en|er|e|n|s)$/,""):w};
+const GS=GR.map((g,i)=>g.map((x,j)=>({w:stem(norm(x)),n:norm(x).length,at:i+j*100+(/^(Schraube|Rohr|Lampe|Schlüssel)$/.test(g[0])?1e5:0),art:g[0]}))).flat().filter(x=>x.w.length>2).sort((a,b)=>a.at-b.at);
+const kind=text=>{const T=toks(text).map(stem);
+  return(GS.find(x=>T.includes(x.w))||GS.filter(x=>x.n>3&&T.some(t=>t.endsWith(x.w))).sort((a,b)=>(a.at>=1e5)-(b.at>=1e5)||b.w.length-a.w.length||a.at-b.at)[0])?.art||""};
+const kinds=new Map();
+// Erst der Dateiname, dann die Ordner von innen nach außen.
+function guess(p){
+  const id=(root?.name||"")+"/"+p.key;if(kinds.has(id))return kinds.get(id);
+  const own=kind(p.name);let dir="";for(const d of p.path.split("/").filter(Boolean).reverse())if(dir=kind(d))break;
+  if(!dir&&root)dir=kind(root.name);
+  const r=own==="Box"&&dir==="Sortierkasten"?dir:own||dir;kinds.set(id,r);return r}
+const what=p=>meta(p).was||guess(p);
+
+/* ---------- Vorschaubilder ---------- */
+function render(t){
+  const W=480,H=360,n=t.length/9;if(!n)return null;
+  const P=new Float32Array(n*9),a=-.65,b=.5,ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b);
+  let x0=1/0,x1=-1/0,y0=1/0,y1=-1/0;
+  for(let i=0;i<t.length;i+=3){const x=t[i]*ca-t[i+1]*sa,y=t[i]*sa+t[i+1]*ca,z=t[i+2];
+    const u=x,v=-(z*cb+y*sb),d=y*cb-z*sb;P[i]=u;P[i+1]=v;P[i+2]=d;if(u<x0)x0=u;if(u>x1)x1=u;if(v<y0)y0=v;if(v>y1)y1=v}
+  const s=Math.min(W*.84/(x1-x0||1),H*.84/(y1-y0||1)),ox=W/2-s*(x0+x1)/2,oy=H/2-s*(y0+y1)/2;
+  const Z=new Float32Array(W*H).fill(1/0),c=h("canvas",{width:W,height:H}),g=c.getContext("2d"),im=g.createImageData(W,H),D=im.data;
+  for(let i=0;i<P.length;i+=9){
+    const ax=P[i]*s+ox,ay=P[i+1]*s+oy,az=P[i+2]*s,bx=P[i+3]*s+ox,by=P[i+4]*s+oy,bz=P[i+5]*s,cx=P[i+6]*s+ox,cy=P[i+7]*s+oy,cz=P[i+8]*s;
+    const ar=(bx-ax)*(cy-ay)-(by-ay)*(cx-ax);if(!ar)continue;
+    let nx=(by-ay)*(cz-az)-(bz-az)*(cy-ay),ny=(bz-az)*(cx-ax)-(bx-ax)*(cz-az),nz=ar;const l=Math.hypot(nx,ny,nz)||1,sg=nz>0?-1:1;
+    const L=.38+.62*Math.max(0,(nx*sg*-.35+ny*sg*-.7+nz*sg*-.62)/l);
+    const X0=Math.max(0,Math.ceil(Math.min(ax,bx,cx))),X1=Math.min(W-1,Math.floor(Math.max(ax,bx,cx))),Y0=Math.max(0,Math.ceil(Math.min(ay,by,cy))),Y1=Math.min(H-1,Math.floor(Math.max(ay,by,cy)));
+    for(let y=Y0;y<=Y1;y++)for(let x=X0;x<=X1;x++){
+      const u=((bx-x)*(cy-y)-(by-y)*(cx-x))/ar,v=((cx-x)*(ay-y)-(cy-y)*(ax-x))/ar,w=1-u-v;if(u<-1e-6||v<-1e-6||w<-1e-6)continue;
+      const z=u*az+v*bz+w*cz,q=y*W+x;if(z<Z[q]){Z[q]=z;D[q*4]=88+110*L;D[q*4+1]=118+100*L;D[q*4+2]=134+92*L;D[q*4+3]=255}}
+  }
+  g.putImageData(im,0,0);return c.toDataURL("image/png");
+}
+function stl(buf){
+  const v=new DataView(buf);if(buf.byteLength>=84){const n=v.getUint32(80,true);if(84+n*50===buf.byteLength){const o=new Float32Array(n*9);for(let i=0;i<n;i++)for(let j=0;j<9;j++)o[i*9+j]=v.getFloat32(84+i*50+12+j*4,true);return o}}
+  const o=[];for(const m of new TextDecoder().decode(buf).matchAll(/vertex\s+(\S+)\s+(\S+)\s+(\S+)/g))o.push(+m[1],+m[2],+m[3]);return new Float32Array(o);
+}
+async function unzip(buf){
+  const v=new DataView(buf),u=new Uint8Array(buf);let e=buf.byteLength-22;while(e>=0&&v.getUint32(e,true)!==0x06054b50)e--;if(e<0)return[];
+  let p=v.getUint32(e+16,true);const r=[];
+  for(let i=v.getUint16(e+10,true);i--;){if(v.getUint32(p,true)!==0x02014b50)break;
+    const m=v.getUint16(p+10,true),cs=v.getUint32(p+20,true),us=v.getUint32(p+24,true),nl=v.getUint16(p+28,true),lo=v.getUint32(p+42,true),name=new TextDecoder().decode(u.subarray(p+46,p+46+nl));
+    r.push({name,us,get:async()=>{const s=lo+30+v.getUint16(lo+26,true)+v.getUint16(lo+28,true),d=u.slice(s,s+cs);return m?new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer():d.buffer}});
+    p+=46+nl+v.getUint16(p+30,true)+v.getUint16(p+32,true)}
+  return r;
+}
+function model(x){
+  const o=[];for(const m of x.matchAll(/<mesh\b[\s\S]*?<\/mesh>/g)){const V=[],at=(s,k)=>+(s.match(new RegExp("\\b"+k+'="([^"]*)"'))||[])[1];
+    for(const a of m[0].matchAll(/<vertex\s[^>]*>/g))V.push([at(a[0],"x"),at(a[0],"y"),at(a[0],"z")]);
+    for(const a of m[0].matchAll(/<triangle\s[^>]*>/g))for(const k of["v1","v2","v3"]){const q=V[at(a[0],k)];if(q)o.push(q[0],q[1],q[2])}}
+  return new Float32Array(o);
+}
+// Inventor-Dateien sind OLE-Container; das eingebettete Vorschaubild (PNG) wird darin gesucht.
+function ole(buf){
+  const v=new DataView(buf),u=new Uint8Array(buf);if(buf.byteLength<512||v.getUint32(0)!==0xD0CF11E0)return[];
+  const S=1<<v.getUint16(30,true),end=0xFFFFFFFA,at=s=>(s+1)*S,F=[],max=buf.byteLength/S;
+  const D=[];for(let i=0;i<109;i++)D.push(v.getUint32(76+i*4,true));
+  for(let d=v.getUint32(68,true),g=0;d<end&&g++<max;){for(let i=0;i<S/4-1;i++)D.push(v.getUint32(at(d)+i*4,true));d=v.getUint32(at(d)+S-4,true)}
+  for(const s of D)if(s<end&&at(s)+S<=buf.byteLength)for(let i=0;i<S/4;i++)F.push(v.getUint32(at(s)+i*4,true));
+  const chain=(s,size)=>{const c=[];let g=0;for(;s<end&&s!==undefined&&g++<=max;s=F[s])c.push(u.subarray(at(s),at(s)+S));const r=new Uint8Array(c.reduce((a,b)=>a+b.length,0));let o=0;for(const b of c){r.set(b,o);o+=b.length}return size==null?r:r.subarray(0,size)};
+  const dir=chain(v.getUint32(48,true)),dv=new DataView(dir.buffer),r=[];
+  for(let o=0;o+128<=dir.length;o+=128){const size=dv.getUint32(o+120,true);if(dir[o+66]===2&&size>=v.getUint32(56,true))r.push(chain(dv.getUint32(o+116,true),size))}
+  return r;
+}
+function pngIn(u){
+  let best=null;for(let i=0;(i=u.indexOf(0x89,i))>=0;i++){if(u[i+1]!==0x50||u[i+2]!==0x4E||u[i+3]!==0x47||u[i+4]!==13)continue;
+    const v=new DataView(u.buffer,u.byteOffset,u.byteLength);let p=i+8,ok=false;
+    while(p+12<=u.length){const l=v.getUint32(p),t=v.getUint32(p+4);p+=12+l;if(t===0x49454E44){ok=p<=u.length;break}}
+    if(ok&&(!best||p-i>best.length))best=u.slice(i,p)}
+  return best;
+}
+const url=b=>new Promise((ok,no)=>{const r=new FileReader;r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(b)});
+async function shrink(blob){const i=await createImageBitmap(blob),k=Math.min(1,480/Math.max(i.width,i.height)),c=h("canvas",{width:Math.max(1,i.width*k|0),height:Math.max(1,i.height*k|0)});c.getContext("2d").drawImage(i,0,0,c.width,c.height);return c.toDataURL("image/webp",.85)}
+async function fromFile(f){
+  const buf=await(await f.h.getFile()).arrayBuffer();
+  if(f.e==="stl")return render(stl(buf));
+  if(["3mf","f3d","f3z"].includes(f.e)){
+    const z=await unzip(buf),g=z.filter(x=>/\.png$/i.test(x.name)).sort((a,b)=>b.us-a.us);
+    for(const x of g)try{return await shrink(new Blob([await x.get()]))}catch{}
+    let all=[];if(f.e==="3mf")for(const x of z.filter(x=>/\.model$/i.test(x.name))){const m=model(new TextDecoder().decode(await x.get()));if(m.length>all.length)all=m}
+    return all.length?render(all):null;
+  }
+  if(["ipt","iam","idw","ipn"].includes(f.e)){let b=null;for(const s of ole(buf)){const p=pngIn(s);if(p&&(!b||p.length>b.length))b=p}return b?shrink(new Blob([b])):null}
+  return null;
+}
+const ORD=["ipt","iam","f3d","f3z","3mf","stl","idw","ipn"];
+async function thumb(p){
+  if(meta(p).bild)return meta(p).bild;if(p.tri)return p.img??=render(p.tri);
+  const id=p.key+"|"+fps(p).join();if(thumbs.has(id))return thumbs.get(id);
+  let r=await kget("t:"+id);
+  if(r===undefined){r=null;for(const f of p.files.filter(f=>ORD.includes(f.e)&&f.size<8e7).sort((a,b)=>ORD.indexOf(a.e)-ORD.indexOf(b.e)))try{r=await fromFile(f);if(r)break}catch{}
+    if(r)await kset("t:"+id,r)}
+  thumbs.set(id,r);return r;
+}
+let busy=0;const wait=[];
+function pump(){while(busy<2&&wait.length){const[p,e]=wait.shift();if(!e.isConnected)continue;busy++;thumb(p).then(s=>s&&e.replaceChildren(h("img",{src:s,alt:""}))).catch(()=>{}).finally(()=>{busy--;pump()})}}
+const io=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){io.unobserve(e.target);wait.push([e.target._p,e.target])}pump()},{rootMargin:"200px"});
+
+/* ---------- Übersicht ---------- */
+const hay=p=>{const m=meta(p);return[p.name,p.path,what(p),...tagsOf(m),m.notiz||"",...p.files.map(f=>f.e)].join(" ")};
+// 2 = steht wörtlich da, 1 = ähnlicher Begriff oder Tippfehler, 0 = passt nicht
+function rank(p,W){let r=2;const s=hay(p),n=norm(s),T=toks(s);for(const w of W){if(w.length<4?inTok(T,w):n.includes(w))continue;if(expand(w).some(([x])=>inTok(T,x))||(w.length>4&&T.some(t=>near(t,w))))r=1;else return 0}return r}
+const words=()=>norm($("q").value).split(/[\s_,]+/).filter(Boolean);
+function card(p){const pic=h("div",{className:"pic"},p.files.map(f=>f.e.toUpperCase()).join(" · "));pic._p=p;io.observe(pic);
+  return h("button",{className:"card",onclick:()=>detail(p)},pic,h("div",{className:"t"},h("b",{},...p.name.split(/(?<=_)/).flatMap(x=>[x,h("wbr")])),h("span",{className:"mut"},p.path?p.path.slice(0,-1):"Hauptordner"),h("div",{},...tagsOf(meta(p)).map(t=>h("span",{className:"tag"},t)))))}
+let folder="",dirs=new Set(),empty=false;
+const inDir=d=>parts.filter(p=>p.path.startsWith(d)).length,last=d=>d.split("/").at(-2),up=d=>d.split("/").slice(0,-2).map(x=>x+"/").join("");
+const byName=(a,b)=>last(a).localeCompare(last(b),"de",{numeric:true});
+const favs=()=>(db.fav?.list||[]).filter(d=>dirs.has(d));
+function go(d,push=true){folder=d;art="";$("q").value="";if(push)try{history.pushState({d},"")}catch{}draw();scrollTo(0,0)}
+addEventListener("popstate",e=>{if(!$("app").hidden)go(dirs.has(e.state?.d)?e.state.d:"",false)});
+async function star(d){
+  const old=db.fav,l=old?.list||[];db.fav={list:l.includes(d)?l.filter(x=>x!==d):[...l,d],t:Date.now()};draw();
+  try{await save()}catch{db.fav=old;draw();toast("Der Favorit konnte nicht gespeichert werden.")}}
+function starBtn(d,text){const on=favs().includes(d),b=h("button",{className:"star",title:on?"Aus Favoriten entfernen":"Als Favorit speichern",onclick:()=>star(d)},on?"★":"☆");b.setAttribute("aria-pressed",on);b.setAttribute("aria-label",last(d)+(on?" aus Favoriten entfernen":" als Favorit speichern"));return b}
+function tile(d,where){const n=inDir(d);return h("div",{className:"dir"},h("button",{className:"go",onclick:()=>go(d)},h("span",{className:"ic"}),h("span",{},h("b",{},last(d)),h("span",{className:"mut"},(n===1?"1 Teil":n+" Teile")+(where&&up(d)?" · in "+last(up(d)):"")))),starBtn(d))}
+const sec=t=>h("h2",{className:"sec"},t);
+function draw(){
+  if(folder&&!dirs.has(folder))folder="";
+  const W=words(),R=new Map(parts.map(p=>[p,rank(p,W)])),f=parts.filter(p=>R.get(p)&&p.path.startsWith(folder)),n={},NT="Ohne Stichwörter",browse=!W.length&&!art;
+  const a=folder.split("/").slice(0,-1);
+  $("crumb").replaceChildren(...["Startseite",...a].flatMap((x,i)=>{const d=a.slice(0,i).map(y=>y+"/").join("");return[i?"›":null,i===a.length?h("b",{},x):h("button",{onclick:()=>go(d)},x)]}).filter(Boolean),...(folder?[starBtn(folder)]:[]));
+  for(const p of f){const k=what(p)||"Ohne Art";n[k]=(n[k]||0)+1}
+  const nt=f.filter(p=>!tagsOf(meta(p)).length).length;if(art&&art!==NT&&art!=="*"&&!n[art])n[art]=0;
+  $("chips").replaceChildren(...[...(W.length?[]:[["Ordner",null,""]]),["Alle Teile",f.length,"*"],...(nt||art===NT?[[NT,nt,NT]]:[]),...Object.keys(n).sort((x,y)=>n[y]-n[x]).map(k=>[k,n[k],k])].map(([l,c,v])=>{const b=h("button",{onclick:()=>{art=v;draw()}},l+(c==null?"":" "+c));b.setAttribute("aria-pressed",art===v||(v==="*"&&!art&&W.length>0));return b}));
+  const L=f.filter(p=>browse?p.path===folder:!art||art==="*"||(art===NT?!tagsOf(meta(p)).length:(what(p)||"Ohne Art")===art)).sort($("sort").value==="d"?(x,y)=>y.d-x.d:(x,y)=>x.name.localeCompare(y.name,"de",{numeric:true}));
+  const ex=[...new Set(W.flatMap(w=>expand(w).map(x=>x[1])))];
+  $("also").textContent=ex.length?"Sucht auch nach: "+ex.slice(0,12).join(", ")+(ex.length>12?" …":""):"";
+  io.disconnect();const G=[];
+  if(browse){
+    const all=[...dirs].filter(d=>up(d)===folder).sort(byName),full=all.filter(inDir),rest=all.length-full.length,F=folder?[]:favs().sort(byName);
+    $("cnt").textContent=folder?inDir(folder)+" Teile in „"+last(folder)+"“ samt Unterordnern":parts.length+" Teile insgesamt";
+    if(F.length)G.push(sec("Favoriten"),...F.map(d=>tile(d,true)));
+    if(all.length){if(F.length||L.length)G.push(sec("Ordner"));G.push(...(empty?all:full).map(d=>tile(d)));
+      if(rest)G.push(h("button",{className:"wide",onclick:()=>{empty=!empty;draw()}},empty?"Ordner ohne CAD-Dateien ausblenden":rest+(rest===1?" Ordner":" Ordner")+" ohne CAD-Dateien anzeigen"))}
+    if(L.length){if(all.length)G.push(sec(folder?"Teile direkt in diesem Ordner":"Teile ohne Ordner"));G.push(...L.map(card))}
+    if(!G.length)G.push(h("p",{className:"wide"},"Hier liegen keine CAD-Dateien."));
+  }else{
+    const A=L.filter(p=>R.get(p)===2),B=L.filter(p=>R.get(p)===1),D=W.length&&!art?[...dirs].filter(d=>d!==folder&&d.startsWith(folder)&&inDir(d)&&W.every(w=>norm(last(d)).includes(w))).sort(byName):[];
+    $("cnt").textContent=L.length+" von "+(folder?inDir(folder)+" Teilen in „"+last(folder)+"“":parts.length+" Teilen");
+    if(D.length)G.push(sec("Ordner"),...D.map(d=>tile(d,true)));
+    if(A.length){if(D.length)G.push(sec("Teile"));G.push(...A.map(card))}
+    if(B.length)G.push(sec(A.length?"Könnte auch passen":"Ähnliche Teile"),...B.map(card));
+    if(!L.length&&!D.length)G.push(h("p",{className:"wide"},"Kein Teil passt dazu. Versuch es mit weniger Wörtern oder ergänze das Wort unter „Ähnliche Begriffe“."));
+    if(folder&&W.length)G.push(h("button",{className:"wide",onclick:()=>{folder="";art="";draw()}},"In allen Ordnern suchen"));
+  }
+  $("grid").replaceChildren(...G);
+}
+
+/* ---------- Benennen ---------- */
+const clean=s=>s.trim().replace(/[\\/:*?"<>|#%]/g," ").trim().replace(/\s+/g,"-").replace(/\.+$/,"");
+const split=s=>[...new Set((s||"").split(",").map(x=>x.trim()).filter(Boolean))];
+const taken=n=>parts.some(p=>norm(p.name)===norm(n))||pending().some(([k])=>norm(k.slice(5))===norm(n));
+const pending=()=>Object.entries(db.teile).filter(([k,o])=>k.startsWith("neu:/")&&!o.del);
+// Kurzname: erstes Stichwort + Art. Ist der vergeben, kommt das nächste Stichwort dazu.
+function short(tags,was){
+  const T=split(tags).map(clean).filter(Boolean),w=clean(was||""),b=[T[0],w].filter(Boolean).join("_");if(!b||!taken(b))return b;
+  for(const t of T.slice(1))if(!taken(b+"_"+t))return b+"_"+t;
+  let i=2;while(taken(b+"_"+i))i++;return b+"_"+i}
+const STOP=new Set("fuer mit ohne und der die das den von vom zum zur neu alt test final teil part kopie copy version bauteil".split(" "));
+function form(o,ideas,on){
+  const out={...o},box=h("div",{className:"f"}),id="i"+(form.n=(form.n||0)+1);
+  const add=(k,l,el,...x)=>{el.value=o[k]||"";el.oninput=()=>{out[k]=el.value;on(out);if(k==="tags")sug()};box.append(h("div",{className:"w"},h("label",{},h("span",{},l),el),...x));return el};
+  const s=h("div",{className:"chips sug"});
+  const t=add("tags","Stichwörter, mit Komma getrennt. Das wichtigste zuerst.",h("input",{placeholder:"Saugroboter, Schublade, Arduino, Steuerung"}),s);
+  const sug=()=>{const have=new Set(split(t.value).map(norm)),last=norm(t.value.split(",").pop().trim()),c={};
+    for(const p of parts)for(const x of tagsOf(meta(p)))c[x]=(c[x]||0)+1;
+    const freq=Object.keys(c).sort((a,b)=>c[b]-c[a]),L=[...new Set([...(last&&!t.value.endsWith(",")?freq.filter(x=>norm(x).startsWith(last)):[]),...ideas,...freq])].filter(x=>!have.has(norm(x))).slice(0,8);
+    s.replaceChildren(...L.map(x=>h("button",{type:"button",onclick:()=>{const v=t.value.split(",").map(y=>y.trim()).filter(Boolean);if(last&&norm(x).startsWith(last)&&norm(x)!==last)v.pop();t.value=[...v,x].join(", ")+", ";t.oninput();t.focus()}},"+ "+x)))};
+  const wa=h("input",{placeholder:"Box"});wa.setAttribute("list",id);add("was","Was ist es?",wa,h("datalist",{id},...[...new Set([...ART,...parts.map(what).filter(Boolean)])].sort().map(v=>h("option",{value:v}))));
+  add("notiz","Notiz",h("textarea",{placeholder:"PETG, 4 Wände",rows:2}));sug();
+  return{box,out};
+}
+const pack=o=>({tags:split(o.tags).join(", "),was:(o.was||"").trim(),notiz:(o.notiz||"").trim(),t:Date.now()});
+function open(...c){const d=$("dlg");d.onpaste=null;d.replaceChildren(...c);if(!d.open)d.showModal();d.scrollTop=0}
+const base=()=>{try{return localStorage.getItem("pfad:"+root?.name)||""}catch{return""}};
+const setBase=v=>{v=v.trim().replace(/^"|"$/g,"").replace(/[\\/]+$/,"");try{localStorage.setItem("pfad:"+root?.name,v)}catch{}return v};
+const baseIn=on=>h("input",{value:base(),placeholder:"C:\\Users\\Name\\OneDrive\\Konstruktionen",oninput:e=>{setBase(e.target.value);on?.()}});
+const full=(rel,b)=>[b,...rel.split("/")].filter(Boolean).join("\\");
+function wie(v,d){
+  const b=h("button",{className:"p",onclick:()=>copy(full(d+v,base()))},"Name mit Ordner kopieren"),up=()=>b.disabled=!base();
+  const i=baseIn(up);up();
+  open(h("h2",{},"„"+v+"“ ist gemerkt"),h("p",{},"Jetzt speicherst du die Datei selbst in "+(d?"„"+last(d)+"“":"deinem Teile-Ordner")+":"),
+    h("p",{},h("b",{},"Inventor")),h("ol",{},h("li",{},"„Datei“ > „Speichern unter“ öffnen."),h("li",{},"Den kopierten Namen mit Strg+V ins Feld „Dateiname“ einfügen."),h("li",{},"Speichern. Mit „Name mit Ordner kopieren“ landet die Datei gleich im richtigen Ordner.")),
+    h("p",{},h("b",{},"Fusion")),h("ol",{},h("li",{},"„Datei“ > „Exportieren“ öffnen und als Typ F3D wählen."),h("li",{},"Den Namen einfügen, den Ordner auf deinem PC auswählen und exportieren.")),
+    h("p",{},"Danach erscheint das Teil hier mit seinen Stichwörtern."),
+    h("div",{className:"row"},h("button",{onclick:()=>copy(v)},"Nur Name kopieren"),b,h("button",{onclick:()=>$("dlg").close()},"Fertig")),
+    h("label",{},h("span",{},h("br"),"Wo liegt „"+(root?.name||"Beispiel")+"“ auf diesem PC? Einmal eintragen, dann klappt das Kopieren mit Ordner."),i));
+}
+function neu(){
+  let hand=false;const n=h("input",{className:"nm",placeholder:"Saugroboter_Box",maxLength:60}),s=h("div"),len=h("p",{className:"mut"});
+  const b=h("button",{className:"p"},"Merken und Name kopieren");
+  const show=()=>{const v=clean(n.value),dup=v&&taken(v);b.disabled=!v||dup;len.textContent=dup?"Diesen Namen gibt es schon.":v.length>28?"Ziemlich lang. Details lieber als Stichwort eintragen.":"Wird aus dem ersten Stichwort und der Art gebildet. Du kannst ihn ändern."};
+  const up=o=>{if(!hand)n.value=short(o.tags,o.was);show();
+    const W=norm([split(o.tags)[0]||"",o.was||""].join(" ")).split(/\s+/).filter(x=>x.length>2),x=split(o.tags).length?parts.filter(p=>rank(p,W)).slice(0,4):[];
+    s.replaceChildren(...(x.length?[h("p",{className:"mut"},"Vielleicht hast du das schon:"),h("div",{className:"row"},...x.map(p=>h("button",{onclick:()=>detail(p)},p.name)))]:[]))};
+  const ziel=h("select",{},h("option",{value:""},root?.name||"Startseite"),...[...dirs].sort((x,y)=>x.localeCompare(y,"de",{numeric:true})).map(d=>h("option",{value:d},"\u2003".repeat(d.split("/").length-1)+last(d))));ziel.value=folder;
+  const f=form({tags:"",was:"",notiz:""},[],up);
+  n.oninput=()=>{hand=!!n.value;show()};show();
+  b.onclick=async()=>{const v=clean(n.value),k="neu:/"+v;await copy(v);db.teile[k]=pack(f.out);
+    try{await save();wie(v,ziel.value)}catch{delete db.teile[k];toast("Name kopiert, aber Merken hat nicht geklappt.")}};
+  const P=pending();
+  open(h("h2",{},"Neues Teil"),f.box,h("label",{},h("span",{},"Kurzer Dateiname"),n),len,h("label",{},h("span",{},"In welchen Ordner?"),ziel),h("br"),h("div",{className:"row"},b,h("button",{onclick:()=>$("dlg").close()},"Schließen")),
+    s,
+    ...(P.length?[h("p",{className:"mut"},"Gemerkt, aber noch keine Datei im Ordner:"),h("ul",{className:"files"},...P.map(([k])=>h("li",{},h("span",{},k.slice(5)),h("button",{onclick:()=>{copy(k.slice(5));wie(k.slice(5),ziel.value)}},"Speichern …"),h("button",{onclick:async()=>{const old=db.teile[k];db.teile[k]={del:true,t:Date.now()};try{await save();neu()}catch{db.teile[k]=old;toast("Entfernen hat nicht geklappt.")}}},"Entfernen"))))]:[]));
+}
+function begriffe(){
+  const t=h("textarea",{rows:8,value:db.woerter?.text||"",placeholder:"Saugroboter, Roborock, Staubsauger\nArduino, ESP32, Mikrocontroller, Platine"});
+  open(h("h2",{},"Ähnliche Begriffe"),h("p",{},"Pro Zeile eine Gruppe, mit Komma getrennt. Suchst du ein Wort daraus, findet die Suche auch die anderen."),t,
+    h("p",{className:"mut"},"Schon eingebaut sind "+GR.length+" Gruppen, zum Beispiel: "+GR[2].join(", ")+"."),
+    h("div",{className:"row"},h("button",{className:"p",onclick:async()=>{const old=db.woerter;db.woerter={text:t.value,t:Date.now()};try{await save();$("dlg").close();draw();toast(demo?"Im Beispiel wird nichts dauerhaft gespeichert.":"Gespeichert")}catch{db.woerter=old;toast("Speichern hat nicht geklappt.")}}},"Speichern"),h("button",{onclick:()=>$("dlg").close()},"Schließen")));
+}
+function detail(p){
+  const m=meta(p);let pic=m.bild;
+  const box=h("div",{className:"pic"},"Kein Vorschaubild");
+  const g=norm(what(p)),ideas=[...new Set([...p.name.split(/[^\p{L}\p{N}]+/u),...p.path.split("/")].filter(x=>x.length>2&&!/^\d+$/.test(x)&&!STOP.has(norm(x))&&norm(x)!==g))];
+  const f=form({tags:tagsOf(m).join(", "),was:what(p),notiz:m.notiz||""},ideas,()=>{});
+  const set=async b=>{try{pic=await shrink(b);box.replaceChildren(h("img",{src:pic,alt:"Eigenes Bild"}));toast("Bild übernommen. Noch speichern.")}catch{toast("Das Bild lässt sich nicht lesen.")}};
+  const file=h("input",{type:"file",accept:"image/*",hidden:true,onchange:()=>file.files[0]&&set(file.files[0])});
+  const store=async()=>{
+    const old=db.teile[p.key];db.teile[p.key]={...pack(f.out),...(pic?{bild:pic}:{}),fp:fps(p)};
+    try{await save();$("dlg").close();toast(demo?"Im Beispiel wird nichts dauerhaft gespeichert.":"Gespeichert")}catch{if(old)db.teile[p.key]=old;else delete db.teile[p.key];toast("Speichern hat nicht geklappt. Ist der Ordner noch freigegeben?")}draw()};
+  open(h("h2",{},p.name),box,h("div",{className:"row"},h("button",{onclick:()=>file.click()},"Eigenes Bild wählen"),file,h("span",{className:"mut"},"oder Screenshot mit Strg+V einfügen")),f.box,
+    h("div",{className:"row"},h("button",{className:"p",onclick:store},"Speichern"),h("button",{onclick:()=>$("dlg").close()},"Schließen")),
+    h("ul",{className:"files"},...p.files.map(x=>h("li",{},h("span",{},p.path+x.n,h("br"),h("span",{className:"mut"},new Date(x.d).toLocaleDateString("de-DE"))),h("button",{onclick:()=>copy(full(p.path+x.n,base()))},"Pfad kopieren")))),
+    h("label",{},h("span",{},"Wo liegt der Ordner auf diesem PC? Einmal eintragen, dann ist der kopierte Pfad vollständig."),baseIn()));
+  $("dlg").onpaste=e=>{const i=[...e.clipboardData.items].find(i=>i.type.startsWith("image/"));if(i){e.preventDefault();set(i.getAsFile())}};
+  thumb(p).then(s=>s&&!pic&&box.replaceChildren(h("img",{src:s,alt:"Vorschau von "+p.name})));if(pic)box.replaceChildren(h("img",{src:pic,alt:"Eigenes Bild"}));
+}
+$("dlg").onclose=()=>{$("dlg").onpaste=null};
+
+/* ---------- Beispiel ---------- */
+function box(x,y,z,a,b,c){const v=[[x,y,z],[x+a,y,z],[x+a,y+b,z],[x,y+b,z],[x,y,z+c],[x+a,y,z+c],[x+a,y+b,z+c],[x,y+b,z+c]];return[[0,2,1],[0,3,2],[4,5,6],[4,6,7],[0,1,5],[0,5,4],[2,3,7],[2,7,6],[1,2,6],[1,6,5],[0,4,7],[0,7,3]].flatMap(t=>t.flatMap(i=>v[i]))}
+function lathe(r,H){const o=[],N=48,M=40,P=(i,j)=>{const a=i/N*6.2832,q=r(j/M)*(1+.05*Math.cos(a*12));return[q*Math.cos(a),q*Math.sin(a),j/M*H]};for(let j=0;j<M;j++)for(let i=0;i<N;i++)o.push(...P(i,j),...P(i+1,j),...P(i+1,j+1),...P(i,j),...P(i+1,j+1),...P(i,j+1));return o}
+function startDemo(){
+  demo=true;root=null;db={v:1,teile:{}};
+  const S=[["Kindle_Halter","Smarthome/",[...box(0,0,0,90,6,120),...box(0,-14,0,90,14,6),...box(0,-14,6,90,3,10)],"Wand, Magnet","Kindle4","Halter","magnetisch",""],["Akkuschrauber_Halter","Werkstatt/",[...box(0,0,0,120,8,80),...box(8,-50,40,40,50,8),...box(72,-50,40,40,50,8)],"Werkstatt, Wand","Akkuschrauber","Halter","Wand 2fach",""],["Regal_Winkel","Werkstatt/",[...box(0,0,0,40,40,5),...box(0,0,5,40,5,35),...box(17,5,5,6,18,18)],"Möbel","Regal","Winkel","verstärkt","40x40"],["Schraubenkiste","Sonstiges/",[...box(0,0,0,60,60,8),...box(20,20,8,20,20,40)],"","",undefined,"",""],["Tischvase","Vasen/",lathe(t=>30+14*Math.sin(t*3.6),130),"Deko","Tischvase","Vase","gerillt",""],["Sensor_Gehäuse","Smarthome/",[...box(0,0,0,70,50,4),...box(0,0,4,70,4,22),...box(0,46,4,70,4,22),...box(0,4,4,4,42,22),...box(66,4,4,4,42,22)],"Elektronik","Sensor","Gehäuse","belüftet",""]];
+  parts=S.map(([name,path,t,tags,wofuer,was,detail,mass],i)=>{const key=path+name;if(wofuer)db.teile[key]={tags,wofuer,was,detail,mass,t:1};return{key,name,path,tri:new Float32Array(t),d:Date.UTC(2026,10,3+i*4),files:[{n:name+".ipt",e:"ipt",size:1,d:Date.UTC(2026,10,3+i*4)},{n:name+".stl",e:"stl",size:1,d:Date.UTC(2026,10,3+i*4)}]}});
+  enter("Beispiel");dirs=new Set(parts.map(p=>p.path));db.fav={list:["Werkstatt/"],t:1};draw();
+}
+
+/* ---------- Start ---------- */
+function enter(t){$("start").hidden=true;$("app").hidden=false;$("ttl").textContent=t;$("scan").hidden=demo;$("q").value="";art="";folder="";err("")}
+async function use(d){demo=false;root=d;db={v:1,teile:{}};parts=[];dirs=new Set();enter(d.name);await kset("dir",d);await scan()}
+window.addEventListener("focus",()=>{if(root&&!demo&&!$("app").hidden&&!$("dlg").open&&!scan.on&&Date.now()-(scan.t||0)>8000)scan()});
+const can="showDirectoryPicker"in window;
+async function pick(){try{await use(await showDirectoryPicker({id:"teile",mode:"readwrite"}))}catch(e){if(e.name!=="AbortError")err("Der Ordner konnte nicht geöffnet werden. Wähle einen Unterordner deiner OneDrive statt der ganzen OneDrive.")}}
+$("pick").onclick=pick;$("demo").onclick=startDemo;$("neu").onclick=neu;$("wort").onclick=begriffe;$("scan").onclick=scan;
+$("other").onclick=()=>can?pick():(($("app").hidden=true),($("start").hidden=false));
+$("q").oninput=draw;$("sort").onchange=draw;$("ttl").onclick=()=>go("");
+$("pick").disabled=!can;$("nope").hidden=can;
+if(can)kget("dir").then(d=>{if(!d)return;const b=$("again");b.textContent="„"+d.name+"“ öffnen";b.hidden=false;$("pick").classList.remove("p");b.onclick=async()=>{try{if(await d.requestPermission({mode:"readwrite"})==="granted")await use(d);else err("Ohne Freigabe kann der Ordner nicht gelesen werden.")}catch{err("Der Ordner ist nicht mehr da. Bitte neu auswählen.")}}});
+if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
