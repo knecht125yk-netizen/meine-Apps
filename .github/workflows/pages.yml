@@ -7,10 +7,11 @@ on:
       - "maschinenbau-rechner/**"
       - "techhub/**"
       - "teile-uebersicht/**"
+      - "trinkliste/**"
       - ".github/pages/**"
       - ".github/workflows/pages.yml"
   pull_request:
-    paths: ["trainings-app/**", "maschinenbau-rechner/**", "techhub/**", "teile-uebersicht/**"]
+    paths: ["trainings-app/**", "maschinenbau-rechner/**", "techhub/**", "teile-uebersicht/**", "trinkliste/**"]
   workflow_dispatch:
 
 permissions:
@@ -33,6 +34,9 @@ jobs:
       - name: Trainings-App – Tests (Logik & Inhalte)
         working-directory: trainings-app
         run: node --test tests/*.test.js
+      - name: Trinkliste – Tests (Logik)
+        working-directory: trinkliste
+        run: node --test tests/logik.test.js
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -62,6 +66,8 @@ jobs:
           rm -rf _site/trainings-app/tests
           cp -r techhub _site/techhub
           cp -r teile-uebersicht _site/teile-uebersicht
+          cp -r trinkliste _site/trinkliste
+          rm -rf _site/trinkliste/tests _site/trinkliste/firebase.json
           python maschinenbau-rechner/web/bauen.py _site/maschinenbau-rechner
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -10,6 +10,7 @@ Sammlung kleiner Programme. Jede App liegt in einem eigenen Ordner und hat dort 
 | [Kassenbuch & Rechnungen](kassenbuch/) | Windows (.exe) | Kleinunternehmer (§ 19 UStG): Kunden, Artikel, Angebote → Rechnungen, fortlaufende Nummern, Kassenbuch, Export als PDF, CSV und Excel |
 | [Programmsperre](programmsperre/) | Windows (.exe) | Sperrt ausgewählte Programme per PIN (nicht den PC), läuft im Infobereich, Autostart |
 | [To-Do-Widget](todo-widget/) | Windows (.exe) | Schwebendes Symbol mit ausklappbarer To-Do-Liste (Priorität, Fälligkeit) |
+| [Trinkliste](trinkliste/) | Web-App / PWA (iPhone, Android, PC) mit Firebase | Alkoholreiche Tage eintragen, Stand der Gruppe live sehen, Chat, Admin gibt Mitglieder frei, Excel-Export im Aufbau der Vorlage |
 | [Trainings-App](trainings-app/) | Web-App / PWA (PC + iPhone, offline) | Kopfrechnen, Englisch (Lektionen und Karteikarten), Kommunikationstraining |
 
 ## Windows-Programme herunterladen (.exe)
@@ -31,10 +32,11 @@ Der Workflow `.github/workflows/pages.yml` testet die Web-Apps und veröffentlic
 | `…/meine-Apps/techhub/` | TechHub |
 | `…/meine-Apps/teile-uebersicht/` | Teile-Übersicht |
 | `…/meine-Apps/trainings-app/` | Trainings-App |
+| `…/meine-Apps/trinkliste/` | Trinkliste (braucht einmalig ein Firebase-Projekt, siehe [trinkliste/README.md](trinkliste/README.md)) |
 
 **Einmalig einrichten:** im Repository unter **Settings → Pages → Build and deployment → Source** „**GitHub Actions**“ auswählen. Danach wird bei jeder Änderung im Standard-Branch automatisch neu veröffentlicht (oder manuell unter *Actions → Web-Apps testen & veröffentlichen → Run workflow*).
 
-> Das Repository ist öffentlich, damit ist auch die Seite öffentlich erreichbar. Die Rechner speichern oder senden keine Daten an einen Server.
+> Das Repository ist öffentlich, damit ist auch die Seite öffentlich erreichbar. Die Rechner speichern oder senden keine Daten an einen Server. Ausnahme ist die Trinkliste: Sie speichert die Einträge im eigenen Firebase-Projekt, und lesen kann sie nur, wer vom Admin freigegeben wurde.
 
 ## Entwickeln
 Für alle Windows-Apps: Python 3.11+ und `pip install -r requirements.txt` im jeweiligen Ordner, danach `python app.py`. Tests mit `python -m pytest`.
