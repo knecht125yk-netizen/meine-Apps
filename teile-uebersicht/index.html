@@ -32,10 +32,11 @@ h1{font-size:20px;margin:0;margin-right:auto}h2{font-size:20px;margin:0 0 12px;o
 .chips button{padding:5px 11px;font-size:14px}.chips button[aria-pressed=true]{background:var(--acc);color:var(--on);border-color:var(--acc)}
 .bar{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:12px}.bar{flex-wrap:wrap}#crumb{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:14px 0 0}#crumb button{border:0;background:none;padding:4px 6px;color:var(--acc);text-decoration:underline;text-underline-offset:3px}#crumb b{padding:4px 6px}#crumb .star{text-decoration:none}
 .dir{display:flex;align-items:stretch;background:var(--card);border:1px solid var(--line);border-radius:6px;overflow:hidden}.dir:hover{border-color:var(--acc)}
-.dir button{border:0;border-radius:0;background:none}.dir .go{flex:1;min-width:0;display:flex;gap:12px;align-items:center;text-align:left;padding:12px 4px 12px 14px}.dir .go b{display:block;overflow-wrap:anywhere;line-height:1.3;font-weight:600}
+.dir button{border:0;border-radius:0;background:none}.dir .go{flex:1;min-width:0;display:flex;gap:12px;align-items:center;text-align:left;padding:12px 4px 12px 14px}.dir .go>span:last-child{min-width:0}.dir .go b{display:block;overflow-wrap:break-word;hyphens:auto;line-height:1.3;font-weight:600}
 .ic{flex:none;width:30px;height:21px;background:var(--acc);border-radius:3px;position:relative;margin-top:4px}.ic:before{content:"";position:absolute;left:0;top:-4px;width:14px;height:7px;background:inherit;border-radius:3px 3px 0 0}
 .star{font-size:22px;line-height:1;padding:0 12px;color:var(--mut)}.star[aria-pressed=true]{color:#c98600}.wide{grid-column:1/-1;justify-self:start}
 dialog select{margin-bottom:14px}ol{padding-left:22px}li{margin:4px 0}.bar select{width:auto;max-width:300px}
+.dirs{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));grid-auto-rows:1fr;gap:12px}
 #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
 .card{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;text-align:left;padding:0;overflow:hidden;width:100%}
 .pic{aspect-ratio:4/3;background:var(--soft);display:grid;place-items:center;color:var(--mut);font-size:14px;overflow:hidden}
@@ -47,7 +48,7 @@ dialog::backdrop{background:#0009}
 .f{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}.f .w{grid-column:1/-1}
 @media(max-width:520px){.f{grid-template-columns:1fr}}
 label span{display:block;font-size:14px;margin-bottom:4px;color:var(--mut)}
-.nm{font:600 17px Consolas,ui-monospace,monospace}#also{margin:6px 0 0}#also:empty{display:none}.sec{grid-column:1/-1;margin:12px 0 0}.sug{margin:8px 0 0}
+.nm{font:600 17px Consolas,ui-monospace,monospace}.base .msg,.base .mut{margin:6px 0 0;overflow-wrap:anywhere}#also{margin:6px 0 0}#also:empty{display:none}.sec{grid-column:1/-1;margin:12px 0 0}.sug{margin:8px 0 0}
 .files{list-style:none;padding:0;margin:8px 0 14px}.files li{display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);padding:8px 0}.files li>span{flex:1;overflow-wrap:anywhere;font-size:14px}
 dialog .pic{border-radius:6px;max-height:280px;width:100%;margin-bottom:10px}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:6px}
@@ -297,7 +298,7 @@ const hay=p=>{const m=meta(p);return[p.name,p.path,what(p),...tagsOf(m),m.notiz|
 function rank(p,W){let r=2;const s=hay(p),n=norm(s),T=toks(s);for(const w of W){if(w.length<4?inTok(T,w):n.includes(w))continue;if(expand(w).some(([x])=>inTok(T,x))||(w.length>4&&T.some(t=>near(t,w))))r=1;else return 0}return r}
 const words=()=>norm($("q").value).split(/[\s_,]+/).filter(Boolean);
 function card(p){const pic=h("div",{className:"pic"},p.files.map(f=>f.e.toUpperCase()).join(" · "));pic._p=p;io.observe(pic);
-  return h("button",{className:"card",onclick:()=>detail(p)},pic,h("div",{className:"t"},h("b",{},...p.name.split(/(?<=_)/).flatMap(x=>[x,h("wbr")])),h("span",{className:"mut"},p.path?p.path.slice(0,-1):"Hauptordner"),h("div",{},...tagsOf(meta(p)).map(t=>h("span",{className:"tag"},t)))))}
+  return h("button",{className:"card",onclick:()=>detail(p)},pic,h("div",{className:"t"},h("b",{},...soft(p.name)),h("span",{className:"mut"},p.path?p.path.slice(0,-1):"Hauptordner"),h("div",{},...tagsOf(meta(p)).map(t=>h("span",{className:"tag"},t)))))}
 let folder="",dirs=new Set(),empty=false;
 const inDir=d=>parts.filter(p=>p.path.startsWith(d)).length,last=d=>d.split("/").at(-2),up=d=>d.split("/").slice(0,-2).map(x=>x+"/").join("");
 const byName=(a,b)=>last(a).localeCompare(last(b),"de",{numeric:true});
@@ -308,7 +309,8 @@ async function star(d){
   const old=db.fav,l=old?.list||[];db.fav={list:l.includes(d)?l.filter(x=>x!==d):[...l,d],t:Date.now()};draw();
   try{await save()}catch{db.fav=old;draw();toast("Der Favorit konnte nicht gespeichert werden.")}}
 function starBtn(d,text){const on=favs().includes(d),b=h("button",{className:"star",title:on?"Aus Favoriten entfernen":"Als Favorit speichern",onclick:()=>star(d)},on?"★":"☆");b.setAttribute("aria-pressed",on);b.setAttribute("aria-label",last(d)+(on?" aus Favoriten entfernen":" als Favorit speichern"));return b}
-function tile(d,where){const n=inDir(d);return h("div",{className:"dir"},h("button",{className:"go",onclick:()=>go(d)},h("span",{className:"ic"}),h("span",{},h("b",{},last(d)),h("span",{className:"mut"},(n===1?"1 Teil":n+" Teile")+(where&&up(d)?" · in "+last(up(d)):"")))),starBtn(d))}
+const soft=t=>t.split(/(?<=[_\-.])/).flatMap(x=>[x,h("wbr")]),grp=(l,w)=>h("div",{className:"dirs"},...l.map(d=>tile(d,w)));
+function tile(d,where){const n=inDir(d);return h("div",{className:"dir"},h("button",{className:"go",onclick:()=>go(d)},h("span",{className:"ic"}),h("span",{},h("b",{},...soft(last(d))),h("span",{className:"mut"},(n===1?"1 Teil":n+" Teile")+(where&&up(d)?" · in "+last(up(d)):"")))),starBtn(d))}
 const sec=t=>h("h2",{className:"sec"},t);
 function draw(){
   if(folder&&!dirs.has(folder))folder="";
@@ -324,16 +326,16 @@ function draw(){
   io.disconnect();const G=[];
   if(browse){
     const all=[...dirs].filter(d=>up(d)===folder).sort(byName),full=all.filter(inDir),rest=all.length-full.length,F=folder?[]:favs().sort(byName);
-    $("cnt").textContent=folder?inDir(folder)+" Teile in „"+last(folder)+"“ samt Unterordnern":parts.length+" Teile insgesamt";
-    if(F.length)G.push(sec("Favoriten"),...F.map(d=>tile(d,true)));
-    if(all.length){if(F.length||L.length)G.push(sec("Ordner"));G.push(...(empty?all:full).map(d=>tile(d)));
+    $("cnt").textContent=folder?(inDir(folder)===1?"1 Teil":inDir(folder)+" Teile")+" in „"+last(folder)+"“ samt Unterordnern":parts.length+" Teile insgesamt";
+    if(F.length)G.push(sec("Favoriten"),grp(F,true));
+    if(all.length){if(F.length||L.length)G.push(sec("Ordner"));const S=empty?all:full;if(S.length)G.push(grp(S));
       if(rest)G.push(h("button",{className:"wide",onclick:()=>{empty=!empty;draw()}},empty?"Ordner ohne CAD-Dateien ausblenden":rest+(rest===1?" Ordner":" Ordner")+" ohne CAD-Dateien anzeigen"))}
     if(L.length){if(all.length)G.push(sec(folder?"Teile direkt in diesem Ordner":"Teile ohne Ordner"));G.push(...L.map(card))}
     if(!G.length)G.push(h("p",{className:"wide"},"Hier liegen keine CAD-Dateien."));
   }else{
     const A=L.filter(p=>R.get(p)===2),B=L.filter(p=>R.get(p)===1),D=W.length&&!art?[...dirs].filter(d=>d!==folder&&d.startsWith(folder)&&inDir(d)&&W.every(w=>norm(last(d)).includes(w))).sort(byName):[];
     $("cnt").textContent=L.length+" von "+(folder?inDir(folder)+" Teilen in „"+last(folder)+"“":parts.length+" Teilen");
-    if(D.length)G.push(sec("Ordner"),...D.map(d=>tile(d,true)));
+    if(D.length)G.push(sec("Ordner"),grp(D,true));
     if(A.length){if(D.length)G.push(sec("Teile"));G.push(...A.map(card))}
     if(B.length)G.push(sec(A.length?"Könnte auch passen":"Ähnliche Teile"),...B.map(card));
     if(!L.length&&!D.length)G.push(h("p",{className:"wide"},"Kein Teil passt dazu. Versuch es mit weniger Wörtern oder ergänze das Wort unter „Ähnliche Begriffe“."));
@@ -367,10 +369,27 @@ function form(o,ideas,on){
   return{box,out};
 }
 const pack=o=>({tags:split(o.tags).join(", "),was:(o.was||"").trim(),notiz:(o.notiz||"").trim(),t:Date.now()});
-function open(...c){const d=$("dlg");d.onpaste=null;d.replaceChildren(...c);if(!d.open)d.showModal();d.scrollTop=0}
-const base=()=>{try{return localStorage.getItem("pfad:"+root?.name)||""}catch{return""}};
-const setBase=v=>{v=v.trim().replace(/^"|"$/g,"").replace(/[\\/]+$/,"");try{localStorage.setItem("pfad:"+root?.name,v)}catch{}return v};
-const baseIn=on=>h("input",{value:base(),placeholder:"C:\\Users\\Name\\OneDrive\\Konstruktionen",oninput:e=>{setBase(e.target.value);on?.()}});
+// Klick neben das Fenster schließt es. "away" rettet vorher, was noch nicht gespeichert ist.
+let away=null,downOut=false;
+const outside=e=>{const r=$("dlg").getBoundingClientRect();return e.target===$("dlg")&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)};
+$("dlg").addEventListener("pointerdown",e=>{downOut=outside(e)});
+$("dlg").addEventListener("click",e=>{if(!downOut||!outside(e))return;downOut=false;if(away)away();else $("dlg").close()});
+function open(...c){const d=$("dlg");d.onpaste=null;away=null;d.replaceChildren(...c);if(!d.open)d.showModal();d.scrollTop=0}
+// Der Browser verrät nicht, wo der Ordner auf dem PC liegt. Deshalb einmal eintragen und prüfen.
+function fixBase(v){
+  v=(v||"").trim().replace(/^["“„]|["”“]$/g,"").replace(/\//g,"\\").replace(/\\+$/,"");
+  if(!/^([a-z]:|\\\\[^\\])/i.test(v))return"";
+  const r=norm(root?.name);if(!r||r==="\\")return v;
+  const a=v.split("\\"),k=a.map(norm).lastIndexOf(r);return k<0?"":a.slice(0,k+1).join("\\")}
+const rawBase=()=>{try{return localStorage.getItem("pfad:"+root?.name)||""}catch{return""}};
+const base=()=>fixBase(rawBase());
+function baseIn(on){
+  const name="„"+(root?.name||"Beispiel")+"“",note=h("p",{className:"mut",role:"status"});
+  const i=h("input",{value:rawBase(),placeholder:"C:\\Users\\…\\"+(root?.name||"Konstruktionen")});
+  const show=()=>{const ok=fixBase(i.value);note.className=i.value.trim()&&!ok?"msg":"mut";
+    note.textContent=ok?"Passt. Kopierte Pfade beginnen mit "+ok:i.value.trim()?"Das ist nicht der vollständige Pfad. Er beginnt mit einem Laufwerk wie C: und enthält den Ordner "+name+".":"So geht’s: im Windows-Explorer Rechtsklick auf den Ordner "+name+", „Als Pfad kopieren“ wählen und hier mit Strg+V einfügen."};
+  i.oninput=()=>{try{localStorage.setItem("pfad:"+root?.name,i.value.trim())}catch{}show();on?.()};show();
+  return h("div",{className:"base"},h("label",{},h("span",{},"Wo liegt "+name+" auf diesem PC? Nur einmal nötig."),i),note)}
 const full=(rel,b)=>[b,...rel.split("/")].filter(Boolean).join("\\");
 function wie(v,d){
   const b=h("button",{className:"p",onclick:()=>copy(full(d+v,base()))},"Name mit Ordner kopieren"),up=()=>b.disabled=!base();
@@ -380,49 +399,58 @@ function wie(v,d){
     h("p",{},h("b",{},"Fusion")),h("ol",{},h("li",{},"„Datei“ > „Exportieren“ öffnen und als Typ F3D wählen."),h("li",{},"Den Namen einfügen, den Ordner auf deinem PC auswählen und exportieren.")),
     h("p",{},"Danach erscheint das Teil hier mit seinen Stichwörtern."),
     h("div",{className:"row"},h("button",{onclick:()=>copy(v)},"Nur Name kopieren"),b,h("button",{onclick:()=>$("dlg").close()},"Fertig")),
-    h("label",{},h("span",{},h("br"),"Wo liegt „"+(root?.name||"Beispiel")+"“ auf diesem PC? Einmal eintragen, dann klappt das Kopieren mit Ordner."),i));
+    h("br"),i);
 }
+let draft=null;
 function neu(){
-  let hand=false;const n=h("input",{className:"nm",placeholder:"Saugroboter_Box",maxLength:60}),s=h("div"),len=h("p",{className:"mut"});
+  const o=draft||{tags:"",was:"",notiz:""};draft=null;let hand=!!o.hand;const n=h("input",{className:"nm",value:o.name||"",placeholder:"Saugroboter_Box",maxLength:60}),s=h("div"),len=h("p",{className:"mut"});
   const b=h("button",{className:"p"},"Merken und Name kopieren");
   const show=()=>{const v=clean(n.value),dup=v&&taken(v);b.disabled=!v||dup;len.textContent=dup?"Diesen Namen gibt es schon.":v.length>28?"Ziemlich lang. Details lieber als Stichwort eintragen.":"Wird aus dem ersten Stichwort und der Art gebildet. Du kannst ihn ändern."};
   const up=o=>{if(!hand)n.value=short(o.tags,o.was);show();
     const W=norm([split(o.tags)[0]||"",o.was||""].join(" ")).split(/\s+/).filter(x=>x.length>2),x=split(o.tags).length?parts.filter(p=>rank(p,W)).slice(0,4):[];
     s.replaceChildren(...(x.length?[h("p",{className:"mut"},"Vielleicht hast du das schon:"),h("div",{className:"row"},...x.map(p=>h("button",{onclick:()=>detail(p)},p.name)))]:[]))};
-  const ziel=h("select",{},h("option",{value:""},root?.name||"Startseite"),...[...dirs].sort((x,y)=>x.localeCompare(y,"de",{numeric:true})).map(d=>h("option",{value:d},"\u2003".repeat(d.split("/").length-1)+last(d))));ziel.value=folder;
-  const f=form({tags:"",was:"",notiz:""},[],up);
-  n.oninput=()=>{hand=!!n.value;show()};show();
+  const ziel=h("select",{},h("option",{value:""},root?.name||"Startseite"),...[...dirs].sort((x,y)=>x.localeCompare(y,"de",{numeric:true})).map(d=>h("option",{value:d},"\u2003".repeat(d.split("/").length-1)+last(d))));ziel.value=dirs.has(o.dir)?o.dir:folder;
+  const f=form({tags:o.tags,was:o.was,notiz:o.notiz},[],up);
+  n.oninput=()=>{hand=!!n.value;show()};up(f.out);
   b.onclick=async()=>{const v=clean(n.value),k="neu:/"+v;await copy(v);db.teile[k]=pack(f.out);
     try{await save();wie(v,ziel.value)}catch{delete db.teile[k];toast("Name kopiert, aber Merken hat nicht geklappt.")}};
   const P=pending();
   open(h("h2",{},"Neues Teil"),f.box,h("label",{},h("span",{},"Kurzer Dateiname"),n),len,h("label",{},h("span",{},"In welchen Ordner?"),ziel),h("br"),h("div",{className:"row"},b,h("button",{onclick:()=>$("dlg").close()},"Schließen")),
     s,
     ...(P.length?[h("p",{className:"mut"},"Gemerkt, aber noch keine Datei im Ordner:"),h("ul",{className:"files"},...P.map(([k])=>h("li",{},h("span",{},k.slice(5)),h("button",{onclick:()=>{copy(k.slice(5));wie(k.slice(5),ziel.value)}},"Speichern …"),h("button",{onclick:async()=>{const old=db.teile[k];db.teile[k]={del:true,t:Date.now()};try{await save();neu()}catch{db.teile[k]=old;toast("Entfernen hat nicht geklappt.")}}},"Entfernen"))))]:[]));
+  away=()=>{const x=f.out;if(x.tags||x.was||x.notiz||n.value){draft={tags:x.tags,was:x.was,notiz:x.notiz,name:n.value,hand,dir:ziel.value};toast("Entwurf gemerkt. „Neues Teil“ öffnet ihn wieder.")}$("dlg").close()};
 }
 function begriffe(){
+  const store=async()=>{const old=db.woerter;db.woerter={text:t.value,t:Date.now()};try{await save();$("dlg").close();draw();toast(demo?"Im Beispiel wird nichts dauerhaft gespeichert.":"Gespeichert")}catch{db.woerter=old;toast("Speichern hat nicht geklappt.")}};
   const t=h("textarea",{rows:8,value:db.woerter?.text||"",placeholder:"Saugroboter, Roborock, Staubsauger\nArduino, ESP32, Mikrocontroller, Platine"});
   open(h("h2",{},"Ähnliche Begriffe"),h("p",{},"Pro Zeile eine Gruppe, mit Komma getrennt. Suchst du ein Wort daraus, findet die Suche auch die anderen."),t,
     h("p",{className:"mut"},"Schon eingebaut sind "+GR.length+" Gruppen, zum Beispiel: "+GR[2].join(", ")+"."),
-    h("div",{className:"row"},h("button",{className:"p",onclick:async()=>{const old=db.woerter;db.woerter={text:t.value,t:Date.now()};try{await save();$("dlg").close();draw();toast(demo?"Im Beispiel wird nichts dauerhaft gespeichert.":"Gespeichert")}catch{db.woerter=old;toast("Speichern hat nicht geklappt.")}}},"Speichern"),h("button",{onclick:()=>$("dlg").close()},"Schließen")));
+    h("div",{className:"row"},h("button",{className:"p",onclick:store},"Speichern"),h("button",{onclick:()=>$("dlg").close()},"Schließen")));
+  away=()=>t.value===(db.woerter?.text||"")?$("dlg").close():store();
 }
 function detail(p){
   const m=meta(p);let pic=m.bild;
   const box=h("div",{className:"pic"},"Kein Vorschaubild");
   const g=norm(what(p)),ideas=[...new Set([...p.name.split(/[^\p{L}\p{N}]+/u),...p.path.split("/")].filter(x=>x.length>2&&!/^\d+$/.test(x)&&!STOP.has(norm(x))&&norm(x)!==g))];
   const f=form({tags:tagsOf(m).join(", "),was:what(p),notiz:m.notiz||""},ideas,()=>{});
-  const set=async b=>{try{pic=await shrink(b);box.replaceChildren(h("img",{src:pic,alt:"Eigenes Bild"}));toast("Bild übernommen. Noch speichern.")}catch{toast("Das Bild lässt sich nicht lesen.")}};
+  const set=async b=>{try{pic=await shrink(b);box.replaceChildren(h("img",{src:pic,alt:"Eigenes Bild"}));toast("Bild übernommen")}catch{toast("Das Bild lässt sich nicht lesen.")}};
   const file=h("input",{type:"file",accept:"image/*",hidden:true,onchange:()=>file.files[0]&&set(file.files[0])});
-  const store=async()=>{
+  const state=()=>JSON.stringify([{...pack(f.out),t:0},pic||""]),start=state();let busy=false;
+  // Ohne Ordnerort nichts Halbes kopieren, sondern erst danach fragen.
+  let want="";const bi=baseIn(()=>{if(want&&base()){copy(full(want,base()));want=""}});
+  const pfad=rel=>{if(base())return copy(full(rel,base()));want=rel;const i=bi.querySelector("input");i.scrollIntoView({block:"center"});i.focus();toast("Trag erst ein, wo der Ordner liegt. Dann wird der Pfad kopiert.")};
+  const store=async()=>{if(busy)return;busy=true;
     const old=db.teile[p.key];db.teile[p.key]={...pack(f.out),...(pic?{bild:pic}:{}),fp:fps(p)};
-    try{await save();$("dlg").close();toast(demo?"Im Beispiel wird nichts dauerhaft gespeichert.":"Gespeichert")}catch{if(old)db.teile[p.key]=old;else delete db.teile[p.key];toast("Speichern hat nicht geklappt. Ist der Ordner noch freigegeben?")}draw()};
+    try{await save();$("dlg").close();toast(demo?"Im Beispiel wird nichts dauerhaft gespeichert.":"Gespeichert")}catch{if(old)db.teile[p.key]=old;else delete db.teile[p.key];toast("Speichern hat nicht geklappt. Ist der Ordner noch freigegeben?")}busy=false;draw()};
   open(h("h2",{},p.name),box,h("div",{className:"row"},h("button",{onclick:()=>file.click()},"Eigenes Bild wählen"),file,h("span",{className:"mut"},"oder Screenshot mit Strg+V einfügen")),f.box,
     h("div",{className:"row"},h("button",{className:"p",onclick:store},"Speichern"),h("button",{onclick:()=>$("dlg").close()},"Schließen")),
-    h("ul",{className:"files"},...p.files.map(x=>h("li",{},h("span",{},p.path+x.n,h("br"),h("span",{className:"mut"},new Date(x.d).toLocaleDateString("de-DE"))),h("button",{onclick:()=>copy(full(p.path+x.n,base()))},"Pfad kopieren")))),
-    h("label",{},h("span",{},"Wo liegt der Ordner auf diesem PC? Einmal eintragen, dann ist der kopierte Pfad vollständig."),baseIn()));
+    h("ul",{className:"files"},...p.files.map(x=>h("li",{},h("span",{},p.path+x.n,h("br"),h("span",{className:"mut"},new Date(x.d).toLocaleDateString("de-DE"))),h("button",{onclick:()=>pfad(p.path+x.n)},"Pfad kopieren")))),
+    bi);
+  away=()=>state()===start?$("dlg").close():store();
   $("dlg").onpaste=e=>{const i=[...e.clipboardData.items].find(i=>i.type.startsWith("image/"));if(i){e.preventDefault();set(i.getAsFile())}};
   thumb(p).then(s=>s&&!pic&&box.replaceChildren(h("img",{src:s,alt:"Vorschau von "+p.name})));if(pic)box.replaceChildren(h("img",{src:pic,alt:"Eigenes Bild"}));
 }
-$("dlg").onclose=()=>{$("dlg").onpaste=null};
+$("dlg").onclose=()=>{$("dlg").onpaste=null;away=null};
 
 /* ---------- Beispiel ---------- */
 function box(x,y,z,a,b,c){const v=[[x,y,z],[x+a,y,z],[x+a,y+b,z],[x,y+b,z],[x,y,z+c],[x+a,y,z+c],[x+a,y+b,z+c],[x,y+b,z+c]];return[[0,2,1],[0,3,2],[4,5,6],[4,6,7],[0,1,5],[0,5,4],[2,3,7],[2,7,6],[1,2,6],[1,6,5],[0,4,7],[0,7,3]].flatMap(t=>t.flatMap(i=>v[i]))}
