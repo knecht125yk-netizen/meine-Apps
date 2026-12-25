@@ -5,7 +5,25 @@ Web-App (PWA) zum Eintragen alkoholreicher Tage, für eine kleine geschlossene G
 - **Ich:** Tag eintragen (Datum, Anlass, Vorschläge aus früheren Anlässen), ändern, löschen. Ein Bierglas füllt sich mit den Tagen der Woche. Dazu kommen die Diagramme wie in der Excel-Vorlage („Anzahl der Tage“ pro Monat in den Monatsfarben der Vorlage, Wochentage), Kennzahlen und persönliche Erfolge (z. B. „Eine Woche Pause“). Die genaue Liste sieht nur man selbst.
 - **Crew:** Die anderen **verschwommen**: Man sieht die Form ihrer Diagramme, aber keine Zahlen und keine Liste. Dazu Platz im Ranking, Urkunden und Erfolge.
 - **Ranking:** Podest für diesen Monat, den letzten Monat und dieses Jahr, umschaltbar „wenigste“ oder „meiste Tage“. Es zeigt nur Plätze, keine Zahlen.
-- **Urkunden:** Nach jedem abgeschlossenen Monat und Jahr automatisch: 🐪 Kamel (wenigste Tage), 👑 Partykönig/in (meiste), 🧘 Pausen-Profi (längste Pause), 🎉 Wochenend-Legende (größter Wochenend-Anteil), 🚀 Durchstarter/in (mindestens 2 Tage weniger als im Vormonat). Jede Urkunde lässt sich als Bild teilen.
+- **Urkunden:** Sie werden nach jedem abgeschlossenen Monat und Jahr automatisch vergeben. Jede Urkunde lässt sich als Bild teilen.
+  - 🐪 Kamel: wenigste Tage
+  - 👑 Partykönig/in: meiste Tage
+  - 🧘 Pausen-Profi: längste Pause
+  - 🎉 Wochenend-Legende: größter Wochenend-Anteil
+  - 🔁 Serientäter/in: die meisten Tage am Stück
+  - 🎭 Ausreden-Künstler/in: die meisten verschiedenen Anlässe
+  - 🧟 Montagsmonster: die meisten Tage von Montag bis Donnerstag
+  - 🍻 Freitags-Fan: die meisten Freitage
+  - ⚡ Frühstarter/in: der früheste erste Tag im Zeitraum
+  - 🐌 Spätzünder/in: der späteste erste Tag im Zeitraum
+  - 🚀 Durchstarter/in: mindestens 2 Tage weniger als im Vormonat
+  - 📈 Absturz: mindestens 2 Tage mehr als im Vormonat
+  - 🎯 Uhrwerk: höchstens 1 Tag Unterschied zum Vormonat
+  - ✍️ Ehrlichkeits-Award: der größte Anteil an Tagen, die noch am selben Tag eingetragen wurden
+
+  Eine Urkunde gibt es nur, wenn mindestens zwei Leute mitmachen und nicht alle gleich gut sind.
+- **Anlass ist Pflicht:** Ohne Anlass lässt sich kein Tag speichern. Beim Import bekommen Tage ohne Anlass den Text „nicht angegeben“.
+- **Erfolge:** 3, 5, 7, 10 und 14 Tage Pause, eine ganze Woche Montag bis Sonntag ohne, ein Wochenende Freitag bis Sonntag ohne, ein Monat mit höchstens 4 Tagen.
 - **Chat:** Nachrichten an die Gruppe, Schnell-Emojis, ein roter Punkt bei neuen Nachrichten.
 - **Admin:** Anfragen freigeben oder ablehnen, Mitglieder sperren oder entfernen. Dort liegt auch der **Excel-Export**, nur für den Admin.
 - **Excel:**
@@ -87,7 +105,7 @@ Daten in Firestore:
 - `config/admin`
 - `config/auswertung`: Plätze und Urkunden
 - `users/{uid}`: Name, E-Mail, Status, Emoji
-- `users/{uid}/eintraege/{JJJJ-MM-TT}`: ein Dokument pro Tag, wie eine Zeile der Vorlage
+- `users/{uid}/eintraege/{JJJJ-MM-TT}`: ein Dokument pro Tag, wie eine Zeile der Vorlage. Dazu kommt die Erstellzeit `erstellt`, die nach dem Anlegen nicht mehr geändert werden kann.
 - `profile/{uid}`: verschwommene Formen, Werte 0 bis 1 relativ zum eigenen Höchstwert, dazu die Erfolge
 - `nachrichten/{id}`
 

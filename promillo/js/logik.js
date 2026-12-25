@@ -180,13 +180,14 @@
 
   const ERFOLGE = [
     { id: "erster", emoji: "✍️", titel: "Ehrlich angefangen", text: "Den ersten Tag eingetragen" },
-    { id: "pause7", emoji: "🌱", titel: "Eine Woche Pause", text: "7 Tage am Stück ohne" },
-    { id: "pause14", emoji: "🌿", titel: "Zwei Wochen Pause", text: "14 Tage am Stück ohne" },
-    { id: "pause30", emoji: "🌳", titel: "Ein Monat Pause", text: "30 Tage am Stück ohne" },
-    { id: "pause60", emoji: "🏔️", titel: "Zwei Monate Pause", text: "60 Tage am Stück ohne" },
-    { id: "pause100", emoji: "🦸", titel: "100 Tage Pause", text: "100 Tage am Stück ohne" },
-    { id: "ruhigerMonat", emoji: "😌", titel: "Ruhiger Monat", text: "Einen ganzen Monat mit höchstens 2 Tagen" },
-    { id: "trockenerMonat", emoji: "🏜️", titel: "Trockener Monat", text: "Einen ganzen Monat ohne einen Tag" },
+    { id: "pause3", emoji: "🌱", titel: "Kurze Pause", text: "3 Tage am Stück ohne" },
+    { id: "pause5", emoji: "🌿", titel: "Halbe Woche", text: "5 Tage am Stück ohne" },
+    { id: "pause7", emoji: "🍀", titel: "Eine Woche Pause", text: "7 Tage am Stück ohne" },
+    { id: "pause10", emoji: "🌳", titel: "Zehn Tage Pause", text: "10 Tage am Stück ohne" },
+    { id: "pause14", emoji: "🏔️", titel: "Zwei Wochen Pause", text: "14 Tage am Stück ohne" },
+    { id: "trockeneWoche", emoji: "💧", titel: "Saubere Woche", text: "Eine ganze Woche Mo–So ohne" },
+    { id: "wochenendeFrei", emoji: "🛋️", titel: "Sofa-Wochenende", text: "Ein Wochenende Fr–So ohne" },
+    { id: "ruhigerMonat", emoji: "😌", titel: "Ruhiger Monat", text: "Einen ganzen Monat mit höchstens 4 Tagen" },
   ];
 
   /** Persönliche Erfolge (nur Kennungen, keine Zahlen) */
@@ -194,21 +195,26 @@
     const tage = eintraege.map((e) => e.datum).filter((d) => d <= heuteIso).sort();
     if (!tage.length) return [];
     const r = ["erster"];
-    const pause = laengstePause(tage.map((datum) => ({ datum })), tage[0], heuteIso);
-    for (const n of [7, 14, 30, 60, 100]) if (pause >= n) r.push("pause" + n);
+    const erster = tage[0], belegt = new Set(tage);
+    // nur abgeschlossene Tage zählen (heute kann noch etwas dazukommen)
+    const pause = laengstePause(tage.map((datum) => ({ datum })), erster, plusTage(heuteIso, -1));
+    for (const n of [3, 5, 7, 10, 14]) if (pause >= n) r.push("pause" + n);
+    // Kalenderwochen (Mo–So) und Wochenenden (Fr–So) nach dem ersten Eintrag, die schon vorbei sind
+    let woche = false, wochenende = false;
+    for (let mo = wochenStart(erster); plusTage(mo, 6) < heuteIso; mo = plusTage(mo, 7)) {
+      const frei = (von, n) => { for (let i = 0; i < n; i++) if (belegt.has(plusTage(von, i))) return false; return true; };
+      if (mo > erster && frei(mo, 7)) woche = true;
+      const fr = plusTage(mo, 4);
+      if (fr > erster && frei(fr, 3)) wochenende = true;
+    }
+    if (woche) r.push("trockeneWoche");
+    if (wochenende) r.push("wochenendeFrei");
     // abgeschlossene Monate ab dem Monat nach dem ersten Eintrag
     const proMonat = new Map();
     for (const d of tage) proMonat.set(d.slice(0, 7), (proMonat.get(d.slice(0, 7)) || 0) + 1);
-    let ruhig = false, trocken = false;
-    for (let ym = tage[0].slice(0, 7); ym < heuteIso.slice(0, 7); ) {
-      ym = ym.slice(5) === "12" ? `${Number(ym.slice(0, 4)) + 1}-01` : `${ym.slice(0, 4)}-${zwei(Number(ym.slice(5)) + 1)}`;
-      if (ym >= heuteIso.slice(0, 7)) break;
-      const n = proMonat.get(ym) || 0;
-      if (n <= 2) ruhig = true;
-      if (n === 0) trocken = true;
+    for (let ym = vormonat(heuteIso.slice(0, 7)); ym > erster.slice(0, 7); ym = vormonat(ym)) {
+      if ((proMonat.get(ym) || 0) <= 4) { r.push("ruhigerMonat"); break; }
     }
-    if (ruhig) r.push("ruhigerMonat");
-    if (trocken) r.push("trockenerMonat");
     return r;
   }
 
@@ -225,6 +231,15 @@
     pause: { emoji: "🧘", titel: "Pausen-Profi", text: "für die längste Pause am Stück" },
     wochenende: { emoji: "🎉", titel: "Wochenend-Legende", text: "für den größten Wochenend-Anteil" },
     durchstarter: { emoji: "🚀", titel: "Durchstarter/in", text: "für die größte Verbesserung zum Vormonat" },
+    serie: { emoji: "🔁", titel: "Serientäter/in", text: "für die meisten Tage am Stück" },
+    ausreden: { emoji: "🎭", titel: "Ausreden-Künstler/in", text: "für die meisten verschiedenen Anlässe" },
+    montag: { emoji: "🧟", titel: "Montagsmonster", text: "für die meisten Tage von Montag bis Donnerstag" },
+    freitag: { emoji: "🍻", titel: "Freitags-Fan", text: "für die meisten Freitage" },
+    spaet: { emoji: "🐌", titel: "Spätzünder/in", text: "für den spätesten ersten Tag" },
+    frueh: { emoji: "⚡", titel: "Frühstarter/in", text: "für den frühesten ersten Tag" },
+    absturz: { emoji: "📈", titel: "Absturz", text: "für das größte Plus zum Vormonat" },
+    uhrwerk: { emoji: "🎯", titel: "Uhrwerk", text: "für fast genauso viele Tage wie im Vormonat" },
+    ehrlich: { emoji: "✍️", titel: "Ehrlichkeits-Award", text: "für die meisten Tage noch am selben Tag eingetragen" },
   };
   const urkundeTitel = (u) => `${URKUNDEN[u.id].titel} ${u.art === "jahr" ? "des Jahres" : "des Monats"}`;
   const periodeName = (u) => (u.art === "jahr" ? u.periode : monatName(u.periode));
@@ -234,11 +249,31 @@
     return p.eintraege.some((e) => e.datum <= bis) || (p.angelegt && p.angelegt <= von);
   }
 
+  function laengsteSerie(tage /* sortierte, eindeutige ISO-Daten */) {
+    let max = 0, n = 0;
+    for (let i = 0; i < tage.length; i++) {
+      n = i > 0 && plusTage(tage[i - 1], 1) === tage[i] ? n + 1 : 1;
+      max = Math.max(max, n);
+    }
+    return max;
+  }
+
   function zeitraumWerte(personen, von, bis) {
     return personen.filter((p) => nimmtTeil(p, von, bis)).map((p) => {
-      const tage = p.eintraege.filter((e) => e.datum >= von && e.datum <= bis);
-      const we = tage.filter((e) => [0, 5, 6].includes(parseIso(e.datum).getDay())).length;
-      return { uid: p.uid, anzahl: tage.length, wochenende: tage.length ? we / tage.length : 0, pause: laengstePause(tage, von, bis) };
+      const tage = p.eintraege.filter((e) => e.datum >= von && e.datum <= bis).sort((a, b) => (a.datum < b.datum ? -1 : 1));
+      const wt = tage.map((e) => parseIso(e.datum).getDay());
+      const we = wt.filter((d) => [0, 5, 6].includes(d)).length;
+      const mitZeit = tage.filter((e) => e.erstellt !== undefined);
+      return {
+        uid: p.uid, anzahl: tage.length, wochenende: tage.length ? we / tage.length : 0, pause: laengstePause(tage, von, bis),
+        serie: laengsteSerie(tage.map((e) => e.datum)),
+        anlaesse: new Set(tage.map((e) => String(e.anlass || "").trim().toLowerCase()).filter(Boolean)).size,
+        montag: wt.filter((d) => d >= 1 && d <= 4).length,
+        freitag: wt.filter((d) => d === 5).length,
+        ersterTag: tage.length ? tageZwischen(von, tage[0].datum) : null,
+        ehrlich: mitZeit.length ? mitZeit.filter((e) => e.erstellt === e.datum).length / mitZeit.length : 0,
+        mitZeit: mitZeit.length,
+      };
     });
   }
 
@@ -261,11 +296,31 @@
     if (!alleGleich("pause")) neu("pause", besten(w, "pause", 1));
     const we = w.filter((x) => x.anzahl >= 3 && x.wochenende >= 0.5);
     if (we.length) neu("wochenende", besten(we, "wochenende", 1));
+    const mind = (feld, n) => w.filter((x) => x[feld] >= n);
+    const serie = mind("serie", 2);
+    if (serie.length) neu("serie", besten(serie, "serie", 1));
+    const ausreden = mind("anlaesse", 3);
+    if (ausreden.length) neu("ausreden", besten(ausreden, "anlaesse", 1));
+    const montag = mind("montag", 2);
+    if (montag.length) neu("montag", besten(montag, "montag", 1));
+    const freitag = mind("freitag", 2);
+    if (freitag.length) neu("freitag", besten(freitag, "freitag", 1));
+    const mitTag = w.filter((x) => x.ersterTag !== null);
+    if (mitTag.length >= 2 && new Set(mitTag.map((x) => x.ersterTag)).size > 1) {
+      neu("frueh", besten(mitTag, "ersterTag", -1));
+      neu("spaet", besten(mitTag, "ersterTag", 1));
+    }
+    const ehrlich = w.filter((x) => x.mitZeit >= 2 && x.ehrlich > 0);
+    if (ehrlich.length) neu("ehrlich", besten(ehrlich, "ehrlich", 1));
     if (vorher) {
       const alt = new Map(zeitraumWerte(personen, vorher.von, vorher.bis).map((x) => [x.uid, x.anzahl]));
-      const besser = w.filter((x) => alt.has(x.uid) && alt.get(x.uid) - x.anzahl >= 2)
-        .map((x) => ({ uid: x.uid, d: alt.get(x.uid) - x.anzahl }));
+      const diff = w.filter((x) => alt.has(x.uid)).map((x) => ({ uid: x.uid, d: alt.get(x.uid) - x.anzahl, alt: alt.get(x.uid), neu: x.anzahl }));
+      const besser = diff.filter((x) => x.d >= 2);
       if (besser.length) neu("durchstarter", besten(besser, "d", 1));
+      const schlechter = diff.filter((x) => x.d <= -2).map((x) => ({ uid: x.uid, plus: -x.d }));
+      if (schlechter.length) neu("absturz", besten(schlechter, "plus", 1));
+      const gleich = diff.filter((x) => x.alt >= 2 && Math.abs(x.d) <= 1).map((x) => ({ uid: x.uid, abw: Math.abs(x.d) }));
+      if (gleich.length) neu("uhrwerk", besten(gleich, "abw", -1));
     }
     return r;
   }

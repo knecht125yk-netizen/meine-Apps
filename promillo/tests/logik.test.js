@@ -115,11 +115,16 @@ test("Pausen", () => {
 
 test("Persönliche Erfolge", () => {
   assert.deepEqual(L.erfolge([], "2026-12-25"), []);
-  assert.deepEqual(L.erfolge([E("2026-12-20")], "2026-12-25"), ["erster"]);
+  assert.deepEqual(L.erfolge([E("2026-12-20")], "2026-12-25"), ["erster", "pause3"]);   // 21.–24., heute zählt noch nicht
+  assert.deepEqual(L.erfolge([E("2026-12-24")], "2026-12-25"), ["erster"]);
   const r = L.erfolge([E("2026-09-05"), E("2026-09-06"), E("2026-09-30"), E("2026-11-02")], "2026-12-25");
-  // Pause 01.10.–01.11. = 32 Tage, Oktober ohne Eintrag
-  assert.deepEqual(r, ["erster", "pause7", "pause14", "pause30", "ruhigerMonat", "trockenerMonat"]);
+  // Pause 01.10.–01.11. = 32 Tage, Oktober ohne Eintrag, November nur 1 Tag
+  assert.deepEqual(r, ["erster", "pause3", "pause5", "pause7", "pause10", "pause14", "trockeneWoche", "wochenendeFrei", "ruhigerMonat"]);
   for (const id of r) assert.ok(L.ERFOLGE.find((e) => e.id === id), id);
+  // jeden Freitag, Samstag und Montag: nie eine freie Woche, nie ein freies Wochenende, Pause höchstens 3 Tage
+  const tage = [];
+  for (let d = "2026-10-02"; d <= "2026-12-25"; d = L.plusTage(d, 1)) if ([1, 5, 6].includes(L.parseIso(d).getDay())) tage.push(E(d));
+  assert.deepEqual(L.erfolge(tage, "2026-12-25"), ["erster", "pause3"]);
 });
 
 test("Ränge: gleiche Werte teilen sich den Platz", () => {
@@ -146,6 +151,14 @@ test("Auswertung: Ranglisten und Urkunden", () => {
   assert.deepEqual(von("pause"), ["anna"]);           // Anna 16.–30. (15 Tage), Max 22.–30. (9)
   assert.deepEqual(von("wochenende"), ["anna"]);      // Anna nur Sa/So
   assert.deepEqual(von("durchstarter"), ["anna"]);    // Anna 8 → 6, ab 2 Tagen weniger
+  assert.deepEqual(von("serie"), ["max"]);            // Max 3.–6. am Stück
+  assert.deepEqual(von("montag"), ["max"]);
+  assert.deepEqual(von("freitag"), ["max"]);          // 6., 13., 20.
+  assert.deepEqual(von("frueh"), ["anna"]);           // Anna am 1., Max am 3.
+  assert.deepEqual(von("spaet"), ["max"]);
+  assert.deepEqual(von("absturz"), ["max"]);          // Max 1 → 10
+  assert.equal(von("ausreden"), undefined);           // keine Anlässe eingetragen
+  assert.equal(von("ehrlich"), undefined);            // keine Erstellzeit bekannt
   const okt = a.urkunden.filter((u) => u.periode === "2026-10");
   assert.ok(okt.find((u) => u.id === "party").uids.includes("anna"));
   assert.ok(nov.every((u) => !u.uids.includes("neu")));
@@ -154,4 +167,21 @@ test("Auswertung: Ranglisten und Urkunden", () => {
   assert.equal(L.periodeName({ art: "monat", periode: "2026-11" }), "November 2026");
   // allein gibt es keine Urkunden
   assert.deepEqual(L.auswertung([personen[0]], "2026-12-25").urkunden, []);
+});
+
+test("Urkunden: Ausreden, Uhrwerk, Ehrlichkeit", () => {
+  const e = (datum, anlass, erstellt) => ({ datum, anlass, erstellt });
+  const personen = [
+    { uid: "a", angelegt: "2026-09-01", eintraege: [
+      e("2026-10-02", "x"), e("2026-10-09", "x"), e("2026-10-16", "x"),
+      e("2026-11-06", "Geburtstag", "2026-11-06"), e("2026-11-13", "Grillen", "2026-11-13"), e("2026-11-20", "Fußball", "2026-11-21")] },
+    { uid: "b", angelegt: "2026-09-01", eintraege: [
+      e("2026-10-03", "Party"), e("2026-11-07", "Party", "2026-11-09"), e("2026-11-14", "party", "2026-11-14"), e("2026-11-21", "Party", "2026-11-30")] },
+  ];
+  const nov = L.auswertung(personen, "2026-12-25").urkunden.filter((u) => u.periode === "2026-11");
+  const von = (id) => (nov.find((u) => u.id === id) || {}).uids;
+  assert.deepEqual(von("ausreden"), ["a"]);   // 3 verschiedene, b nur „Party“
+  assert.deepEqual(von("uhrwerk"), ["a"]);    // a 3 → 3, b 1 → 3 zählt nicht
+  assert.deepEqual(von("ehrlich"), ["a"]);    // a 2/3, b 1/3
+  for (const id of Object.keys(L.URKUNDEN)) assert.ok(L.urkundeTitel({ id, art: "monat" }).endsWith("des Monats"));
 });

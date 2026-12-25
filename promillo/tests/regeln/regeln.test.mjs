@@ -7,7 +7,7 @@ import { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, serverT
 let env;
 const db = (uid) => (uid ? env.authenticatedContext(uid).firestore() : env.unauthenticatedContext().firestore());
 const neu = (name = "Tester") => ({ name, email: `${name}@beispiel.de`, status: "angefragt", angelegt: serverTimestamp() });
-const eintrag = (datum, anlass = "") => ({ datum, anlass, geaendert: serverTimestamp() });
+const eintrag = (datum, anlass = "Feier") => ({ datum, anlass, geaendert: serverTimestamp() });
 
 before(async () => {
   const [host, port] = (process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8080").split(":");
@@ -144,4 +144,16 @@ test("Gruppen-Chat", async () => {
   await assertFails(deleteDoc(doc(db("admin"), "users/admin")));
   await assertSucceeds(deleteDoc(doc(db("admin"), "nachrichten/n1")));
   await assertFails(deleteDoc(doc(db("max"), "nachrichten/n2x")));
+});
+
+test("Einträge: Anlass Pflicht, Erstellzeit nur beim Anlegen", async () => {
+  const ref = (t) => doc(db("max"), `users/max/eintraege/${t}`);
+  await assertFails(setDoc(ref("2026-12-24"), eintrag("2026-12-24", "")));
+  await assertSucceeds(setDoc(ref("2026-12-24"), { ...eintrag("2026-12-24"), erstellt: serverTimestamp() }));
+  await assertFails(setDoc(ref("2026-12-26"), { ...eintrag("2026-12-26"), erstellt: Timestamp.fromDate(new Date("2026-12-26T20:00:00")) }));
+  await assertSucceeds(updateDoc(ref("2026-12-24"), { anlass: "Heiligabend", geaendert: serverTimestamp() }));
+  await assertFails(updateDoc(ref("2026-12-24"), { anlass: "x", geaendert: serverTimestamp(), erstellt: serverTimestamp() }));
+  await assertFails(setDoc(ref("2026-12-24"), eintrag("2026-12-24", "ohne erstellt")));   // Erstellzeit nicht wegschummeln
+  await assertSucceeds(updateDoc(ref("2026-12-20"), { anlass: "Adventsfeier", geaendert: serverTimestamp() }));   // alter Eintrag ohne Erstellzeit
+  await assertFails(updateDoc(ref("2026-12-20"), { anlass: "", geaendert: serverTimestamp() }));
 });

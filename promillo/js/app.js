@@ -253,7 +253,10 @@ function adminEintraegeAbonnieren() {
   for (const [uid, u] of abo.alle) if (!soll.has(uid)) { u(); abo.alle.delete(uid); S.alle.delete(uid); }
   for (const uid of soll) if (!abo.alle.has(uid)) {
     abo.alle.set(uid, F.onSnapshot(F.collection(db, "users", uid, "eintraege"), (s) => {
-      S.alle.set(uid, s.docs.map((d) => ({ datum: d.id, anlass: d.data().anlass || "" })));
+      S.alle.set(uid, s.docs.map((d) => {
+        const x = d.data({ serverTimestamps: "estimate" });
+        return { datum: d.id, anlass: x.anlass || "", ...(x.erstellt ? { erstellt: isoVonZeit(x.erstellt) } : {}) };
+      }));
       auswertungPlanen();
     }, () => { /* z. B. kurz nach dem Entfernen */ }));
   }
@@ -536,7 +539,7 @@ ANSICHTEN.liste = {
         <form id="f-eintrag">
           <div class="eintrag-reihe">
             <label class="datum-feld"><span>📅</span><input type="date" name="datum" required value="${heute()}" max="2099-12-31" aria-label="Datum"></label>
-            <input name="anlass" maxlength="${L.ANLASS_MAX}" placeholder="Anlass – Geburtstag, Grillen, einfach so …" autocomplete="off" aria-label="Anlass">
+            <input name="anlass" maxlength="${L.ANLASS_MAX}" placeholder="Anlass – Geburtstag, Grillen, Feierabend …" autocomplete="off" aria-label="Anlass" required>
           </div>
           <div class="chips" id="anlass-chips"></div>
           <button class="knopf riesig" type="submit" id="b-eintragen">🍻 Eintragen</button>
@@ -584,8 +587,11 @@ ANSICHTEN.liste = {
       const datum = f.datum.value;
       if (!L.gueltigesIso(datum)) return toast("Bitte ein gültiges Datum wählen.", true);
       const anlass = L.anlassBereinigen(f.anlass.value);
+      if (!anlass) { f.anlass.focus(); return toast("Bitte einen Anlass eintragen 🙂", true); }
       const neu = !S.meine.some((x) => x.datum === datum);
-      F.setDoc(F.doc(db, "users", S.user.uid, "eintraege", datum), { datum, anlass, geaendert: F.serverTimestamp() })
+      const ref = F.doc(db, "users", S.user.uid, "eintraege", datum);
+      (neu ? F.setDoc(ref, { datum, anlass, geaendert: F.serverTimestamp(), erstellt: F.serverTimestamp() })
+        : F.updateDoc(ref, { anlass, geaendert: F.serverTimestamp() }))
         .catch((err) => toast(fehlerText(err), true));
       const r = $("#b-eintragen").getBoundingClientRect();
       if (neu) { konfetti(undefined, 26, { x: r.left + r.width / 2, y: r.top }); toast(zufall(SPRUECHE)); }
@@ -937,16 +943,22 @@ async function importieren(datei) {
     for (const n of wb.SheetNames) zeilen = zeilen.concat(X.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null }));
   } catch { return toast("Die Datei konnte nicht gelesen werden.", true); }
   const { eintraege } = L.importZeilen(zeilen);
+  const ohne = eintraege.filter((e) => !e.anlass);
+  for (const e of ohne) { e.anlass = "nicht angegeben"; e.ohneAnlass = true; }
   if (!eintraege.length) return toast("Keine Tage gefunden. Erwartet: Datum in Spalte A, Anlass in Spalte C.", true);
   const vorhanden = new Set(S.meine.map((e) => e.datum));
   const doppelt = eintraege.filter((e) => vorhanden.has(e.datum)).length;
   if (!confirm(`${eintraege.length} Tage (${L.deDatum(eintraege[0].datum)} bis ${L.deDatum(eintraege[eintraege.length - 1].datum)}) in deine Liste übernehmen?` +
-    (doppelt ? `\n${doppelt} davon sind schon eingetragen und bekommen den Anlass aus der Datei.` : ""))) return;
+    (doppelt ? `\n${doppelt} davon sind schon eingetragen und bekommen den Anlass aus der Datei.` : "") +
+    (ohne.length ? `\n${ohne.length} Tage haben keinen Anlass – dort steht dann „nicht angegeben“.` : ""))) return;
   try {
     for (let i = 0; i < eintraege.length; i += 400) {
       const batch = F.writeBatch(db);
       for (const e of eintraege.slice(i, i + 400)) {
-        batch.set(F.doc(db, "users", S.user.uid, "eintraege", e.datum), { datum: e.datum, anlass: e.anlass, geaendert: F.serverTimestamp() });
+        const ref = F.doc(db, "users", S.user.uid, "eintraege", e.datum);
+        if (vorhanden.has(e.datum) && e.ohneAnlass) continue;
+        if (vorhanden.has(e.datum)) batch.update(ref, { anlass: e.anlass, geaendert: F.serverTimestamp() });
+        else batch.set(ref, { datum: e.datum, anlass: e.anlass, geaendert: F.serverTimestamp(), erstellt: F.serverTimestamp() });
       }
       await batch.commit();
     }
