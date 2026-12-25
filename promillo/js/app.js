@@ -43,7 +43,7 @@ const S = {
   nachrichten: [],
   tab: "liste", jahr: new Date().getFullYear(), detailUid: null,
   rangZeitraum: "monat", rangRichtung: "wenig", urkundenFilter: "alle",
-  registrierName: "", ansicht: "",
+  registrierName: "", ansicht: "", geladen: { meine: false, profile: false },
 };
 const abo = { basis: [], mitglied: [], alle: new Map() };
 
@@ -102,6 +102,7 @@ function mitgliedAbosBeenden() {
   for (const u of abo.alle.values()) u();
   abo.alle.clear();
   S.benutzer.clear(); S.alle.clear(); S.profile.clear(); S.meine = []; S.nachrichten = []; S.auswertung = null;
+  S.geladen = { meine: false, profile: false };
 }
 
 /* ---------- Effekte ---------- */
@@ -236,12 +237,14 @@ function mitgliedAbosStarten() {
   }, fehler));
   abo.mitglied.push(F.onSnapshot(F.collection(db, "users", uid, "eintraege"), (snap) => {
     S.meine = snap.docs.map((d) => ({ datum: d.id, anlass: d.data().anlass || "" }));
+    if (!snap.metadata.fromCache) S.geladen.meine = true;
     profilVeroeffentlichen();
     datenGeaendert();
   }, fehler));
   abo.mitglied.push(F.onSnapshot(F.collection(db, "profile"), (snap) => {
     S.profile.clear();
     snap.forEach((d) => S.profile.set(d.id, d.data()));
+    if (!snap.metadata.fromCache) S.geladen.profile = true;
     profilVeroeffentlichen();
     datenGeaendert();
   }, fehler));
@@ -276,21 +279,30 @@ function adminEintraegeAbonnieren() {
 /* ---------- Veröffentlichen: eigenes Profil, Auswertung (Admin) ---------- */
 
 let profilTimer;
+/** Eigenes Profil (verschwommene Formen + Erfolge) veröffentlichen – erst wenn Liste und Profil vom Server da sind,
+ *  sonst würde beim Start kurz ein leeres Profil geschrieben und alle Erfolge sähen „neu“ aus. */
 function profilVeroeffentlichen() {
   clearTimeout(profilTimer);
   profilTimer = setTimeout(() => {
-    if (!S.user || !istMitglied()) return;
+    if (!S.user || !istMitglied() || !S.geladen.meine || !S.geladen.profile) return;
     const neu = { jahre: L.profilFormen(S.meine), erfolge: L.erfolge(S.meine, heute()) };
+    erfolgeFeiern(neu.erfolge);
     const alt = S.profile.get(S.user.uid);
     if (alt && JSON.stringify({ jahre: alt.jahre, erfolge: alt.erfolge }) === JSON.stringify(neu)) return;
-    const vorher = new Set((alt && alt.erfolge) || []);
     F.setDoc(F.doc(db, "profile", S.user.uid), { ...neu, aktualisiert: F.serverTimestamp() }).catch((e) => toast(fehlerText(e), true));
-    const frisch = neu.erfolge.filter((id) => !vorher.has(id));
-    if (alt && frisch.length) {
-      const e = L.ERFOLGE.find((x) => x.id === frisch[frisch.length - 1]);
-      setTimeout(() => { toast(`Neuer Erfolg: ${e.emoji} ${e.titel}`); konfetti([e.emoji, "✨", "🎉"], 22); }, 600);
-    }
   }, 800);
+}
+
+/** Konfetti nur für Erfolge, die auf diesem Gerät noch nie gefeiert wurden (beim ersten Start still merken) */
+function erfolgeFeiern(ids) {
+  const schluessel = "promilloErfolge:" + S.user.uid;
+  const gespeichert = localStorage.getItem(schluessel);
+  const gesehen = new Set(gespeichert ? JSON.parse(gespeichert) : ids);
+  const frisch = ids.filter((id) => !gesehen.has(id));
+  localStorage.setItem(schluessel, JSON.stringify([...new Set([...gesehen, ...ids])]));
+  if (!frisch.length) return;
+  const e = L.ERFOLGE.find((x) => x.id === frisch[frisch.length - 1]);
+  if (e) setTimeout(() => { toast(`Neuer Erfolg: ${e.emoji} ${e.titel}`); konfetti([e.emoji, "✨", "🎉"], 22); }, 600);
 }
 
 let auswertungTimer;
@@ -377,13 +389,14 @@ function zeigeAnmeldung(modus = "anmelden") {
     </p>
     <div class="trenner"><span>oder</span></div>
     <button class="knopf zweit" id="b-google">Mit Google anmelden</button>
+    ${reg ? "" : '<p class="leise klein-text mitte-text">Mit Google angemeldet? Dann gibt es kein Passwort – einfach wieder „Mit Google anmelden“.</p>'}
   </section>`;
   $("#a-wechsel").onclick = (e) => { e.preventDefault(); zeigeAnmeldung(reg ? "anmelden" : "registrieren"); };
   if (!reg) $("#a-vergessen").onclick = async (e) => {
     e.preventDefault();
     const email = $("#f-anmelden").email.value.trim() || prompt("E-Mail-Adresse:") || "";
     if (!email) return;
-    try { await F.sendPasswordResetEmail(auth, email); toast("E-Mail zum Zurücksetzen wurde gesendet."); } catch (err) { toast(fehlerText(err), true); }
+    try { await F.sendPasswordResetEmail(auth, email); toast("Falls es ein Konto gibt, kommt gleich eine E-Mail – auch im Spam-Ordner nachsehen 📬"); } catch (err) { toast(fehlerText(err), true); }
   };
   $("#f-anmelden").onsubmit = async (e) => {
     e.preventDefault();
@@ -1133,7 +1146,8 @@ ANSICHTEN.admin = {
     const gesperrt = alle.filter((b) => b.status === "gesperrt" && b.uid !== S.adminUid);
     $("#a-anfragen").innerHTML = anfragen.length ? anfragen.map((b) => zeile(b,
       `<button class="knopf klein" data-status="freigegeben">Freigeben</button><button class="knopf zweit klein" data-status="gesperrt">Ablehnen</button>`)).join("") : leer("Keine offenen Anfragen.");
-    $("#a-mitglieder").innerHTML = mitgl.map((b) => zeile(b, b.uid === S.adminUid ? "" : `<button class="knopf zweit klein" data-status="gesperrt">Sperren</button>`)).join("");
+    const pwKnopf = (b) => (b.email ? `<button class="knopf zweit klein" data-pw="${esc(b.email)}" title="E-Mail zum Zurücksetzen des Passworts senden">🔑 Passwort</button>` : "");
+    $("#a-mitglieder").innerHTML = mitgl.map((b) => zeile(b, b.uid === S.adminUid ? "" : pwKnopf(b) + `<button class="knopf zweit klein" data-status="gesperrt">Sperren</button>`)).join("");
     $("#a-gesperrt").innerHTML = gesperrt.length ? gesperrt.map((b) => zeile(b,
       `<button class="knopf klein" data-status="freigegeben">Freigeben</button><button class="knopf gefahr klein" data-entfernen>Entfernen</button>`)).join("") : leer("Niemand gesperrt.");
     $$("button[data-status]", inhalt).forEach((b) => (b.onclick = async () => {
@@ -1142,6 +1156,11 @@ ANSICHTEN.admin = {
         await F.updateDoc(F.doc(db, "users", uid), { status: b.dataset.status });
         if (b.dataset.status === "freigegeben") { toast("Freigegeben 🎉"); konfetti(["🎉", emojiVon(uid)], 18); } else toast("Gesperrt 🚫");
       } catch (e) { toast(fehlerText(e), true); }
+    }));
+    $$("button[data-pw]", inhalt).forEach((b) => (b.onclick = async () => {
+      const email = b.dataset.pw;
+      if (!confirm(`${nameVon(b.closest("li").dataset.uid)} eine E-Mail zum Zurücksetzen des Passworts an ${email} schicken?`)) return;
+      try { await F.sendPasswordResetEmail(auth, email); toast("E-Mail zum Zurücksetzen verschickt 🔑"); } catch (e) { toast(fehlerText(e), true); }
     }));
     $$("button[data-entfernen]", inhalt).forEach((b) => (b.onclick = async () => {
       const uid = b.closest("li").dataset.uid;

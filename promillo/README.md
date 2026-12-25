@@ -77,6 +77,13 @@ Das prüft nicht die App, sondern Firebase selbst über die Regeln in [`firestor
 2. Die App öffnen, **Konto anlegen** und **„Mich als Admin festlegen“** antippen.
 3. Im Admin-Bereich über **„Link kopieren / teilen“** die anderen einladen. Sie legen ein Konto an und erscheinen dann bei dir unter **Anfragen**.
 
+## Abgemeldet oder Passwort vergessen
+- Die Anmeldung bleibt auf dem Gerät gespeichert. Abgemeldet wird man nur über „Abmelden“, durch Löschen der Browserdaten oder auf einem neuen Gerät. Achtung, iPhone: Die App auf dem Home-Bildschirm hat einen eigenen Speicher, dort meldet man sich einmal extra an.
+- **Passwort vergessen:** Auf der Anmeldeseite die E-Mail eintragen und „Passwort vergessen“ tippen. Firebase schickt dann einen Link zum Setzen eines neuen Passworts. Kommt nichts an, im Spam-Ordner nachsehen.
+- **Admin hilft:** Im Admin-Bereich steht bei jedem Mitglied „🔑 Passwort“. Damit geht dieselbe E-Mail an die Person raus. Passwörter selbst sieht niemand, auch der Admin nicht.
+- Wer sich mit Google anmeldet, hat bei Promillo kein Passwort. Einfach wieder „Mit Google anmelden“.
+- Die Freigabe hängt am Konto. Nach dem Zurücksetzen ist man also sofort wieder drin, ohne neue Freigabe.
+
 ## Auf dem Handy installieren
 - **iPhone:** Den Link in **Safari** öffnen, auf **Teilen** und dann **„Zum Home-Bildschirm“** tippen.
 - **Android:** Den Link in **Chrome** öffnen, im Menü ⋮ **„App installieren“** bzw. „Zum Startbildschirm hinzufügen“ wählen.
