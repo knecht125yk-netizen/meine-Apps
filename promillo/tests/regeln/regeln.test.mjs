@@ -82,9 +82,16 @@ test("Eigenen Namen ändern geht, fremden nicht", async () => {
   await assertFails(updateDoc(doc(db("max"), "users/max"), { name: "x".repeat(41) }));
 });
 
-test("Mitglieder sehen alle Listen, schreiben nur in die eigene", async () => {
-  await assertSucceeds(getDocs(collection(db("admin"), "users")));
+test("Genaue Einträge sieht nur die Person selbst und der Admin", async () => {
+  await assertSucceeds(getDocs(collection(db("max"), "users/max/eintraege")));
   await assertSucceeds(getDocs(collection(db("admin"), "users/max/eintraege")));
+  await assertFails(getDocs(collection(db("max"), "users/admin/eintraege")));
+  await assertFails(getDoc(doc(db("max"), "users/admin/eintraege/2026-12-20")));
+});
+
+test("Mitglieder sehen alle Benutzer, schreiben nur in die eigene Liste", async () => {
+  await assertSucceeds(getDocs(collection(db("admin"), "users")));
+  await assertSucceeds(getDocs(collection(db("max"), "users")));
   await assertSucceeds(setDoc(doc(db("max"), "users/max/eintraege/2026-12-23"), eintrag("2026-12-23", "Weihnachtsfeier")));
   await assertFails(setDoc(doc(db("admin"), "users/max/eintraege/2026-12-24"), eintrag("2026-12-24")));
   await assertFails(setDoc(doc(db("max"), "users/max/eintraege/2026-12-24"), eintrag("2026-12-25")));   // Datum ≠ Dokument
@@ -99,6 +106,32 @@ test("Admin darf Einträge und Benutzer löschen, aber sich nicht selbst", async
   await assertSucceeds(deleteDoc(doc(db("admin"), "users/max/eintraege/2026-12-20")));
   await assertSucceeds(deleteDoc(doc(db("admin"), "users/max")));
   await assertFails(deleteDoc(doc(db("admin"), "users/admin")));
+});
+
+test("Emoji: eigenes ändern geht, fremdes nicht", async () => {
+  await assertSucceeds(updateDoc(doc(db("max"), "users/max"), { emoji: "🦊" }));
+  await assertFails(updateDoc(doc(db("max"), "users/max"), { emoji: "x".repeat(17) }));
+  await assertFails(updateDoc(doc(db("max"), "users/admin"), { emoji: "🦊" }));
+  await assertSucceeds(setDoc(doc(db("anna"), "users/anna"), { ...neu("Anna"), emoji: "🐼" }));
+});
+
+test("Verschwommene Profile: alle Mitglieder lesen, jede/r schreibt nur das eigene", async () => {
+  const profil = (extra = {}) => ({ jahre: { 2026: { m: [1, 0.5], w: [0, 1] } }, erfolge: ["erster"], aktualisiert: serverTimestamp(), ...extra });
+  await assertSucceeds(setDoc(doc(db("max"), "profile/max"), profil()));
+  await assertSucceeds(getDoc(doc(db("admin"), "profile/max")));
+  await assertSucceeds(getDocs(collection(db("max"), "profile")));
+  await assertFails(setDoc(doc(db("max"), "profile/admin"), profil()));
+  await assertFails(setDoc(doc(db("max"), "profile/max"), profil({ anzahl: 12 })));
+  await assertFails(setDoc(doc(db("neu"), "profile/neu"), profil()));
+  await assertFails(getDocs(collection(db("neu"), "profile")));
+});
+
+test("Auswertung schreibt nur der Admin, lesen alle Mitglieder", async () => {
+  const a = { aktualisiert: serverTimestamp(), ranglisten: {}, urkunden: [] };
+  await assertFails(setDoc(doc(db("max"), "config/auswertung"), a));
+  await assertSucceeds(setDoc(doc(db("admin"), "config/auswertung"), a));
+  await assertSucceeds(getDoc(doc(db("max"), "config/auswertung")));
+  await assertFails(getDoc(doc(db("neu"), "config/auswertung")));
 });
 
 test("Gruppen-Chat", async () => {

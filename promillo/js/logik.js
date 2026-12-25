@@ -136,49 +136,168 @@
     return n;
   }
 
+
+  /* ---------- Gruppe: verschwommene Formen, Erfolge, Rangliste, Urkunden ---------- */
+
+  const tageZwischen = (a, b) => Math.round((parseIso(b) - parseIso(a)) / 86400000);
+  const plusTage = (iso, n) => { const d = parseIso(iso); d.setDate(d.getDate() + n); return isoDatum(d); };
+  const monatsEnde = (ym) => { const [j, m] = ym.split("-").map(Number); return isoDatum(new Date(j, m, 0, 12)); };
+  const vormonat = (ym) => { const [j, m] = ym.split("-").map(Number); return m === 1 ? `${j - 1}-12` : `${j}-${zwei(m - 1)}`; };
+  const monatName = (ym) => `${MONATE[Number(ym.slice(5)) - 1]} ${ym.slice(0, 4)}`;
+
+  /** Werte relativ zum eigenen Höchstwert (0 … 1, auf 0,1 gerundet) – zeigt die Form, nicht die Anzahl */
+  function form(werte) {
+    const max = Math.max(0, ...werte);
+    return werte.map((v) => (max ? Math.round((v / max) * 10) / 10 : 0));
+  }
+
+  /** Öffentliche, verschwommene Formen pro Jahr (für die Ansicht der anderen) */
+  function profilFormen(eintraege, maxJahre = 5) {
+    const r = {};
+    const js = [...new Set(eintraege.map((e) => jahrVon(e.datum)))].sort((a, b) => b - a).slice(0, maxJahre);
+    for (const j of js) {
+      const st = statistik(eintraege, j, `${j}-12-31`);
+      r[String(j)] = { m: form(st.proMonat), w: form(st.proWochentag) };
+    }
+    return r;
+  }
+
+  /** Längste Zeit am Stück ohne Eintrag im Zeitraum [von, bis] (in Tagen) */
+  function laengstePause(eintraege, von, bis) {
+    if (bis < von) return 0;
+    const tage = [...new Set(eintraege.map((e) => e.datum))].filter((d) => d >= von && d <= bis).sort();
+    if (!tage.length) return tageZwischen(von, bis) + 1;
+    let max = tageZwischen(von, tage[0]);
+    for (let i = 1; i < tage.length; i++) max = Math.max(max, tageZwischen(tage[i - 1], tage[i]) - 1);
+    return Math.max(max, tageZwischen(tage[tage.length - 1], bis));
+  }
+
+  /** Tage seit dem letzten Eintrag (0 = heute eingetragen, null = noch nie) */
+  function aktuellePause(eintraege, heuteIso) {
+    const vorbei = eintraege.map((e) => e.datum).filter((d) => d <= heuteIso).sort();
+    return vorbei.length ? tageZwischen(vorbei[vorbei.length - 1], heuteIso) : null;
+  }
+
+  const ERFOLGE = [
+    { id: "erster", emoji: "✍️", titel: "Ehrlich angefangen", text: "Den ersten Tag eingetragen" },
+    { id: "pause7", emoji: "🌱", titel: "Eine Woche Pause", text: "7 Tage am Stück ohne" },
+    { id: "pause14", emoji: "🌿", titel: "Zwei Wochen Pause", text: "14 Tage am Stück ohne" },
+    { id: "pause30", emoji: "🌳", titel: "Ein Monat Pause", text: "30 Tage am Stück ohne" },
+    { id: "pause60", emoji: "🏔️", titel: "Zwei Monate Pause", text: "60 Tage am Stück ohne" },
+    { id: "pause100", emoji: "🦸", titel: "100 Tage Pause", text: "100 Tage am Stück ohne" },
+    { id: "ruhigerMonat", emoji: "😌", titel: "Ruhiger Monat", text: "Einen ganzen Monat mit höchstens 2 Tagen" },
+    { id: "trockenerMonat", emoji: "🏜️", titel: "Trockener Monat", text: "Einen ganzen Monat ohne einen Tag" },
+  ];
+
+  /** Persönliche Erfolge (nur Kennungen, keine Zahlen) */
+  function erfolge(eintraege, heuteIso) {
+    const tage = eintraege.map((e) => e.datum).filter((d) => d <= heuteIso).sort();
+    if (!tage.length) return [];
+    const r = ["erster"];
+    const pause = laengstePause(tage.map((datum) => ({ datum })), tage[0], heuteIso);
+    for (const n of [7, 14, 30, 60, 100]) if (pause >= n) r.push("pause" + n);
+    // abgeschlossene Monate ab dem Monat nach dem ersten Eintrag
+    const proMonat = new Map();
+    for (const d of tage) proMonat.set(d.slice(0, 7), (proMonat.get(d.slice(0, 7)) || 0) + 1);
+    let ruhig = false, trocken = false;
+    for (let ym = tage[0].slice(0, 7); ym < heuteIso.slice(0, 7); ) {
+      ym = ym.slice(5) === "12" ? `${Number(ym.slice(0, 4)) + 1}-01` : `${ym.slice(0, 4)}-${zwei(Number(ym.slice(5)) + 1)}`;
+      if (ym >= heuteIso.slice(0, 7)) break;
+      const n = proMonat.get(ym) || 0;
+      if (n <= 2) ruhig = true;
+      if (n === 0) trocken = true;
+    }
+    if (ruhig) r.push("ruhigerMonat");
+    if (trocken) r.push("trockenerMonat");
+    return r;
+  }
+
+  /** Dichte Ränge: gleiche Werte → gleicher Platz, ohne Lücken (aufsteigend = wenigste zuerst) */
+  function raenge(werte /* [{ uid, wert }] */) {
+    const stufen = [...new Set(werte.map((w) => w.wert))].sort((a, b) => a - b);
+    return werte.map((w) => ({ uid: w.uid, platz: stufen.indexOf(w.wert) + 1 }))
+      .sort((a, b) => a.platz - b.platz || (a.uid < b.uid ? -1 : 1));
+  }
+
+  const URKUNDEN = {
+    kamel: { emoji: "🐪", titel: "Kamel", text: "für die wenigsten alkoholreichen Tage" },
+    party: { emoji: "👑", titel: "Partykönig/in", text: "für die meisten alkoholreichen Tage" },
+    pause: { emoji: "🧘", titel: "Pausen-Profi", text: "für die längste Pause am Stück" },
+    wochenende: { emoji: "🎉", titel: "Wochenend-Legende", text: "für den größten Wochenend-Anteil" },
+    durchstarter: { emoji: "🚀", titel: "Durchstarter/in", text: "für die größte Verbesserung zum Vormonat" },
+  };
+  const urkundeTitel = (u) => `${URKUNDEN[u.id].titel} ${u.art === "jahr" ? "des Jahres" : "des Monats"}`;
+  const periodeName = (u) => (u.art === "jahr" ? u.periode : monatName(u.periode));
+
+  /** Wer zählt im Zeitraum mit: schon Einträge bis zum Ende oder vor Beginn angemeldet */
+  function nimmtTeil(p, von, bis) {
+    return p.eintraege.some((e) => e.datum <= bis) || (p.angelegt && p.angelegt <= von);
+  }
+
+  function zeitraumWerte(personen, von, bis) {
+    return personen.filter((p) => nimmtTeil(p, von, bis)).map((p) => {
+      const tage = p.eintraege.filter((e) => e.datum >= von && e.datum <= bis);
+      const we = tage.filter((e) => [0, 5, 6].includes(parseIso(e.datum).getDay())).length;
+      return { uid: p.uid, anzahl: tage.length, wochenende: tage.length ? we / tage.length : 0, pause: laengstePause(tage, von, bis) };
+    });
+  }
+
+  function besten(werte, feld, richtung) {
+    if (!werte.length) return [];
+    const ziel = richtung > 0 ? Math.max(...werte.map((w) => w[feld])) : Math.min(...werte.map((w) => w[feld]));
+    return werte.filter((w) => w[feld] === ziel).map((w) => w.uid).sort();
+  }
+
+  function urkundenFuer(personen, art, periode, von, bis, vorher) {
+    const w = zeitraumWerte(personen, von, bis);
+    if (w.length < 2) return [];
+    const r = [];
+    const alleGleich = (feld) => new Set(w.map((x) => x[feld])).size === 1;
+    const neu = (id, uids) => uids.length && uids.length < w.length && r.push({ id, art, periode, uids });
+    if (!alleGleich("anzahl")) {
+      neu("kamel", besten(w, "anzahl", -1));
+      neu("party", besten(w, "anzahl", 1));
+    }
+    if (!alleGleich("pause")) neu("pause", besten(w, "pause", 1));
+    const we = w.filter((x) => x.anzahl >= 3 && x.wochenende >= 0.5);
+    if (we.length) neu("wochenende", besten(we, "wochenende", 1));
+    if (vorher) {
+      const alt = new Map(zeitraumWerte(personen, vorher.von, vorher.bis).map((x) => [x.uid, x.anzahl]));
+      const besser = w.filter((x) => alt.has(x.uid) && alt.get(x.uid) - x.anzahl >= 2)
+        .map((x) => ({ uid: x.uid, d: alt.get(x.uid) - x.anzahl }));
+      if (besser.length) neu("durchstarter", besten(besser, "d", 1));
+    }
+    return r;
+  }
+
   /**
-   * Inhalt eines Tabellenblatts im Aufbau der Vorlage (unabhängig von der Excel-Bibliothek):
-   * zellen: { "A1": { v, t: "s"|"n", f?, z? } }, merges: ["A1:C1", …], cols: Spaltenbreiten
-   * Die Formeln rechnen in Excel weiter, wenn man dort Zeilen ergänzt; v enthält die aktuellen Werte.
+   * Auswertung für die ganze Gruppe (rechnet der Admin, veröffentlicht werden nur Plätze und Urkunden).
+   * personen: [{ uid, angelegt: "JJJJ-MM-TT" | null, eintraege }]
    */
-  function excelBlatt(eintraege, jahr, titelZusatz, heuteIso) {
-    const liste = eintraege.filter((e) => jahrVon(e.datum) === jahr).sort((a, b) => (a.datum < b.datum ? -1 : 1));
-    const st = statistik(liste, jahr, heuteIso || `${jahr}-12-31`);
-    const ende = Math.max(190, liste.length + 2);
-    const A = `A3:A${ende}`, B = `B3:B${ende}`;
-    const z = {};
-    const s = (ref, v) => { z[ref] = { t: "s", v }; };
-    const f = (ref, formel, v) => { z[ref] = { t: "n", f: formel, v }; };
-
-    s("A1", `alkoholreiche Tage ${jahr}` + (titelZusatz ? ` – ${titelZusatz}` : ""));
-    s("A2", "Datum"); s("B2", "Tag"); s("C2", "Anlass");
-    liste.forEach((e, i) => {
-      const r = i + 3;
-      z[`A${r}`] = { t: "n", v: excelSerial(e.datum), z: "DD.MM.YYYY" };
-      s(`B${r}`, wochentag(e.datum));
-      if (e.anlass) s(`C${r}`, e.anlass);
+  function auswertung(personen, heuteIso, maxMonate = 12, maxJahre = 3) {
+    const monat = heuteIso.slice(0, 7), vm = vormonat(monat), jahr = heuteIso.slice(0, 4);
+    const rangliste = (periode, von, bis) => ({
+      periode, plaetze: raenge(zeitraumWerte(personen, von, bis).map((x) => ({ uid: x.uid, wert: x.anzahl }))),
     });
-
-    s("E5", "Anzahl der Tage"); s("H5", "Wochentage"); s("K5", "Wochendurchschnitt (aufs Jahr gerechnet)");
-    MONATE.forEach((m, i) => {
-      s(`E${6 + i}`, m);
-      // DATE(j;13;1) ist in Excel der 1.1. des Folgejahres, damit stimmt jeder Monat bis zum letzten Tag
-      f(`F${6 + i}`, `COUNTIFS(${A},">="&DATE(${jahr},${i + 1},1),${A},"<"&DATE(${jahr},${i + 2},1))`, st.proMonat[i]);
-    });
-    WOCHENTAGE.forEach((w, i) => {
-      s(`H${6 + i}`, w);
-      f(`I${6 + i}`, `COUNTIF(${B},"${w}")`, st.proWochentag[i]);
-    });
-    s("E18", "Gesamt Tage");
-    f("F18", `COUNT(${A})`, st.gesamt);
-    z.K6 = { t: "n", f: "F18/52", v: st.wochenschnittJahr, z: "0.00" };
-
-    return {
-      zellen: z,
-      bereich: `A1:K${ende}`,
-      merges: ["A1:C1", "E5:F5", "H5:I5"],
-      cols: [12, 12, 34, 3, 14, 8, 3, 12, 8, 3, 40],
+    const ranglisten = {
+      monat: rangliste(monat, `${monat}-01`, heuteIso),
+      vormonat: rangliste(vm, `${vm}-01`, monatsEnde(vm)),
+      jahr: rangliste(jahr, `${jahr}-01-01`, heuteIso),
     };
+
+    const anfaenge = personen.flatMap((p) => [p.angelegt, ...p.eintraege.map((e) => e.datum)]).filter(Boolean).sort();
+    const urkunden = [];
+    if (anfaenge.length) {
+      const start = anfaenge[0].slice(0, 7);
+      for (let ym = vm, n = 0; ym >= start && n < maxMonate; ym = vormonat(ym), n++) {
+        const vor = vormonat(ym);
+        urkunden.push(...urkundenFuer(personen, "monat", ym, `${ym}-01`, monatsEnde(ym), { von: `${vor}-01`, bis: monatsEnde(vor) }));
+      }
+      for (let j = Number(jahr) - 1, n = 0; String(j) >= start.slice(0, 4) && n < maxJahre; j--, n++) {
+        urkunden.push(...urkundenFuer(personen, "jahr", String(j), `${j}-01-01`, `${j}-12-31`, null));
+      }
+    }
+    return { ranglisten, urkunden };
   }
 
   /** Text oder Zahl oder Date aus einer Excel-Zelle → "JJJJ-MM-TT" oder null */
@@ -222,6 +341,8 @@
     WOCHENTAGE, MONATE, ANLASS_MAX,
     isoDatum, gueltigesIso, parseIso, wochentag, deDatum, jahrVon, wochenStart, tagImJahr,
     jahre, imJahr, statistik, stand, anlassBereinigen, anlassVorschlaege,
-    excelSerial, excelSerialZuIso, blattName, excelBlatt, zelleZuIso, importZeilen,
+    excelSerial, excelSerialZuIso, blattName, zelleZuIso, importZeilen,
+    plusTage, monatName, vormonat, form, profilFormen, laengstePause, aktuellePause,
+    ERFOLGE, erfolge, raenge, URKUNDEN, urkundeTitel, periodeName, auswertung,
   };
 });

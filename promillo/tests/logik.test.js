@@ -66,35 +66,6 @@ test("Excel: Seriennummern und Blattnamen", () => {
   assert.equal(L.blattName("x".repeat(40), v).length, 31);
 });
 
-test("Excel-Blatt hat den Aufbau der Vorlage", () => {
-  const b = L.excelBlatt([E("2026-12-23", "Feier"), E("2026-01-02"), E("2025-05-05")], 2026, "Max", "2026-12-31");
-  const z = b.zellen;
-  assert.equal(z.A1.v, "alkoholreiche Tage 2026 – Max");
-  assert.deepEqual([z.A2.v, z.B2.v, z.C2.v], ["Datum", "Tag", "Anlass"]);
-  assert.equal(z.A3.v, L.excelSerial("2026-01-02"));   // aufsteigend wie in der Vorlage
-  assert.equal(z.A3.z, "DD.MM.YYYY");
-  assert.equal(z.B3.v, "Freitag");
-  assert.equal(z.C3, undefined);
-  assert.equal(z.C4.v, "Feier");
-  assert.equal(z.A5, undefined);                       // 2025 gehört nicht ins Blatt 2026
-  assert.equal(z.E6.v, "Januar");
-  assert.equal(z.F6.f, 'COUNTIFS(A3:A190,">="&DATE(2026,1,1),A3:A190,"<"&DATE(2026,2,1))');
-  assert.equal(z.F6.v, 1);
-  assert.equal(z.F17.v, 1);
-  assert.equal(z.H12.v, "Sonntag");
-  assert.equal(z.I6.f, 'COUNTIF(B3:B190,"Montag")');
-  assert.equal(z.F18.v, 2);
-  assert.equal(z.K6.f, "F18/52");
-  assert.deepEqual(b.merges, ["A1:C1", "E5:F5", "H5:I5"]);
-  // mehr als 188 Einträge → Formelbereich wächst mit
-  const viele = [];
-  for (let i = 0; i < 200; i++) viele.push(E(L.excelSerialZuIso(L.excelSerial("2026-01-01") + i)));
-  const b2 = L.excelBlatt(viele, 2026, "", "2026-12-31");
-  assert.equal(b2.bereich, "A1:K202");
-  assert.match(b2.zellen.F18.f, /A3:A202/);
-  assert.equal(b2.zellen.A1.v, "alkoholreiche Tage 2026");
-});
-
 test("Import aus der Excel-Vorlage", () => {
   const zeilen = [
     ["alkoholreiche Tage 2026"],
@@ -120,4 +91,67 @@ test("Import aus der Excel-Vorlage", () => {
   assert.equal(r.uebersprungen, 3);   // Titel, Kopfzeile, „kein Datum“
   assert.equal(L.zelleZuIso("31.02.2026"), null);
   assert.equal(L.zelleZuIso(5), null);
+});
+
+test("Verschwommene Formen zeigen keine Anzahl", () => {
+  assert.deepEqual(L.form([0, 2, 4, 1]), [0, 0.5, 1, 0.3]);
+  assert.deepEqual(L.form([0, 0]), [0, 0]);
+  // 1 Tag und 10 Tage im selben Monat sehen gleich aus
+  assert.deepEqual(L.profilFormen([E("2026-03-02")])["2026"].m, L.profilFormen(Array.from({ length: 10 }, (_, i) => E(`2026-03-${String(i + 1).padStart(2, "0")}`)))["2026"].m);
+  const p = L.profilFormen([E("2026-01-05"), E("2026-01-06"), E("2026-02-01"), E("2025-07-07")]);
+  assert.deepEqual(Object.keys(p).sort(), ["2025", "2026"]);
+  assert.deepEqual(p["2026"].m.slice(0, 3), [1, 0.5, 0]);
+  assert.equal(p["2026"].w.length, 7);
+});
+
+test("Pausen", () => {
+  assert.equal(L.laengstePause([], "2026-01-01", "2026-01-31"), 31);
+  assert.equal(L.laengstePause([E("2026-01-10"), E("2026-01-20")], "2026-01-01", "2026-01-31"), 11);   // 21.–31.
+  assert.equal(L.laengstePause([E("2026-01-01"), E("2026-01-02")], "2026-01-01", "2026-01-02"), 0);
+  assert.equal(L.laengstePause([E("2025-12-31")], "2026-01-01", "2026-01-03"), 3);
+  assert.equal(L.aktuellePause([E("2026-12-20"), E("2026-12-30")], "2026-12-25"), 5);
+  assert.equal(L.aktuellePause([], "2026-12-25"), null);
+});
+
+test("Persönliche Erfolge", () => {
+  assert.deepEqual(L.erfolge([], "2026-12-25"), []);
+  assert.deepEqual(L.erfolge([E("2026-12-20")], "2026-12-25"), ["erster"]);
+  const r = L.erfolge([E("2026-09-05"), E("2026-09-06"), E("2026-09-30"), E("2026-11-02")], "2026-12-25");
+  // Pause 01.10.–01.11. = 32 Tage, Oktober ohne Eintrag
+  assert.deepEqual(r, ["erster", "pause7", "pause14", "pause30", "ruhigerMonat", "trockenerMonat"]);
+  for (const id of r) assert.ok(L.ERFOLGE.find((e) => e.id === id), id);
+});
+
+test("Ränge: gleiche Werte teilen sich den Platz", () => {
+  assert.deepEqual(L.raenge([{ uid: "a", wert: 3 }, { uid: "b", wert: 1 }, { uid: "c", wert: 3 }, { uid: "d", wert: 5 }]),
+    [{ uid: "b", platz: 1 }, { uid: "a", platz: 2 }, { uid: "c", platz: 2 }, { uid: "d", platz: 3 }]);
+});
+
+test("Auswertung: Ranglisten und Urkunden", () => {
+  const tage = (ym, liste) => liste.map((t) => E(`${ym}-${String(t).padStart(2, "0")}`));
+  const personen = [
+    { uid: "anna", angelegt: "2026-10-01", eintraege: [...tage("2026-11", [1, 2, 7, 8, 14, 15]), ...tage("2026-10", [3, 4, 10, 11, 17, 18, 24, 25]), ...tage("2026-12", [5])] },
+    { uid: "max", angelegt: "2026-10-01", eintraege: [...tage("2026-11", [3, 4, 5, 6, 10, 11, 12, 13, 20, 21]), ...tage("2026-10", [1]), ...tage("2026-12", [1, 2, 3])] },
+    { uid: "neu", angelegt: "2026-12-20", eintraege: [] },   // erst im Dezember dazugekommen
+  ];
+  const a = L.auswertung(personen, "2026-12-25");
+  assert.equal(a.ranglisten.monat.periode, "2026-12");
+  assert.deepEqual(a.ranglisten.monat.plaetze, [{ uid: "anna", platz: 1 }, { uid: "max", platz: 2 }]);
+  assert.deepEqual(a.ranglisten.vormonat.plaetze, [{ uid: "anna", platz: 1 }, { uid: "max", platz: 2 }]);
+  assert.equal(a.ranglisten.jahr.periode, "2026");
+  const nov = a.urkunden.filter((u) => u.periode === "2026-11");
+  const von = (id) => (nov.find((u) => u.id === id) || {}).uids;
+  assert.deepEqual(von("kamel"), ["anna"]);
+  assert.deepEqual(von("party"), ["max"]);
+  assert.deepEqual(von("pause"), ["anna"]);           // Anna 16.–30. (15 Tage), Max 22.–30. (9)
+  assert.deepEqual(von("wochenende"), ["anna"]);      // Anna nur Sa/So
+  assert.deepEqual(von("durchstarter"), ["anna"]);    // Anna 8 → 6, ab 2 Tagen weniger
+  const okt = a.urkunden.filter((u) => u.periode === "2026-10");
+  assert.ok(okt.find((u) => u.id === "party").uids.includes("anna"));
+  assert.ok(nov.every((u) => !u.uids.includes("neu")));
+  assert.equal(a.urkunden.filter((u) => u.periode === "2026-12").length, 0);   // laufender Monat noch keine Urkunde
+  assert.equal(L.urkundeTitel({ id: "kamel", art: "monat" }), "Kamel des Monats");
+  assert.equal(L.periodeName({ art: "monat", periode: "2026-11" }), "November 2026");
+  // allein gibt es keine Urkunden
+  assert.deepEqual(L.auswertung([personen[0]], "2026-12-25").urkunden, []);
 });

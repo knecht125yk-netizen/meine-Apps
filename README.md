@@ -10,7 +10,7 @@ Sammlung kleiner Programme. Jede App liegt in einem eigenen Ordner und hat dort 
 | [Kassenbuch & Rechnungen](kassenbuch/) | Windows (.exe) | Kleinunternehmer (§ 19 UStG): Kunden, Artikel, Angebote → Rechnungen, fortlaufende Nummern, Kassenbuch, Export als PDF, CSV und Excel |
 | [Programmsperre](programmsperre/) | Windows (.exe) | Sperrt ausgewählte Programme per PIN (nicht den PC), läuft im Infobereich, Autostart |
 | [To-Do-Widget](todo-widget/) | Windows (.exe) | Schwebendes Symbol mit ausklappbarer To-Do-Liste (Priorität, Fälligkeit) |
-| [Promillo](promillo/) | Web-App / PWA (iPhone, Android, PC) mit Firebase | Alkoholreiche Tage eintragen, Stand der Gruppe live sehen, Chat, Admin gibt Mitglieder frei, Excel-Export im Aufbau der Vorlage |
+| [Promillo](promillo/) | Web-App / PWA (iPhone, Android, PC) mit Firebase | Alkoholreiche Tage eintragen, Diagramme wie in der Excel, die anderen nur „verschwommen“, Ranking, Urkunden, Chat, Admin gibt frei und exportiert in die Original-Excel-Vorlage |
 | [Trainings-App](trainings-app/) | Web-App / PWA (PC + iPhone, offline) | Kopfrechnen, Englisch (Lektionen und Karteikarten), Kommunikationstraining |
 
 ## Windows-Programme herunterladen (.exe)

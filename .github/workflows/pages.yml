@@ -34,9 +34,9 @@ jobs:
       - name: Trainings-App – Tests (Logik & Inhalte)
         working-directory: trainings-app
         run: node --test tests/*.test.js
-      - name: Promillo – Tests (Logik)
+      - name: Promillo – Tests (Logik, Excel)
         working-directory: promillo
-        run: node --test tests/logik.test.js
+        run: node --test tests/logik.test.js tests/excel.test.js
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

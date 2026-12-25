@@ -2,22 +2,28 @@
 
 Web-App (PWA) zum Eintragen alkoholreicher Tage, für eine kleine geschlossene Gruppe. Läuft auf iPhone, Android und PC im Browser und lässt sich wie eine App auf den Home-Bildschirm legen. Man braucht keinen App Store und es kostet nichts.
 
-- **Meine Liste:** Tag eintragen (Datum und Anlass), ändern, löschen. Oben steht der eigene Stand: heute, diese Woche, dieser Monat, dieses Jahr.
-- **Gruppe:** Der Stand aller Mitglieder, **live**. Trägt jemand etwas ein, sehen es die anderen sofort. Tippt man auf eine Person, sieht man ihre Liste (nur lesen).
-- **Statistik:** Wie in der Excel-Vorlage: Tage pro Monat, pro Wochentag, Gesamt, Wochendurchschnitt (Gesamt ÷ 52 und „bisher“).
-- **Excel:** Export im Aufbau der Vorlage „alkoholreiche Tage“, mit Formeln. Wahlweise eine Person oder alle (ein Blatt pro Person). Import einer ausgefüllten Vorlage in die eigene Liste.
-- **Chat:** Nachrichten an die Gruppe. Ein roter Punkt zeigt neue Nachrichten.
-- **Admin:** Anfragen freigeben oder ablehnen, Mitglieder sperren, wieder freigeben oder ganz entfernen.
+- **Ich:** Tag eintragen (Datum, Anlass, Vorschläge aus früheren Anlässen), ändern, löschen. Ein Bierglas füllt sich mit den Tagen der Woche. Dazu kommen die Diagramme wie in der Excel-Vorlage („Anzahl der Tage“ pro Monat in den Monatsfarben der Vorlage, Wochentage), Kennzahlen und persönliche Erfolge (z. B. „Eine Woche Pause“). Die genaue Liste sieht nur man selbst.
+- **Crew:** Die anderen **verschwommen**: Man sieht die Form ihrer Diagramme, aber keine Zahlen und keine Liste. Dazu Platz im Ranking, Urkunden und Erfolge.
+- **Ranking:** Podest für diesen Monat, den letzten Monat und dieses Jahr, umschaltbar „wenigste“ oder „meiste Tage“. Es zeigt nur Plätze, keine Zahlen.
+- **Urkunden:** Nach jedem abgeschlossenen Monat und Jahr automatisch: 🐪 Kamel (wenigste Tage), 👑 Partykönig/in (meiste), 🧘 Pausen-Profi (längste Pause), 🎉 Wochenend-Legende (größter Wochenend-Anteil), 🚀 Durchstarter/in (mindestens 2 Tage weniger als im Vormonat). Jede Urkunde lässt sich als Bild teilen.
+- **Chat:** Nachrichten an die Gruppe, Schnell-Emojis, ein roter Punkt bei neuen Nachrichten.
+- **Admin:** Anfragen freigeben oder ablehnen, Mitglieder sperren oder entfernen. Dort liegt auch der **Excel-Export**, nur für den Admin.
+- **Excel:**
+  - Der Export nutzt die Original-Vorlage `vorlage/alkoholreiche_Tage.xlsx` mit Formatierung, Monatsfarben, Formeln und Diagramm. Eine Person ergibt ein Blatt pro Jahr; „Alle“ ergibt ein Blatt pro Person.
+  - Importieren kann jede/r die eigene alte Excel-Liste.
+- Animationen: Konfetti beim Eintragen, wachsende Balken, ein Podest, glänzende Urkunden. Bei „Bewegung reduzieren“ im System sind sie aus.
 
 Adresse nach dem Veröffentlichen: `https://knecht125yk-netizen.github.io/meine-Apps/promillo/`
 
 ## Wer darf was
 
-| | sieht andere | schreibt |
+| | sieht | schreibt |
 |---|---|---|
 | nicht angemeldet / angefragt / gesperrt | nichts | nichts |
-| freigegebenes Mitglied | alle Listen, Chat | nur in die **eigene** Liste, Chat |
-| Admin | alles | eigene Liste, Chat; gibt frei, sperrt, entfernt |
+| freigegebenes Mitglied | die **eigene** Liste genau; von den anderen nur verschwommene Formen, Plätze, Urkunden, Erfolge; Chat | nur in die eigene Liste, eigenes Profil, Chat |
+| Admin | zusätzlich alle Listen genau (für Ranking, Urkunden und Excel-Export) | gibt frei, sperrt, entfernt; berechnet Ranking und Urkunden |
+
+Ranking und Urkunden berechnet die App des Admins. Veröffentlicht werden nur Plätze und Urkunden, keine Zahlen. Neue Einträge der anderen fließen ins Ranking ein, sobald der Admin die App das nächste Mal offen hat.
 
 Wer sich als Erstes in der App als Admin festlegt, ist Admin. Danach geht das in der App nicht mehr. Ändern lässt es sich nur in der Firebase-Konsole: Dokument `config/admin` löschen, dann kann sich jemand neu festlegen.
 
@@ -62,25 +68,36 @@ Tipp fürs iPhone: In der Home-Bildschirm-App klappt die Anmeldung mit **E-Mail 
 ## Grenzen des Gratis-Tarifs
 Der Spark-Tarif erlaubt pro Tag 50.000 Lesevorgänge und 20.000 Schreibvorgänge. Beim Öffnen liest die App alle Einträge der Gruppe. Bei 10 Personen mit je 150 Tagen sind das rund 1.500 Lesevorgänge, also über 30 App-Starts am Tag für die ganze Gruppe. Ist das Limit erreicht, geht bis Mitternacht (US-Zeit) nichts mehr. Es entstehen dabei **keine Kosten**.
 
+## Nach einem Update der Regeln
+Wenn sich `firestore.rules` ändert, muss der neue Inhalt einmal in der Firebase-Konsole eingefügt werden: Firestore → Reiter **Regeln** → alles ersetzen → **Veröffentlichen**.
+
 ## Aufbau
 | Datei | Inhalt |
 |---|---|
 | `index.html`, `css/style.css` | Oberfläche |
-| `js/logik.js` | Rechenlogik ohne Firebase (Statistik, Excel-Aufbau, Import), getestet |
-| `js/app.js` | Anmeldung, Live-Daten, Ansichten, Excel-Export und -Import |
+| `js/logik.js` | Rechenlogik ohne Firebase (Statistik, verschwommene Formen, Erfolge, Ranking, Urkunden, Import), getestet |
+| `js/excel.js`, `vorlage/alkoholreiche_Tage.xlsx` | Excel-Export: füllt die Original-Vorlage, kopiert Blatt und Diagramm pro Jahr/Person, getestet |
+| `js/lib/fflate.js` | Zip-Bibliothek (MIT-Lizenz) für die xlsx-Datei |
+| `js/app.js` | Anmeldung, Live-Daten, Ansichten, Animationen, Excel-Import und -Export |
 | `js/firebase-config.js` | Zugangsdaten des Firebase-Projekts |
 | `firestore.rules` | Zugriffsregeln (in die Firebase-Konsole kopieren) |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Installierbare App, App-Dateien offline verfügbar |
 
-Daten in Firestore: `config/admin`, `users/{uid}` (Name, E-Mail, Status), `users/{uid}/eintraege/{JJJJ-MM-TT}` (ein Dokument pro Tag, wie eine Zeile der Vorlage) und `nachrichten/{id}`.
+Daten in Firestore:
+- `config/admin`
+- `config/auswertung`: Plätze und Urkunden
+- `users/{uid}`: Name, E-Mail, Status, Emoji
+- `users/{uid}/eintraege/{JJJJ-MM-TT}`: ein Dokument pro Tag, wie eine Zeile der Vorlage
+- `profile/{uid}`: verschwommene Formen, Werte 0 bis 1 relativ zum eigenen Höchstwert, dazu die Erfolge
+- `nachrichten/{id}`
 
-Firebase und die Excel-Bibliothek (SheetJS) werden beim Start aus dem Internet geladen. Bereits geladene Einträge bleiben offline sichtbar. Neue Einträge ohne Netz werden übertragen, sobald wieder Verbindung besteht.
+Firebase wird beim Start aus dem Internet geladen, SheetJS (nur für den Import) beim ersten Import. Bereits geladene Einträge bleiben offline sichtbar. Neue Einträge ohne Netz werden übertragen, sobald wieder Verbindung besteht.
 
-**Hinweise zur Excel-Vorlage:** In der Vorlage zählen die Formeln für März und August nur bis zum 30. Der 31.03. und der 31.08. fehlen also. Der Export rechnet jeden Monat bis zum letzten Tag (`DATE(Jahr; Monat+1; 1)` als Grenze). „Gesamt Tage“ zählt die Datumszellen.
+**Hinweise zur Excel-Vorlage:** In der ursprünglichen Datei zählten die Formeln für März und August nur bis zum 30., und sie waren fest auf 2026 eingestellt. Der Export setzt die Monatsformeln für das jeweilige Jahr und zählt bis zum letzten Tag (`DATE(Jahr; Monat+1; 1)` als Grenze). Bei mehr als 188 Tagen werden Zeilen im Stil der Vorlage angehängt. Am Diagramm stehen jetzt die Monatsnamen. Außerdem sind zwei Tippfehler korrigiert („Wochendurchschnitt“, „Anzahl der Tage“). Aus der Vorlage entfernt wurden der Name des Erstellers und der OneDrive-Pfad.
 
 ## Tests
 ```bash
-node --test tests/logik.test.js                 # Rechenlogik (läuft auch im GitHub-Workflow)
+node --test tests/logik.test.js tests/excel.test.js   # Logik und Excel-Export (laufen auch im GitHub-Workflow)
 cd tests/regeln && npm install && npm test      # Zugriffsregeln im Firebase-Emulator (Java 25+)
 ```
 Zum Ausprobieren ohne echtes Projekt: `firebase emulators:start --only auth,firestore --project demo-promillo` im App-Ordner starten, die Seite über einen lokalen Webserver öffnen und `?emulator` an die Adresse hängen.

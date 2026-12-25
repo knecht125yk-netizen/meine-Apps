@@ -1,9 +1,11 @@
 /* Promillo – Oberfläche und Firebase-Anbindung.
  * Daten in Firestore:
- *   config/admin                 { uid, seit }              wer Admin ist
- *   users/{uid}                  { name, email, status }    status: angefragt | freigegeben | gesperrt
- *   users/{uid}/eintraege/{tag}  { datum, anlass }          ein Dokument pro Tag (JJJJ-MM-TT)
- *   nachrichten/{id}             { von, name, text, zeit }  Gruppen-Chat
+ *   config/admin                 { uid, seit }                       wer Admin ist
+ *   config/auswertung            { ranglisten, urkunden }            Plätze und Urkunden ohne Zahlen (rechnet der Admin)
+ *   users/{uid}                  { name, email, status, emoji }      status: angefragt | freigegeben | gesperrt
+ *   users/{uid}/eintraege/{tag}  { datum, anlass }                   genaue Liste – nur die Person selbst und der Admin
+ *   profile/{uid}                { jahre, erfolge }                  verschwommene Formen für die anderen
+ *   nachrichten/{id}             { von, name, text, zeit }           Gruppen-Chat
  */
 import { firebaseConfig } from "./firebase-config.js";
 
@@ -12,24 +14,38 @@ const FB_VERSION = "13.5.1";
 const FB_CDN = `https://www.gstatic.com/firebasejs/${FB_VERSION}/`;
 const XLSX_URL = "https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs";
 const EMULATOR = new URLSearchParams(location.search).has("emulator");
+const RUHIG = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const heute = () => L.isoDatum(new Date());
+const zufall = (liste) => liste[Math.floor(Math.random() * liste.length)];
+const komma = (z, n = 1) => z.toFixed(n).replace(".", ",");
 const inhalt = $("#inhalt");
 
-let F, auth, db;            // Firebase-Module und Instanzen
+// Monatsfarben wie in der Excel-Vorlage (für dunklen Hintergrund etwas aufgehellt)
+const MONATSFARBEN = ["#b4b4b4", "#3fa7c4", "#b3a66a", "#5b7fd1", "#d0605d", "#95b64f",
+  "#9a7bc4", "#f08a2c", "#5c8fcf", "#b26bf0", "#1fd17b", "#ffc533"];
+const EMOJIS = ["🦊", "🐻", "🐼", "🐨", "🐯", "🦁", "🐸", "🐵", "🐧", "🦉", "🐙", "🦄", "🐲", "🦖", "🐝", "🦩",
+  "🐳", "🍕", "🌵", "⚡", "🔥", "🌈", "🎸", "🚀", "👽", "🤠", "😎", "🥳", "🧙", "🏄"];
+const SPRUECHE = ["Prost! 🍻", "Eingetragen – Ehrlichkeit wird belohnt 😇", "Notiert. Wasser trinken nicht vergessen 💧",
+  "Läuft! 🎉", "Gespeichert – Kopfweh-Versicherung nicht inklusive 🤕", "Cheers! 🥂", "Ist notiert, Chef 📝"];
+
+let F, auth, db;             // Firebase-Module und Instanzen
 const S = {
   user: null, ich: null, ichGeladen: false, adminUid: undefined,
   benutzer: new Map(),       // uid → Benutzerdokument
-  eintraege: new Map(),      // uid → [{ datum, anlass }]
+  meine: [],                 // eigene Einträge
+  alle: new Map(),           // nur Admin: uid → Einträge
+  profile: new Map(),        // uid → { jahre, erfolge }
+  auswertung: null,
   nachrichten: [],
-  tab: "liste", jahr: new Date().getFullYear(),
-  statUid: null, statJahr: new Date().getFullYear(), detailUid: null,
+  tab: "liste", jahr: new Date().getFullYear(), detailUid: null,
+  rangZeitraum: "monat", rangRichtung: "wenig", urkundenFilter: "alle",
   registrierName: "", ansicht: "",
 };
-const abo = { basis: [], mitglied: [], eintraege: new Map() };
+const abo = { basis: [], mitglied: [], alle: new Map() };
 
 /* ---------- Hilfen ---------- */
 
@@ -57,7 +73,7 @@ function fehlerText(e) {
     "auth/network-request-failed": "Keine Internetverbindung.",
     "auth/unauthorized-domain": "Diese Adresse ist in Firebase noch nicht freigeschaltet (Authentication → Einstellungen → Autorisierte Domains).",
     "auth/operation-not-allowed": "Diese Anmeldeart ist in Firebase noch nicht aktiviert.",
-    "permission-denied": "Keine Berechtigung.",
+    "permission-denied": "Keine Berechtigung. Sind die neuen Firestore-Regeln veröffentlicht?",
     "unavailable": "Keine Verbindung zum Server.",
   }[c];
   return t || (e && e.message) || String(e);
@@ -65,23 +81,61 @@ function fehlerText(e) {
 
 const istAdmin = () => !!S.user && S.adminUid === S.user.uid;
 const istMitglied = () => istAdmin() || (S.ich && S.ich.status === "freigegeben");
-const meineEintraege = () => S.eintraege.get(S.user.uid) || [];
 const nameVon = (uid) => (S.benutzer.get(uid) || {}).name || (uid === S.user?.uid && S.ich?.name) || "Unbekannt";
+function emojiVon(uid) {
+  const e = (S.benutzer.get(uid) || (uid === S.user?.uid ? S.ich : null) || {}).emoji;
+  if (e) return e;
+  let h = 0;
+  for (const c of String(uid)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return EMOJIS[h % EMOJIS.length];
+}
 const mitglieder = () => [...S.benutzer.entries()]
   .filter(([uid, b]) => b.status === "freigegeben" || uid === S.adminUid)
   .map(([uid, b]) => ({ uid, ...b }))
   .sort((a, b) => (a.uid === S.user.uid ? -1 : b.uid === S.user.uid ? 1 : a.name.localeCompare(b.name, "de")));
+const isoVonZeit = (t) => (t && t.toDate ? L.isoDatum(t.toDate()) : null);
 
 function abbestellen(liste) { while (liste.length) { try { liste.pop()(); } catch { /* egal */ } } }
-function alleAbosBeenden() {
-  abbestellen(abo.basis);
-  mitgliedAbosBeenden();
-}
+function alleAbosBeenden() { abbestellen(abo.basis); mitgliedAbosBeenden(); }
 function mitgliedAbosBeenden() {
   abbestellen(abo.mitglied);
-  for (const u of abo.eintraege.values()) u();
-  abo.eintraege.clear();
-  S.benutzer.clear(); S.eintraege.clear(); S.nachrichten = [];
+  for (const u of abo.alle.values()) u();
+  abo.alle.clear();
+  S.benutzer.clear(); S.alle.clear(); S.profile.clear(); S.meine = []; S.nachrichten = []; S.auswertung = null;
+}
+
+/* ---------- Effekte ---------- */
+
+function konfetti(emojis = ["🍺", "🍻", "🥂", "🍷", "🎉", "✨"], anzahl = 26, von) {
+  if (RUHIG) return;
+  const box = document.createElement("div");
+  box.className = "konfetti";
+  const x0 = von ? von.x : innerWidth / 2, y0 = von ? von.y : innerHeight * 0.45;
+  for (let i = 0; i < anzahl; i++) {
+    const s = document.createElement("span");
+    s.textContent = zufall(emojis);
+    const w = Math.random() * Math.PI * 2, r = 120 + Math.random() * 220;
+    s.style.cssText = `left:${x0}px;top:${y0}px;--dx:${Math.cos(w) * r}px;--dy:${Math.sin(w) * r - 120}px;` +
+      `--rot:${(Math.random() - 0.5) * 720}deg;--d:${0.9 + Math.random() * 0.8}s;font-size:${18 + Math.random() * 18}px`;
+    box.appendChild(s);
+  }
+  document.body.appendChild(box);
+  setTimeout(() => box.remove(), 1900);
+}
+
+function zahlenAnimieren(root) {
+  for (const el of $$("[data-zahl]", root)) {
+    const ziel = Number(el.dataset.zahl), stellen = Number(el.dataset.stellen || 0);
+    const fmt = (v) => (stellen ? komma(v, stellen) : String(Math.round(v)));
+    if (RUHIG || !ziel) { el.textContent = fmt(ziel); continue; }
+    const t0 = performance.now(), dauer = 700;
+    const schritt = (t) => {
+      const p = Math.min(1, (t - t0) / dauer);
+      el.textContent = fmt(ziel * (1 - Math.pow(1 - p, 3)));
+      if (p < 1) requestAnimationFrame(schritt);
+    };
+    requestAnimationFrame(schritt);
+  }
 }
 
 /* ---------- Start ---------- */
@@ -95,7 +149,7 @@ async function start() {
     ]);
     F = { ...appM, ...authM, ...fsM };
   } catch (e) {
-    inhalt.innerHTML = `<section class="karte mitte"><h2>Keine Verbindung</h2><p>Die App braucht beim ersten Start Internet. Bitte Verbindung prüfen und neu laden.</p>
+    inhalt.innerHTML = `<section class="karte mitte"><div class="gross-emoji">📡</div><h2>Keine Verbindung</h2><p>Die App braucht beim ersten Start Internet.</p>
       <button class="knopf" onclick="location.reload()">Neu laden</button></section>`;
     return;
   }
@@ -124,8 +178,7 @@ function angemeldetGeaendert(user) {
   alleAbosBeenden();
   S.user = user; S.ich = null; S.ichGeladen = false; S.adminUid = undefined; S.detailUid = null; S.ansicht = "";
   if (!user) { kopfZeichnen(); return zeigeAnmeldung(); }
-  S.statUid = user.uid;
-  inhalt.innerHTML = `<div class="laden">Lädt …</div>`;
+  inhalt.innerHTML = `<div class="laden"><span class="laden-glas">🍺</span>Lädt …</div>`;
   abo.basis.push(F.onSnapshot(F.doc(db, "config/admin"), (snap) => {
     S.adminUid = snap.exists() ? snap.data().uid : null;
     zustandPruefen();
@@ -136,7 +189,7 @@ function angemeldetGeaendert(user) {
       if (snap.metadata.fromCache) return;      // erst die Antwort des Servers abwarten
       const name = (S.registrierName || user.displayName || (user.email || "").split("@")[0] || "Neu").slice(0, 40);
       try {
-        await F.setDoc(F.doc(db, "users", user.uid), { name, email: user.email || "", status: "angefragt", angelegt: F.serverTimestamp() });
+        await F.setDoc(F.doc(db, "users", user.uid), { name, email: user.email || "", status: "angefragt", emoji: emojiVon(user.uid), angelegt: F.serverTimestamp() });
       } catch (e) { toast(fehlerText(e), true); }
       return;
     }
@@ -148,7 +201,6 @@ function angemeldetGeaendert(user) {
 /** Entscheidet nach jeder Änderung an Admin/eigenem Status, was angezeigt wird */
 function zustandPruefen() {
   if (!S.user || S.adminUid === undefined || !S.ichGeladen || !S.ich) return;
-  // Admin ist immer freigegeben
   if (istAdmin() && S.ich.status !== "freigegeben") {
     F.updateDoc(F.doc(db, "users", S.user.uid), { status: "freigegeben" }).catch((e) => toast(fehlerText(e), true));
   }
@@ -164,35 +216,96 @@ function zustandPruefen() {
 }
 
 function mitgliedAbosStarten() {
+  const uid = S.user.uid;
+  const fehler = (e) => toast(fehlerText(e), true);
   abo.mitglied.push(F.onSnapshot(F.collection(db, "users"), (snap) => {
     S.benutzer.clear();
     snap.forEach((d) => S.benutzer.set(d.id, d.data()));
-    // Einträge aller Freigegebenen live mitlesen
-    const soll = new Set(mitglieder().map((m) => m.uid));
-    for (const [uid, u] of abo.eintraege) if (!soll.has(uid)) { u(); abo.eintraege.delete(uid); S.eintraege.delete(uid); }
-    for (const uid of soll) if (!abo.eintraege.has(uid)) {
-      abo.eintraege.set(uid, F.onSnapshot(F.collection(db, "users", uid, "eintraege"), (s) => {
-        S.eintraege.set(uid, s.docs.map((d) => ({ datum: d.id, anlass: d.data().anlass || "" })));
-        datenGeaendert();
-      }, () => { /* z. B. kurz nach dem Sperren */ }));
-    }
+    if (istAdmin()) adminEintraegeAbonnieren();
     datenGeaendert();
-  }, (e) => toast(fehlerText(e), true)));
+  }, fehler));
+  abo.mitglied.push(F.onSnapshot(F.collection(db, "users", uid, "eintraege"), (snap) => {
+    S.meine = snap.docs.map((d) => ({ datum: d.id, anlass: d.data().anlass || "" }));
+    profilVeroeffentlichen();
+    datenGeaendert();
+  }, fehler));
+  abo.mitglied.push(F.onSnapshot(F.collection(db, "profile"), (snap) => {
+    S.profile.clear();
+    snap.forEach((d) => S.profile.set(d.id, d.data()));
+    profilVeroeffentlichen();
+    datenGeaendert();
+  }, fehler));
+  abo.mitglied.push(F.onSnapshot(F.doc(db, "config/auswertung"), (snap) => {
+    S.auswertung = snap.exists() ? snap.data({ serverTimestamps: "estimate" }) : null;
+    datenGeaendert();
+  }, fehler));
   abo.mitglied.push(F.onSnapshot(
     F.query(F.collection(db, "nachrichten"), F.orderBy("zeit", "desc"), F.limit(200)),
     (snap) => {
       S.nachrichten = snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }) })).reverse();
       datenGeaendert();
-    }, (e) => toast(fehlerText(e), true)));
+    }, fehler));
+}
+
+/** Admin liest alle Listen mit (für Auswertung und Excel-Export) */
+function adminEintraegeAbonnieren() {
+  const soll = new Set(mitglieder().map((m) => m.uid));
+  for (const [uid, u] of abo.alle) if (!soll.has(uid)) { u(); abo.alle.delete(uid); S.alle.delete(uid); }
+  for (const uid of soll) if (!abo.alle.has(uid)) {
+    abo.alle.set(uid, F.onSnapshot(F.collection(db, "users", uid, "eintraege"), (s) => {
+      S.alle.set(uid, s.docs.map((d) => ({ datum: d.id, anlass: d.data().anlass || "" })));
+      auswertungPlanen();
+    }, () => { /* z. B. kurz nach dem Entfernen */ }));
+  }
+  auswertungPlanen();
+}
+
+/* ---------- Veröffentlichen: eigenes Profil, Auswertung (Admin) ---------- */
+
+let profilTimer;
+function profilVeroeffentlichen() {
+  clearTimeout(profilTimer);
+  profilTimer = setTimeout(() => {
+    if (!S.user || !istMitglied()) return;
+    const neu = { jahre: L.profilFormen(S.meine), erfolge: L.erfolge(S.meine, heute()) };
+    const alt = S.profile.get(S.user.uid);
+    if (alt && JSON.stringify({ jahre: alt.jahre, erfolge: alt.erfolge }) === JSON.stringify(neu)) return;
+    const vorher = new Set((alt && alt.erfolge) || []);
+    F.setDoc(F.doc(db, "profile", S.user.uid), { ...neu, aktualisiert: F.serverTimestamp() }).catch((e) => toast(fehlerText(e), true));
+    const frisch = neu.erfolge.filter((id) => !vorher.has(id));
+    if (alt && frisch.length) {
+      const e = L.ERFOLGE.find((x) => x.id === frisch[frisch.length - 1]);
+      setTimeout(() => { toast(`Neuer Erfolg: ${e.emoji} ${e.titel}`); konfetti([e.emoji, "✨", "🎉"], 22); }, 600);
+    }
+  }, 800);
+}
+
+let auswertungTimer;
+function auswertungPlanen() {
+  if (!istAdmin()) return;
+  clearTimeout(auswertungTimer);
+  auswertungTimer = setTimeout(auswertungRechnen, 1500);
+}
+async function auswertungRechnen(erzwingen = false) {
+  if (!istAdmin()) return;
+  const ms = mitglieder();
+  if (ms.some((m) => !S.alle.has(m.uid))) return;   // noch nicht alles geladen
+  const personen = ms.map((m) => ({ uid: m.uid, angelegt: isoVonZeit(m.angelegt), eintraege: S.alle.get(m.uid) || [] }));
+  const neu = L.auswertung(personen, heute());
+  const alt = S.auswertung;
+  if (!erzwingen && alt && JSON.stringify({ r: alt.ranglisten, u: alt.urkunden }) === JSON.stringify({ r: neu.ranglisten, u: neu.urkunden })) return;
+  try { await F.setDoc(F.doc(db, "config/auswertung"), { ...neu, aktualisiert: F.serverTimestamp() }); }
+  catch (e) { toast(fehlerText(e), true); }
 }
 
 /* ---------- Kopf, Anmeldung, Warten ---------- */
 
 function kopfZeichnen() {
   const k = $("#kopf-rechts");
-  if (!S.user) { k.innerHTML = ""; return; }
-  k.innerHTML = `<button class="kopf-knopf" id="profil-knopf" aria-haspopup="true">${esc(S.ich?.name || S.user.email || "Profil")}${istAdmin() ? ' <span class="abzeichen">Admin</span>' : ""}</button>
+  if (!S.user || !S.ich) { k.innerHTML = ""; return; }
+  k.innerHTML = `<button class="kopf-knopf" id="profil-knopf" aria-haspopup="true"><span class="avatar klein">${emojiVon(S.user.uid)}</span>${esc(S.ich.name)}${istAdmin() ? ' <span class="abzeichen">Admin</span>' : ""}</button>
     <div class="menue" id="menue" hidden>
+      <button id="m-emoji">Emoji wählen</button>
       <button id="m-name">Namen ändern</button>
       <button id="m-ab">Abmelden</button>
     </div>`;
@@ -205,15 +318,40 @@ function kopfZeichnen() {
     if (!name) return;
     try { await F.updateDoc(F.doc(db, "users", S.user.uid), { name }); toast("Name geändert"); } catch (e) { toast(fehlerText(e), true); }
   };
+  $("#m-emoji").onclick = () => emojiWahl();
 }
 document.addEventListener("click", () => { const m = $("#menue"); if (m) m.hidden = true; });
+
+function dialog(html, klasse = "") {
+  const d = document.createElement("div");
+  d.className = "dialog-hintergrund";
+  d.innerHTML = `<div class="dialog ${klasse}" role="dialog" aria-modal="true">${html}<button class="dialog-zu" aria-label="Schließen">✕</button></div>`;
+  const zu = () => { d.classList.add("weg"); setTimeout(() => d.remove(), 200); };
+  d.addEventListener("click", (e) => { if (e.target === d || e.target.closest(".dialog-zu")) zu(); });
+  document.body.appendChild(d);
+  return { el: d, zu };
+}
+
+function emojiWahl() {
+  const { el, zu } = dialog(`<h2>Dein Emoji</h2><p class="leise">So sehen dich die anderen.</p>
+    <div class="emoji-gitter">${EMOJIS.map((e) => `<button class="${e === emojiVon(S.user.uid) ? "aktiv" : ""}">${e}</button>`).join("")}</div>`);
+  $$(".emoji-gitter button", el).forEach((b) => (b.onclick = async () => {
+    try { await F.updateDoc(F.doc(db, "users", S.user.uid), { emoji: b.textContent }); konfetti([b.textContent], 14); zu(); }
+    catch (e) { toast(fehlerText(e), true); }
+  }));
+}
 
 function zeigeAnmeldung(modus = "anmelden") {
   $("#leiste").hidden = true;
   const reg = modus === "registrieren";
-  inhalt.innerHTML = `<section class="karte anmeldung">
+  inhalt.innerHTML = `<section class="willkommen">
+      <div class="glas-gross">${glasSvg(0.62)}</div>
+      <h1>Promillo</h1>
+      <p>Ehrlich eintragen. Gemeinsam lachen. Heimlich vergleichen.</p>
+    </section>
+    <section class="karte anmeldung">
     <h2>${reg ? "Konto anlegen" : "Anmelden"}</h2>
-    <p class="leise">Nur für eingeladene Personen. Nach dem ${reg ? "Anlegen" : "ersten Anmelden"} muss der Admin dich freigeben.</p>
+    <p class="leise">Nur für eingeladene Leute – der Admin muss dich freigeben.</p>
     <form id="f-anmelden" class="formular">
       ${reg ? '<label>Dein Name (sehen die anderen)<input name="name" required maxlength="40" autocomplete="nickname"></label>' : ""}
       <label>E-Mail<input name="email" type="email" required autocomplete="email"></label>
@@ -257,26 +395,27 @@ function zeigeWarten() {
   $("#leiste").hidden = true;
   if (S.adminUid === null) {
     inhalt.innerHTML = `<section class="karte mitte">
+      <div class="gross-emoji wackeln">👑</div>
       <h2>Noch kein Admin</h2>
-      <p>Promillo hat noch keinen Admin. Wer sich jetzt als Admin festlegt, entscheidet, wer mitmachen darf.
-      Das geht nur einmal.</p>
+      <p>Wer sich jetzt als Admin festlegt, entscheidet, wer mitmachen darf. Das geht nur einmal.</p>
       <button class="knopf" id="b-admin">Mich als Admin festlegen</button>
     </section>`;
     $("#b-admin").onclick = async () => {
       if (!confirm("Dich als Admin festlegen? Das lässt sich in der App nicht mehr ändern.")) return;
       try {
         await F.setDoc(F.doc(db, "config/admin"), { uid: S.user.uid, seit: F.serverTimestamp() });
-        toast("Du bist jetzt Admin.");
+        toast("Du bist jetzt Admin. 👑"); konfetti(["👑", "✨", "🎉"]);
       } catch (e) { toast(fehlerText(e), true); }
     };
     return;
   }
   const gesperrt = S.ich.status === "gesperrt";
   inhalt.innerHTML = `<section class="karte mitte">
+    <div class="gross-emoji ${gesperrt ? "" : "wackeln"}">${gesperrt ? "🚫" : "⏳"}</div>
     <h2>${gesperrt ? "Zugang gesperrt" : "Warte auf Freigabe"}</h2>
     <p>${gesperrt
       ? "Der Admin hat deinen Zugang gesperrt."
-      : `Hallo ${esc(S.ich.name)}, deine Anfrage ist beim Admin angekommen. Sobald du freigegeben bist, geht es hier automatisch weiter.`}</p>
+      : `Hey ${esc(S.ich.name)}, deine Anfrage ist beim Admin. Sobald du freigegeben bist, geht's hier automatisch weiter.`}</p>
     <p class="leise">Angemeldet als ${esc(S.user.email || S.user.uid)}</p>
     <button class="knopf zweit" id="b-ab">Abmelden</button>
   </section>`;
@@ -286,11 +425,11 @@ function zeigeWarten() {
 /* ---------- Tabs ---------- */
 
 const TABS = [
-  { id: "liste", text: "Meine Liste", icon: "✎" },
-  { id: "gruppe", text: "Gruppe", icon: "👥" },
-  { id: "statistik", text: "Statistik", icon: "▦" },
+  { id: "liste", text: "Ich", icon: "🍺" },
+  { id: "crew", text: "Crew", icon: "👀" },
+  { id: "ranking", text: "Ranking", icon: "🏆" },
   { id: "chat", text: "Chat", icon: "💬" },
-  { id: "admin", text: "Admin", icon: "⚙", nurAdmin: true },
+  { id: "admin", text: "Admin", icon: "⚙️", nurAdmin: true },
 ];
 
 function leisteZeichnen() {
@@ -314,219 +453,430 @@ function hinweisPunkte() {
   }
 }
 
+const ANSICHTEN = {};
 function tabZeichnen() {
   if (S.tab === "admin" && !istAdmin()) S.tab = "liste";
   leisteZeichnen();
-  ({ liste: listeAufbauen, gruppe: gruppeAufbauen, statistik: statistikAufbauen, chat: chatAufbauen, admin: adminAufbauen })[S.tab]();
-  datenGeaendert();
-  inhalt.scrollTop = 0; window.scrollTo(0, 0);
+  inhalt.classList.remove("einblenden", "ruhig"); void inhalt.offsetWidth; inhalt.classList.add("einblenden");
+  S.tabSeit = Date.now();
+  ANSICHTEN[S.tab].aufbauen();
+  datenGeaendert(true);
+  window.scrollTo(0, 0);
 }
 
 /** Bei jeder Datenänderung nur die Datenbereiche neu füllen (Eingabefelder bleiben stehen) */
-function datenGeaendert() {
+function datenGeaendert(erstesMal = false) {
   if (S.ansicht !== "app") return;
   hinweisPunkte();
-  ({ liste: listeFuellen, gruppe: gruppeFuellen, statistik: statistikFuellen, chat: chatFuellen, admin: adminFuellen })[S.tab]();
+  // Kurz nach dem Tab-Wechsel wird animiert, spätere Live-Änderungen erscheinen ohne erneutes Einblenden
+  const ruhig = !erstesMal && Date.now() - (S.tabSeit || 0) > 1500;
+  inhalt.classList.toggle("ruhig", ruhig);
+  ANSICHTEN[S.tab].fuellen(!ruhig);
 }
 
-/* ---------- Meine Liste ---------- */
+/* ---------- Bausteine: Glas, Diagramme ---------- */
 
-function listeAufbauen() {
-  inhalt.innerHTML = `
-    <section class="stand" id="mein-stand"></section>
-    <section class="karte">
-      <h2>Tag eintragen</h2>
-      <form id="f-eintrag" class="formular reihe">
-        <label class="schmal">Datum<input type="date" name="datum" required value="${heute()}" max="2099-12-31"></label>
-        <label class="breit">Anlass<input name="anlass" maxlength="${L.ANLASS_MAX}" list="anlass-vorschlaege" placeholder="z. B. Geburtstag, Grillen …" autocomplete="off"></label>
-        <datalist id="anlass-vorschlaege"></datalist>
-        <button class="knopf" type="submit" id="b-eintragen">Eintragen</button>
-      </form>
-      <p class="hinweis" id="schon-da" hidden>Dieser Tag ist schon eingetragen – Speichern ändert den Anlass.</p>
-    </section>
-    <section class="karte">
-      <div class="zeile"><h2>Meine Tage</h2><select id="jahr-wahl" aria-label="Jahr"></select></div>
-      <ul class="eintraege" id="meine-liste"></ul>
-    </section>`;
-  const f = $("#f-eintrag");
-  const pruefen = () => {
-    const da = meineEintraege().find((e) => e.datum === f.datum.value);
-    $("#schon-da").hidden = !da;
-    $("#b-eintragen").textContent = da ? "Ändern" : "Eintragen";
-  };
-  f.datum.oninput = () => {
-    pruefen();
-    const da = meineEintraege().find((e) => e.datum === f.datum.value);
-    if (da && !f.anlass.value) f.anlass.value = da.anlass;
-  };
-  f.onsubmit = (e) => {
-    e.preventDefault();
-    const datum = f.datum.value;
-    if (!L.gueltigesIso(datum)) return toast("Bitte ein gültiges Datum wählen.", true);
-    const anlass = L.anlassBereinigen(f.anlass.value);
-    // Nicht auf den Server warten: offline wird später übertragen
-    F.setDoc(F.doc(db, "users", S.user.uid, "eintraege", datum), { datum, anlass, geaendert: F.serverTimestamp() })
-      .catch((err) => toast(fehlerText(err), true));
-    toast(`${L.deDatum(datum)} gespeichert`);
-    f.anlass.value = "";
-    f.datum.value = heute();
-    S.jahr = L.jahrVon(datum);
-    pruefen();
-  };
-  $("#jahr-wahl").onchange = (e) => { S.jahr = Number(e.target.value); listeFuellen(); };
-  listeFuellen.pruefen = pruefen;
+/** Bierglas, Füllstand 0 … 1 */
+function glasSvg(stand) {
+  const h = Math.max(0, Math.min(1, stand));
+  const oben = 36 + (1 - h) * 128;
+  return `<svg viewBox="0 0 200 220" class="glas" aria-hidden="true">
+    <defs><clipPath id="glas-innen"><path d="M48 30h104l-12 168a14 14 0 0 1-14 13H74a14 14 0 0 1-14-13z"/></clipPath>
+      <linearGradient id="bier" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ffd25a"/><stop offset="1" stop-color="#f08a12"/></linearGradient></defs>
+    <g clip-path="url(#glas-innen)">
+      <rect x="40" y="0" width="120" height="220" fill="rgba(255,255,255,.05)"/>
+      <g class="bier" style="transform:translateY(${oben}px)">
+        <path class="welle" d="M0 8 Q 25 0 50 8 T 100 8 T 150 8 T 200 8 T 250 8 T 300 8 V 260 H 0 Z" fill="url(#bier)"/>
+        ${h > 0.02 ? `<path class="welle schaum" d="M0 6 Q 25 -4 50 6 T 100 6 T 150 6 T 200 6 T 250 6 T 300 6 V 18 H 0 Z" fill="#fff8e7"/>` : ""}
+        ${h > 0.05 ? [0, 1, 2, 3, 4, 5].map((i) => `<circle class="blase" cx="${70 + i * 12}" cy="${150 - i * 9}" r="${2 + (i % 3)}" style="--v:${i * 0.45}s" fill="#fff3c4"/>`).join("") : ""}
+      </g>
+    </g>
+    <path d="M48 30h104l-12 168a14 14 0 0 1-14 13H74a14 14 0 0 1-14-13z" fill="none" stroke="rgba(255,255,255,.85)" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M152 70h16a20 20 0 0 1 20 20v40a20 20 0 0 1-20 20h-20" fill="none" stroke="rgba(255,255,255,.85)" stroke-width="6" stroke-linecap="round"/>
+  </svg>`;
 }
 
-function standKacheln(st) {
-  return `<div class="kachel ${st.heute ? "an" : ""}"><b>${st.heute ? "Ja" : "Nein"}</b><span>heute</span></div>
-    <div class="kachel"><b>${st.woche}</b><span>diese Woche</span></div>
-    <div class="kachel"><b>${st.monat}</b><span>diesen Monat</span></div>
-    <div class="kachel"><b>${st.jahr}</b><span>dieses Jahr</span></div>`;
+/** Säulendiagramm „Anzahl der Tage“ wie in der Excel (verschwommen: nur Form, keine Zahlen) */
+function monatsDiagramm(werte, verschwommen = false) {
+  const max = Math.max(1, ...werte);
+  return `<div class="saeulen ${verschwommen ? "verschwommen" : ""}">${werte.map((v, i) => `
+    <div class="saeule" style="--h:${(v / max) * 100}%;--c:${MONATSFARBEN[i]};--i:${i}">
+      <span class="wert">${verschwommen || !v ? "" : v}</span><div class="balken"></div><span class="lbl">${L.MONATE[i].slice(0, 3)}</span>
+    </div>`).join("")}</div>`;
 }
 
-function eintragsListe(liste, bearbeitbar) {
-  if (!liste.length) return `<li class="leer">Keine Einträge in diesem Jahr.</li>`;
+function wochentagDiagramm(werte, verschwommen = false) {
+  const max = Math.max(1, ...werte);
+  return `<div class="tage-balken ${verschwommen ? "verschwommen" : ""}">${werte.map((v, i) => `
+    <div class="tb-zeile" style="--i:${i}"><span class="tb-tag">${L.WOCHENTAGE[i].slice(0, 2)}</span>
+      <div class="tb-spur"><div class="tb-wert ${i >= 4 ? "we" : ""}" style="--w:${(v / max) * 100}%"></div></div>
+      <span class="tb-zahl">${verschwommen ? "" : v}</span></div>`).join("")}</div>`;
+}
+
+function jahrOptionen(sel, eintraege, gewaehlt, jahreExtra = []) {
+  const js = [...new Set([...L.jahre(eintraege, heute()), ...jahreExtra.map(Number)])].sort((a, b) => b - a);
+  sel.innerHTML = js.map((j) => `<option ${j === gewaehlt ? "selected" : ""}>${j}</option>`).join("");
+}
+
+/* ---------- Ich (Meine Liste) ---------- */
+
+ANSICHTEN.liste = {
+  aufbauen() {
+    inhalt.innerHTML = `
+      <section class="held">
+        <div class="held-glas" id="held-glas"></div>
+        <div class="held-text">
+          <div class="leise" id="held-hallo"></div>
+          <div class="held-zahl"><b data-zahl="0" id="held-woche">0</b><span>/ 7 Tage diese Woche</span></div>
+          <div class="pille" id="held-pause"></div>
+        </div>
+      </section>
+
+      <section class="karte eintragen">
+        <form id="f-eintrag">
+          <div class="eintrag-reihe">
+            <label class="datum-feld"><span>📅</span><input type="date" name="datum" required value="${heute()}" max="2099-12-31" aria-label="Datum"></label>
+            <input name="anlass" maxlength="${L.ANLASS_MAX}" placeholder="Anlass – Geburtstag, Grillen, einfach so …" autocomplete="off" aria-label="Anlass">
+          </div>
+          <div class="chips" id="anlass-chips"></div>
+          <button class="knopf riesig" type="submit" id="b-eintragen">🍻 Eintragen</button>
+          <p class="hinweis" id="schon-da" hidden>Den Tag hast du schon – speichern ändert nur den Anlass.</p>
+        </form>
+      </section>
+
+      <section class="kacheln" id="kacheln"></section>
+
+      <section class="karte">
+        <div class="zeile"><h2>Anzahl der Tage</h2><select id="jahr-wahl" aria-label="Jahr"></select></div>
+        <div id="d-monate"></div>
+        <div class="zeile abstand"><h2>Wochentage</h2><span class="leise" id="d-gesamt"></span></div>
+        <div id="d-wochentage"></div>
+      </section>
+
+      <section class="karte">
+        <h2>Deine Erfolge</h2>
+        <div class="erfolge" id="erfolge"></div>
+      </section>
+
+      <section class="karte">
+        <div class="zeile"><h2>Meine Tage</h2><span class="leise">nur für dich sichtbar 🔒</span></div>
+        <ul class="eintraege" id="meine-liste"></ul>
+      </section>
+
+      <section class="karte klein-karte">
+        <div class="zeile"><span>📥 Alte Excel-Liste übernehmen?</span>
+        <label class="knopf zweit klein">Excel importieren<input type="file" id="d-import" accept=".xlsx,.xls,.xlsm,.csv" hidden></label></div>
+      </section>`;
+    const f = $("#f-eintrag");
+    const pruefen = () => {
+      const da = S.meine.find((e) => e.datum === f.datum.value);
+      $("#schon-da").hidden = !da;
+      $("#b-eintragen").textContent = da ? "✏️ Anlass ändern" : f.datum.value === heute() ? "🍻 Heute eintragen" : "🍻 Eintragen";
+    };
+    this.pruefen = pruefen;
+    f.datum.oninput = () => {
+      const da = S.meine.find((e) => e.datum === f.datum.value);
+      if (da && !f.anlass.value) f.anlass.value = da.anlass;
+      pruefen();
+    };
+    f.onsubmit = (e) => {
+      e.preventDefault();
+      const datum = f.datum.value;
+      if (!L.gueltigesIso(datum)) return toast("Bitte ein gültiges Datum wählen.", true);
+      const anlass = L.anlassBereinigen(f.anlass.value);
+      const neu = !S.meine.some((x) => x.datum === datum);
+      F.setDoc(F.doc(db, "users", S.user.uid, "eintraege", datum), { datum, anlass, geaendert: F.serverTimestamp() })
+        .catch((err) => toast(fehlerText(err), true));
+      const r = $("#b-eintragen").getBoundingClientRect();
+      if (neu) { konfetti(undefined, 26, { x: r.left + r.width / 2, y: r.top }); toast(zufall(SPRUECHE)); }
+      else toast(`${L.deDatum(datum)} geändert`);
+      f.anlass.value = ""; f.datum.value = heute();
+      S.jahr = L.jahrVon(datum);
+      pruefen();
+    };
+    $("#jahr-wahl").onchange = (e) => { S.jahr = Number(e.target.value); this.fuellen(true); };
+    $("#d-import").onchange = (e) => { const d = e.target.files[0]; e.target.value = ""; if (d) importieren(d); };
+  },
+
+  fuellen(animieren) {
+    const h = heute(), meine = S.meine;
+    const st = L.stand(meine, h);
+    const pause = L.aktuellePause(meine, h);
+    $("#held-glas").innerHTML = glasSvg(st.woche / 7);
+    $("#held-hallo").textContent = `Hey ${S.ich.name} ${emojiVon(S.user.uid)}`;
+    const hw = $("#held-woche"); hw.dataset.zahl = st.woche;
+    $("#held-pause").innerHTML = st.heute ? "🍻 Heute schon eingetragen"
+      : pause == null ? "✨ Noch nichts eingetragen" : pause === 1 ? "🌱 Seit gestern nix" : `🌱 Seit ${pause} Tagen nix`;
+    $("#held-pause").className = "pille " + (st.heute ? "pille-gold" : "pille-gruen");
+
+    const jahrSt = L.statistik(meine, Number(h.slice(0, 4)), h);
+    $("#kacheln").innerHTML = `
+      <div class="kachel"><b data-zahl="${st.monat}">0</b><span>diesen Monat</span></div>
+      <div class="kachel"><b data-zahl="${st.jahr}">0</b><span>dieses Jahr</span></div>
+      <div class="kachel"><b data-zahl="${jahrSt.wochenschnittBisher}" data-stellen="1">0</b><span>Ø pro Woche</span></div>`;
+
+    const vorschlaege = L.anlassVorschlaege(meine, 8);
+    $("#anlass-chips").innerHTML = vorschlaege.map((a) => `<button type="button" class="chip">${esc(a)}</button>`).join("");
+    $$("#anlass-chips .chip").forEach((c) => (c.onclick = () => { $("#f-eintrag").anlass.value = c.textContent; }));
+
+    jahrOptionen($("#jahr-wahl"), meine, S.jahr);
+    const js = L.statistik(meine, S.jahr, h);
+    $("#d-monate").innerHTML = monatsDiagramm(js.proMonat);
+    $("#d-wochentage").innerHTML = wochentagDiagramm(js.proWochentag);
+    $("#d-gesamt").textContent = `${js.gesamt} Tage · Ø ${komma(js.wochenschnittJahr, 2)}/Woche (÷ 52)`;
+
+    const meineErfolge = new Set(L.erfolge(meine, h));
+    $("#erfolge").innerHTML = L.ERFOLGE.map((e) => `<div class="erfolg ${meineErfolge.has(e.id) ? "an" : ""}" title="${esc(e.text)}">
+      <span class="erfolg-emoji">${meineErfolge.has(e.id) ? e.emoji : "🔒"}</span><b>${esc(e.titel)}</b><span>${esc(e.text)}</span></div>`).join("");
+
+    const ul = $("#meine-liste");
+    ul.innerHTML = eintragsListe(L.imJahr(meine, S.jahr));
+    $$("button[data-aktion]", ul).forEach((b) => (b.onclick = () => {
+      const datum = b.closest("li").dataset.datum;
+      const e = meine.find((x) => x.datum === datum);
+      if (b.dataset.aktion === "loeschen") {
+        if (!confirm(`${L.deDatum(datum)} löschen?`)) return;
+        F.deleteDoc(F.doc(db, "users", S.user.uid, "eintraege", datum)).catch((err) => toast(fehlerText(err), true));
+        toast("Gelöscht 🗑️");
+      } else {
+        const f = $("#f-eintrag");
+        f.datum.value = datum; f.anlass.value = e ? e.anlass : "";
+        this.pruefen();
+        f.anlass.focus();
+        window.scrollTo({ top: $(".eintragen").offsetTop - 70, behavior: "smooth" });
+      }
+    }));
+    if (this.pruefen) this.pruefen();
+    if (animieren) zahlenAnimieren(inhalt); else $$("[data-zahl]", inhalt).forEach((el) => (el.textContent = el.dataset.stellen ? komma(Number(el.dataset.zahl), 1) : el.dataset.zahl));
+  },
+};
+
+function eintragsListe(liste) {
+  if (!liste.length) return `<li class="leer">Noch keine Tage in diesem Jahr. 😇</li>`;
   let monat = "";
   return liste.map((e) => {
     const m = e.datum.slice(0, 7);
-    const kopf = m !== monat ? `<li class="monat">${L.MONATE[Number(m.slice(5)) - 1]}</li>` : "";
+    const mi = Number(m.slice(5)) - 1;
+    const kopf = m !== monat ? `<li class="monat" style="--c:${MONATSFARBEN[mi]}">${L.MONATE[mi]}</li>` : "";
     monat = m;
     return `${kopf}<li class="eintrag" data-datum="${e.datum}">
       <span class="datum">${L.deDatum(e.datum).slice(0, 6)}</span>
       <span class="tag">${L.wochentag(e.datum).slice(0, 2)}</span>
       <span class="anlass">${esc(e.anlass) || '<span class="leise">–</span>'}</span>
-      ${bearbeitbar ? `<button class="mini" data-aktion="bearbeiten" aria-label="Bearbeiten">✎</button><button class="mini" data-aktion="loeschen" aria-label="Löschen">✕</button>` : ""}
+      <button class="mini" data-aktion="bearbeiten" aria-label="Bearbeiten">✏️</button><button class="mini" data-aktion="loeschen" aria-label="Löschen">🗑️</button>
     </li>`;
   }).join("");
 }
 
-function jahrOptionen(sel, eintraege, gewaehlt) {
-  sel.innerHTML = L.jahre(eintraege, heute()).map((j) => `<option ${j === gewaehlt ? "selected" : ""}>${j}</option>`).join("");
-}
+/* ---------- Crew (die anderen, verschwommen) ---------- */
 
-function listeFuellen() {
-  const meine = meineEintraege();
-  $("#mein-stand").innerHTML = standKacheln(L.stand(meine, heute()));
-  $("#anlass-vorschlaege").innerHTML = L.anlassVorschlaege(meine).map((a) => `<option value="${esc(a)}">`).join("");
-  jahrOptionen($("#jahr-wahl"), meine, S.jahr);
-  const ul = $("#meine-liste");
-  ul.innerHTML = eintragsListe(L.imJahr(meine, S.jahr), true);
-  $$("button[data-aktion]", ul).forEach((b) => (b.onclick = () => {
-    const datum = b.closest("li").dataset.datum;
-    const e = meine.find((x) => x.datum === datum);
-    if (b.dataset.aktion === "loeschen") {
-      if (!confirm(`${L.deDatum(datum)} löschen?`)) return;
-      F.deleteDoc(F.doc(db, "users", S.user.uid, "eintraege", datum)).catch((err) => toast(fehlerText(err), true));
-      toast("Gelöscht");
-    } else {
-      const f = $("#f-eintrag");
-      f.datum.value = datum; f.anlass.value = e ? e.anlass : "";
-      listeFuellen.pruefen();
-      f.anlass.focus();
-      window.scrollTo({ top: 0, behavior: "smooth" });
+function rangVon(uid, zeitraum = "monat") {
+  const r = S.auswertung && S.auswertung.ranglisten && S.auswertung.ranglisten[zeitraum];
+  const p = r && r.plaetze.find((x) => x.uid === uid);
+  return p ? { platz: p.platz, von: Math.max(...r.plaetze.map((x) => x.platz)), periode: r.periode } : null;
+}
+const medaille = (platz) => ["🥇", "🥈", "🥉"][platz - 1] || `#${platz}`;
+const urkundenVon = (uid) => ((S.auswertung && S.auswertung.urkunden) || []).filter((u) => u.uids.includes(uid));
+
+ANSICHTEN.crew = {
+  aufbauen() {
+    inhalt.innerHTML = S.detailUid
+      ? `<section class="karte">
+           <div class="zeile"><button class="knopf zweit klein" id="b-zurueck">← Crew</button><select id="jahr-wahl" aria-label="Jahr"></select></div>
+           <div class="profil-kopf"><span class="avatar gross" id="p-emoji"></span><div><h2 id="p-name"></h2><div class="leise" id="p-rang"></div></div></div>
+           <div class="privat-hinweis">🔒 Genaue Zahlen sind privat – du siehst nur die Form.</div>
+           <h3>Anzahl der Tage</h3><div id="p-monate"></div>
+           <h3>Wochentage</h3><div id="p-wochentage"></div>
+           <h3>Die Liste</h3><div class="nebel-liste">${Array.from({ length: 6 }, (_, i) => `<div class="nebel-zeile" style="--b:${40 + ((i * 37) % 50)}%"></div>`).join("")}<span>🙈 streng geheim</span></div>
+         </section>
+         <section class="karte"><h2>Urkunden & Erfolge</h2><div class="erfolge" id="p-erfolge"></div><div class="urkunden-reihe" id="p-urkunden"></div></section>
+         <button class="knopf zweit breit" id="b-schreiben">💬 Nachricht in den Chat</button>`
+      : `<section class="seiten-titel"><h1>Die Crew</h1><p class="leise">Wie läuft's bei den anderen? Zahlen bleiben geheim 🤫</p></section>
+         <section class="karten" id="karten"></section>`;
+    if (S.detailUid) {
+      const uid = S.detailUid;
+      $("#b-zurueck").onclick = () => { S.detailUid = null; tabZeichnen(); };
+      $("#jahr-wahl").onchange = (e) => { S.jahr = Number(e.target.value); this.fuellen(true); };
+      $("#b-schreiben").onclick = () => { chatVorlage = `@${nameVon(uid)} `; S.tab = "chat"; S.detailUid = null; tabZeichnen(); };
     }
-  }));
-  if (listeFuellen.pruefen) listeFuellen.pruefen();
+  },
+
+  fuellen() {
+    const jahrJetzt = String(new Date().getFullYear());
+    if (S.detailUid) {
+      const uid = S.detailUid, p = S.profile.get(uid) || { jahre: {}, erfolge: [] };
+      const ich = uid === S.user.uid;
+      const jahre = Object.keys(p.jahre || {});
+      if (!jahre.includes(String(S.jahr))) S.jahr = Number(jahre.sort().pop() || jahrJetzt);
+      $("#p-emoji").textContent = emojiVon(uid);
+      $("#p-name").textContent = nameVon(uid) + (ich ? " (du)" : "");
+      const r = rangVon(uid);
+      $("#p-rang").textContent = r ? `${medaille(r.platz)} Platz ${r.platz} bei „wenigste Tage“ im ${L.monatName(r.periode)}` : "Noch kein Ranking";
+      jahrOptionen($("#jahr-wahl"), [], S.jahr, jahre);
+      const form = (p.jahre || {})[String(S.jahr)] || { m: new Array(12).fill(0), w: new Array(7).fill(0) };
+      $("#p-monate").innerHTML = monatsDiagramm(form.m, true);
+      $("#p-wochentage").innerHTML = wochentagDiagramm(form.w, true);
+      const er = new Set(p.erfolge || []);
+      $("#p-erfolge").innerHTML = L.ERFOLGE.filter((e) => er.has(e.id)).map((e) => `<div class="erfolg an"><span class="erfolg-emoji">${e.emoji}</span><b>${esc(e.titel)}</b></div>`).join("")
+        || `<p class="leise">Noch keine Erfolge.</p>`;
+      $("#p-urkunden").innerHTML = urkundenVon(uid).map(urkundeKarte).join("");
+      urkundenKlickbar($("#p-urkunden"));
+      return;
+    }
+    const k = $("#karten");
+    const ms = mitglieder();
+    if (!ms.length) { k.innerHTML = `<p class="leer">Noch niemand in der Crew.</p>`; return; }
+    k.innerHTML = ms.map((m, i) => {
+      const p = S.profile.get(m.uid);
+      const form = p && p.jahre && p.jahre[jahrJetzt];
+      const r = rangVon(m.uid);
+      const er = (p && p.erfolge) || [];
+      const urk = urkundenVon(m.uid).length;
+      return `<button class="person" data-uid="${m.uid}" style="--i:${i}">
+        <div class="person-kopf"><span class="avatar">${emojiVon(m.uid)}</span>
+          <div class="person-name"><strong>${esc(m.name)}${m.uid === S.user.uid ? " <span class='leise'>(du)</span>" : ""}</strong>
+          <span class="leise">${r ? `${medaille(r.platz)} im ${L.MONATE[Number(r.periode.slice(5)) - 1]}` : "noch kein Ranking"}${urk ? ` · 📜 ${urk}` : ""}</span></div>
+          <span class="schloss">🔒</span></div>
+        ${form ? monatsDiagramm(form.m, true) : `<div class="leer klein">Noch keine Daten</div>`}
+        <div class="mini-erfolge">${L.ERFOLGE.filter((e) => er.includes(e.id)).map((e) => `<span title="${esc(e.titel)}">${e.emoji}</span>`).join("")}</div>
+      </button>`;
+    }).join("");
+    $$(".person", k).forEach((b) => (b.onclick = () => { S.detailUid = b.dataset.uid; S.jahr = new Date().getFullYear(); tabZeichnen(); }));
+  },
+};
+
+/* ---------- Ranking & Urkunden ---------- */
+
+function urkundeKarte(u, i = 0) {
+  const d = L.URKUNDEN[u.id];
+  return `<button class="urkunde-mini" data-u="${esc(JSON.stringify(u))}" style="--i:${i}">
+    <span class="um-emoji">${d.emoji}</span><b>${esc(L.urkundeTitel(u))}</b>
+    <span>${esc(L.periodeName(u))}</span><span class="um-namen">${u.uids.map((x) => esc(emojiVon(x) + " " + nameVon(x))).join(", ")}</span></button>`;
 }
 
-/* ---------- Gruppe ---------- */
+function urkundenKlickbar(root) {
+  $$(".urkunde-mini", root).forEach((b) => (b.onclick = () => urkundeZeigen(JSON.parse(b.dataset.u))));
+}
 
-function gruppeAufbauen() {
-  inhalt.innerHTML = S.detailUid
-    ? `<section class="karte"><div class="zeile"><button class="knopf zweit klein" id="b-zurueck">← Gruppe</button>
-         <select id="jahr-wahl" aria-label="Jahr"></select></div>
-         <h2 id="detail-name"></h2><div class="stand" id="detail-stand"></div>
-         <p class="leise" id="detail-schnitt"></p>
-         <ul class="eintraege" id="detail-liste"></ul>
-         <button class="knopf zweit" id="b-schreiben">Nachricht in den Chat</button></section>`
-    : `<section class="karten" id="karten"></section>`;
-  if (S.detailUid) {
-    $("#b-zurueck").onclick = () => { S.detailUid = null; tabZeichnen(); };
-    $("#jahr-wahl").onchange = (e) => { S.jahr = Number(e.target.value); gruppeFuellen(); };
-    const uid = S.detailUid;
-    $("#b-schreiben").onclick = () => { chatVorlage = `@${nameVon(uid)} `; S.tab = "chat"; S.detailUid = null; tabZeichnen(); };
+function urkundeZeigen(u) {
+  const d = L.URKUNDEN[u.id];
+  const namen = u.uids.map((x) => nameVon(x));
+  const { el } = dialog(`<div class="urkunde">
+      <div class="u-glanz"></div>
+      <div class="u-kopf">URKUNDE</div>
+      <div class="u-emoji">${d.emoji}</div>
+      <div class="u-titel">${esc(L.urkundeTitel(u))}</div>
+      <div class="u-klein">verliehen an</div>
+      <div class="u-name">${namen.map(esc).join(" & ")}</div>
+      <div class="u-text">${esc(d.text)}<br>im ${esc(L.periodeName(u))}</div>
+      <div class="u-fuss"><span class="u-siegel">P</span><span>Promillo · offiziell beglaubigt 🍻</span></div>
+    </div>
+    <button class="knopf breit" id="b-urk-bild">📤 Als Bild teilen</button>`, "dialog-urkunde");
+  konfetti([d.emoji, "✨", "🎉", "🏆"], 30);
+  $("#b-urk-bild", el).onclick = () => urkundeAlsBild(u, namen);
+}
+
+async function urkundeAlsBild(u, namen) {
+  const d = L.URKUNDEN[u.id];
+  const c = document.createElement("canvas");
+  c.width = 1080; c.height = 1350;
+  const g = c.getContext("2d");
+  const verlauf = g.createLinearGradient(0, 0, 1080, 1350);
+  verlauf.addColorStop(0, "#fff8e6"); verlauf.addColorStop(1, "#f6e2b3");
+  g.fillStyle = verlauf; g.fillRect(0, 0, 1080, 1350);
+  g.strokeStyle = "#c8961e"; g.lineWidth = 18; g.strokeRect(40, 40, 1000, 1270);
+  g.lineWidth = 4; g.strokeRect(78, 78, 924, 1194);
+  g.textAlign = "center"; g.fillStyle = "#5a3d0a";
+  g.font = "800 92px Georgia, serif"; g.fillText("URKUNDE", 540, 230);
+  g.font = "220px serif"; g.fillText(d.emoji, 540, 520);
+  g.font = "700 64px Georgia, serif"; g.fillText(L.urkundeTitel(u), 540, 660);
+  g.font = "italic 40px Georgia, serif"; g.fillText("verliehen an", 540, 750);
+  g.font = "800 84px Georgia, serif";
+  const name = namen.join(" & ");
+  g.fillText(name.length > 22 ? name.slice(0, 21) + "…" : name, 540, 860);
+  g.font = "40px Georgia, serif"; g.fillText(d.text, 540, 960); g.fillText("im " + L.periodeName(u), 540, 1015);
+  g.fillStyle = "#c8961e"; g.beginPath(); g.arc(540, 1150, 70, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "#fff8e6"; g.font = "800 70px Georgia, serif"; g.fillText("P", 540, 1175);
+  g.fillStyle = "#5a3d0a"; g.font = "30px Georgia, serif"; g.fillText("Promillo · offiziell beglaubigt", 540, 1262);
+  const blob = await new Promise((r) => c.toBlob(r, "image/png"));
+  const datei = new File([blob], `Urkunde_${u.id}_${u.periode}.png`, { type: "image/png" });
+  if (navigator.canShare && navigator.canShare({ files: [datei] })) {
+    try { await navigator.share({ files: [datei], title: L.urkundeTitel(u) }); return; } catch (e) { if (e.name === "AbortError") return; }
   }
+  herunterladen(blob, datei.name);
 }
 
-function gruppeFuellen() {
-  const h = heute();
-  if (S.detailUid) {
-    const uid = S.detailUid, liste = S.eintraege.get(uid) || [];
-    $("#detail-name").textContent = nameVon(uid);
-    $("#detail-stand").innerHTML = standKacheln(L.stand(liste, h));
-    jahrOptionen($("#jahr-wahl"), liste, S.jahr);
-    const st = L.statistik(liste, S.jahr, h);
-    $("#detail-schnitt").textContent = `${S.jahr}: ${st.gesamt} Tage · Ø ${st.wochenschnittBisher.toFixed(2).replace(".", ",")} pro Woche`;
-    $("#detail-liste").innerHTML = eintragsListe(L.imJahr(liste, S.jahr), false);
-    return;
-  }
-  const k = $("#karten");
-  const ms = mitglieder();
-  if (!ms.length) { k.innerHTML = `<p class="leer">Noch niemand in der Gruppe.</p>`; return; }
-  k.innerHTML = ms.map((m) => {
-    const liste = S.eintraege.get(m.uid) || [];
-    const st = L.stand(liste, h);
-    const schnitt = L.statistik(liste, Number(h.slice(0, 4)), h).wochenschnittBisher;
-    const l = st.letzter;
-    return `<button class="person ${st.heute ? "heute" : ""}" data-uid="${m.uid}">
-      <div class="person-kopf"><strong>${esc(m.name)}${m.uid === S.user.uid ? " (ich)" : ""}</strong>
-        <span class="heute-marke">${st.heute ? "heute ✓" : "heute –"}</span></div>
-      <div class="zahlen"><span><b>${st.woche}</b> Woche</span><span><b>${st.monat}</b> Monat</span><span><b>${st.jahr}</b> Jahr</span>
-        <span><b>${schnitt.toFixed(2).replace(".", ",")}</b> Ø/Woche</span></div>
-      <div class="letzter leise">${l ? `Zuletzt: ${L.deDatum(l.datum)}${l.anlass ? " – " + esc(l.anlass) : ""}` : "Noch kein Eintrag"}</div>
-    </button>`;
-  }).join("");
-  $$(".person", k).forEach((b) => (b.onclick = () => { S.detailUid = b.dataset.uid; S.jahr = new Date().getFullYear(); tabZeichnen(); }));
-}
+ANSICHTEN.ranking = {
+  aufbauen() {
+    inhalt.innerHTML = `
+      <section class="seiten-titel"><h1>Ranking</h1><p class="leise">Nur Plätze, keine Zahlen. Wer ist das Kamel? 🐪</p></section>
+      <section class="karte">
+        <div class="segmente" id="seg-zeit">
+          <button data-z="monat">Dieser Monat</button><button data-z="vormonat">Letzter Monat</button><button data-z="jahr">Dieses Jahr</button>
+        </div>
+        <div class="segmente klein" id="seg-richtung">
+          <button data-r="wenig">🐪 Wenigste Tage</button><button data-r="viel">👑 Meiste Tage</button>
+        </div>
+        <div id="podest"></div>
+        <ol class="rangliste" id="rangliste"></ol>
+        <p class="leise mitte-text" id="rang-stand"></p>
+      </section>
+      <section class="karte">
+        <div class="zeile"><h2>Urkunden 📜</h2>
+          <div class="segmente mini" id="seg-urk"><button data-f="alle">Alle</button><button data-f="meine">Meine</button></div></div>
+        <div class="urkunden-gitter" id="urkunden"></div>
+      </section>`;
+    const setz = (id, attr, key) => $$(`#${id} button`).forEach((b) => (b.onclick = () => { S[key] = b.dataset[attr]; inhalt.classList.remove("ruhig"); this.fuellen(true); }));
+    setz("seg-zeit", "z", "rangZeitraum");
+    setz("seg-richtung", "r", "rangRichtung");
+    setz("seg-urk", "f", "urkundenFilter");
+  },
 
-/* ---------- Statistik & Excel ---------- */
+  fuellen(animieren) {
+    $$("#seg-zeit button").forEach((b) => b.classList.toggle("aktiv", b.dataset.z === S.rangZeitraum));
+    $$("#seg-richtung button").forEach((b) => b.classList.toggle("aktiv", b.dataset.r === S.rangRichtung));
+    $$("#seg-urk button").forEach((b) => b.classList.toggle("aktiv", b.dataset.f === S.urkundenFilter));
+    const a = S.auswertung;
+    const r = a && a.ranglisten && a.ranglisten[S.rangZeitraum];
+    if (!r || !r.plaetze.length) {
+      $("#podest").innerHTML = `<div class="leer">🏁 Noch kein Ranking. ${istAdmin() ? "Es wird gleich berechnet." : "Der Admin muss die App einmal öffnen."}</div>`;
+      $("#rangliste").innerHTML = ""; $("#rang-stand").textContent = "";
+    } else {
+      const max = Math.max(...r.plaetze.map((p) => p.platz));
+      const plaetze = r.plaetze.map((p) => ({ uid: p.uid, platz: S.rangRichtung === "wenig" ? p.platz : max + 1 - p.platz }))
+        .sort((x, y) => x.platz - y.platz || nameVon(x.uid).localeCompare(nameVon(y.uid), "de"));
+      // Trend gegenüber Vormonat (nur bei „Dieser Monat“)
+      const vm = S.rangZeitraum === "monat" && a.ranglisten.vormonat;
+      const trend = (uid, platz) => {
+        if (!vm) return "";
+        const alt = vm.plaetze.find((x) => x.uid === uid);
+        if (!alt) return "";
+        const vmax = Math.max(...vm.plaetze.map((x) => x.platz));
+        const altPlatz = S.rangRichtung === "wenig" ? alt.platz : vmax + 1 - alt.platz;
+        return altPlatz > platz ? '<span class="trend hoch">▲</span>' : altPlatz < platz ? '<span class="trend runter">▼</span>' : "";
+      };
+      const stufen = [1, 2, 3].map((pl) => plaetze.filter((p) => p.platz === pl));
+      const reihenfolge = [1, 0, 2];   // 2. links, 1. Mitte, 3. rechts
+      $("#podest").innerHTML = `<div class="podest ${animieren ? "animiert" : ""}">${reihenfolge.map((i) => `
+        <div class="stufe s${i + 1}">
+          <div class="stufe-leute">${stufen[i].map((p) => `<div class="stufe-person ${p.uid === S.user.uid ? "ich" : ""}"><span class="avatar">${emojiVon(p.uid)}</span><span>${esc(nameVon(p.uid))} ${trend(p.uid, p.platz)}</span></div>`).join("")}</div>
+          <div class="stufe-block"><span>${["🥇", "🥈", "🥉"][i]}</span></div>
+        </div>`).join("")}</div>`;
+      $("#rangliste").innerHTML = plaetze.filter((p) => p.platz > 3).map((p) => `<li class="${p.uid === S.user.uid ? "ich" : ""}">
+          <span class="rang-platz">${p.platz}.</span><span class="avatar klein">${emojiVon(p.uid)}</span><span class="rang-name">${esc(nameVon(p.uid))}</span>${trend(p.uid, p.platz)}</li>`).join("");
+      const titel = S.rangZeitraum === "jahr" ? r.periode : L.monatName(r.periode);
+      const zeit = a.aktualisiert && a.aktualisiert.toDate ? a.aktualisiert.toDate() : null;
+      $("#rang-stand").textContent = `${titel} · Stand ${zeit ? zeit.toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "–"}`;
+    }
+    let urk = (a && a.urkunden) || [];
+    if (S.urkundenFilter === "meine") urk = urk.filter((u) => u.uids.includes(S.user.uid));
+    $("#urkunden").innerHTML = urk.length ? urk.map(urkundeKarte).join("")
+      : `<div class="leer">📜 ${S.urkundenFilter === "meine" ? "Du hast noch keine Urkunde." : "Urkunden gibt's nach jedem abgeschlossenen Monat."}</div>`;
+    urkundenKlickbar($("#urkunden"));
+  },
+};
 
-function statistikAufbauen() {
-  inhalt.innerHTML = `
-    <section class="karte">
-      <div class="zeile"><select id="stat-person" aria-label="Person"></select><select id="stat-jahr" aria-label="Jahr"></select></div>
-      <div class="kennzahlen" id="stat-kennzahlen"></div>
-      <div class="zwei-spalten">
-        <div><h3>Anzahl der Tage</h3><table class="balken" id="stat-monate"></table></div>
-        <div><h3>Wochentage</h3><table class="balken" id="stat-wochentage"></table></div>
-      </div>
-    </section>
-    <section class="karte">
-      <h2>Excel</h2>
-      <p class="leise">Gleicher Aufbau wie die Vorlage „alkoholreiche Tage“: Datum, Tag, Anlass und die Auswertung mit Formeln.</p>
-      <div class="knopfreihe">
-        <button class="knopf" id="b-export">Ausgewählte Liste exportieren</button>
-        <button class="knopf zweit" id="b-export-alle">Alle exportieren (ein Blatt pro Person)</button>
-        <label class="knopf zweit">Excel in meine Liste importieren<input type="file" id="d-import" accept=".xlsx,.xls,.xlsm,.csv" hidden></label>
-      </div>
-    </section>`;
-  $("#stat-person").onchange = (e) => { S.statUid = e.target.value; statistikFuellen(); };
-  $("#stat-jahr").onchange = (e) => { S.statJahr = Number(e.target.value); statistikFuellen(); };
-  $("#b-export").onclick = () => exportieren([S.statUid]);
-  $("#b-export-alle").onclick = () => exportieren(mitglieder().map((m) => m.uid));
-  $("#d-import").onchange = (e) => { const d = e.target.files[0]; e.target.value = ""; if (d) importieren(d); };
-}
-
-function balken(beschriftungen, werte) {
-  const max = Math.max(1, ...werte);
-  return beschriftungen.map((b, i) => `<tr><th>${b}</th><td><div class="balken-spur"><div class="balken-wert" style="width:${(werte[i] / max) * 100}%"></div></div></td><td class="z">${werte[i]}</td></tr>`).join("");
-}
-
-function statistikFuellen() {
-  const ms = mitglieder();
-  if (!ms.some((m) => m.uid === S.statUid)) S.statUid = S.user.uid;
-  $("#stat-person").innerHTML = ms.map((m) => `<option value="${m.uid}" ${m.uid === S.statUid ? "selected" : ""}>${esc(m.name)}${m.uid === S.user.uid ? " (ich)" : ""}</option>`).join("");
-  const liste = S.eintraege.get(S.statUid) || [];
-  jahrOptionen($("#stat-jahr"), liste, S.statJahr);
-  const st = L.statistik(liste, S.statJahr, heute());
-  const k = (z) => z.toFixed(2).replace(".", ",");
-  $("#stat-kennzahlen").innerHTML = `
-    <div class="kachel"><b>${st.gesamt}</b><span>Gesamt Tage</span></div>
-    <div class="kachel"><b>${k(st.wochenschnittJahr)}</b><span>Ø pro Woche (aufs Jahr, ÷ 52)</span></div>
-    <div class="kachel"><b>${k(st.wochenschnittBisher)}</b><span>Ø pro Woche (bisher)</span></div>`;
-  $("#stat-monate").innerHTML = balken(L.MONATE, st.proMonat);
-  $("#stat-wochentage").innerHTML = balken(L.WOCHENTAGE, st.proWochentag);
-}
+/* ---------- Excel: Import (alle), Export (nur Admin) ---------- */
 
 let xlsxModul;
 async function xlsx() {
@@ -534,34 +884,37 @@ async function xlsx() {
   return xlsxModul;
 }
 
-async function exportieren(uids) {
-  let X;
-  try { X = await xlsx(); } catch { return toast("Excel-Funktion konnte nicht geladen werden (Internet?).", true); }
-  const jahr = S.statJahr;
-  const wb = X.utils.book_new();
-  const vergeben = new Set();
-  for (const uid of uids) {
-    const b = L.excelBlatt(S.eintraege.get(uid) || [], jahr, uids.length > 1 ? nameVon(uid) : "", heute());
-    const ws = { "!ref": b.bereich };
-    for (const [ref, z] of Object.entries(b.zellen)) ws[ref] = { ...z };
-    ws["!merges"] = b.merges.map((m) => X.utils.decode_range(m));
-    ws["!cols"] = b.cols.map((w) => ({ wch: w }));
-    X.utils.book_append_sheet(wb, ws, L.blattName(uids.length > 1 ? nameVon(uid) : String(jahr), vergeben));
-  }
-  const name = uids.length > 1 ? `alkoholreiche_Tage_${jahr}_alle.xlsx` : `alkoholreiche_Tage_${jahr}_${nameVon(uids[0]).replace(/[^\wäöüÄÖÜß-]+/g, "_")}.xlsx`;
-  const daten = X.write(wb, { type: "array", bookType: "xlsx" });
-  const blob = new Blob([daten], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
-  const datei = new File([blob], name, { type: blob.type });
-  // Auf dem Handy (v. a. iPhone als Home-Bildschirm-App) ist „Teilen“ zuverlässiger als ein Download
-  if (matchMedia("(pointer: coarse)").matches && navigator.canShare && navigator.canShare({ files: [datei] })) {
-    try { await navigator.share({ files: [datei], title: name }); return; } catch (e) { if (e.name === "AbortError") return; }
-  }
+function herunterladen(blob, name) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-  toast("Excel-Datei erstellt");
 }
+
+async function dateiAusgeben(daten, name, typ) {
+  const blob = new Blob([daten], { type: typ });
+  const datei = new File([blob], name, { type: typ });
+  if (matchMedia("(pointer: coarse)").matches && navigator.canShare && navigator.canShare({ files: [datei] })) {
+    try { await navigator.share({ files: [datei], title: name }); return; } catch (e) { if (e.name === "AbortError") return; }
+  }
+  herunterladen(blob, name);
+}
+
+let vorlageCache;
+async function exportieren(blaetter, dateiname) {
+  if (!istAdmin()) return;
+  try {
+    if (!vorlageCache) {
+      const r = await fetch("vorlage/alkoholreiche_Tage.xlsx");
+      if (!r.ok) throw new Error("Vorlage nicht gefunden");
+      vorlageCache = new Uint8Array(await r.arrayBuffer());
+    }
+    const daten = window.ExcelVorlage.erzeugen(vorlageCache, blaetter, window.fflate);
+    await dateiAusgeben(daten, dateiname, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    toast("Excel-Datei erstellt 📊");
+  } catch (e) { toast("Export fehlgeschlagen: " + e.message, true); }
+}
+const dateiTeil = (s) => String(s).replace(/[^\wäöüÄÖÜß-]+/g, "_");
 
 async function importieren(datei) {
   let X;
@@ -573,7 +926,7 @@ async function importieren(datei) {
   } catch { return toast("Die Datei konnte nicht gelesen werden.", true); }
   const { eintraege } = L.importZeilen(zeilen);
   if (!eintraege.length) return toast("Keine Tage gefunden. Erwartet: Datum in Spalte A, Anlass in Spalte C.", true);
-  const vorhanden = new Set(meineEintraege().map((e) => e.datum));
+  const vorhanden = new Set(S.meine.map((e) => e.datum));
   const doppelt = eintraege.filter((e) => vorhanden.has(e.datum)).length;
   if (!confirm(`${eintraege.length} Tage (${L.deDatum(eintraege[0].datum)} bis ${L.deDatum(eintraege[eintraege.length - 1].datum)}) in deine Liste übernehmen?` +
     (doppelt ? `\n${doppelt} davon sind schon eingetragen und bekommen den Anlass aus der Datei.` : ""))) return;
@@ -585,114 +938,165 @@ async function importieren(datei) {
       }
       await batch.commit();
     }
-    toast(`${eintraege.length} Tage importiert`);
+    toast(`${eintraege.length} Tage importiert 📥`); konfetti(["📥", "📊", "✨"], 18);
   } catch (e) { toast(fehlerText(e), true); }
 }
 
 /* ---------- Chat ---------- */
 
 let chatVorlage = "";
-function chatAufbauen() {
-  inhalt.innerHTML = `<section class="chat">
-      <ul class="nachrichten" id="nachrichten"></ul>
-      <form id="f-chat" class="chat-eingabe">
-        <input name="text" maxlength="1000" placeholder="Nachricht an die Gruppe …" autocomplete="off" required>
-        <button class="knopf" type="submit" aria-label="Senden">➤</button>
-      </form>
-    </section>`;
-  const f = $("#f-chat");
-  if (chatVorlage) { f.text.value = chatVorlage; chatVorlage = ""; setTimeout(() => f.text.focus(), 50); }
-  f.onsubmit = (e) => {
-    e.preventDefault();
-    const text = f.text.value.trim();
-    if (!text) return;
-    F.addDoc(F.collection(db, "nachrichten"), { von: S.user.uid, name: (S.ich.name || "?").slice(0, 40), text, zeit: F.serverTimestamp() })
+ANSICHTEN.chat = {
+  aufbauen() {
+    inhalt.innerHTML = `<section class="chat">
+        <ul class="nachrichten" id="nachrichten"></ul>
+        <div class="schnell" id="schnell">${["🍻", "😂", "🥴", "💧", "🙈", "🎉"].map((e) => `<button type="button">${e}</button>`).join("")}</div>
+        <form id="f-chat" class="chat-eingabe">
+          <input name="text" maxlength="1000" placeholder="Nachricht an die Crew …" autocomplete="off" required>
+          <button class="knopf" type="submit" aria-label="Senden">➤</button>
+        </form>
+      </section>`;
+    const f = $("#f-chat");
+    const senden = (text) => F.addDoc(F.collection(db, "nachrichten"), { von: S.user.uid, name: (S.ich.name || "?").slice(0, 40), text, zeit: F.serverTimestamp() })
       .catch((err) => toast(fehlerText(err), true));
-    f.text.value = "";
-  };
-}
+    if (chatVorlage) { f.text.value = chatVorlage; chatVorlage = ""; setTimeout(() => f.text.focus(), 50); }
+    f.onsubmit = (e) => {
+      e.preventDefault();
+      const text = f.text.value.trim();
+      if (!text) return;
+      senden(text);
+      f.text.value = "";
+    };
+    $$("#schnell button").forEach((b) => (b.onclick = () => { senden(b.textContent); const r = b.getBoundingClientRect(); konfetti([b.textContent], 10, { x: r.left + r.width / 2, y: r.top }); }));
+  },
 
-function chatFuellen() {
-  const ul = $("#nachrichten");
-  const unten = ul.scrollHeight - ul.scrollTop - ul.clientHeight < 80 || !ul.dataset.gefuellt;
-  if (!S.nachrichten.length) ul.innerHTML = `<li class="leer">Noch keine Nachrichten.</li>`;
-  else {
-    let tag = "";
-    ul.innerHTML = S.nachrichten.map((n) => {
-      const d = n.zeit ? n.zeit.toDate() : new Date();
-      const t = L.isoDatum(d);
-      const kopf = t !== tag ? `<li class="tagkopf">${t === heute() ? "Heute" : L.deDatum(t)}</li>` : "";
-      tag = t;
-      const ich = n.von === S.user.uid;
-      return `${kopf}<li class="nachricht ${ich ? "ich" : ""}" data-id="${n.id}">
-        ${ich ? "" : `<span class="von">${esc(nameVon(n.von) !== "Unbekannt" ? nameVon(n.von) : n.name)}</span>`}
-        <span class="text">${esc(n.text)}</span>
-        <span class="zeit">${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}${ich || istAdmin() ? ' <button class="mini" data-loeschen aria-label="Nachricht löschen">✕</button>' : ""}</span>
-      </li>`;
-    }).join("");
-  }
-  ul.dataset.gefuellt = "1";
-  if (unten) ul.scrollTop = ul.scrollHeight;
-  $$("button[data-loeschen]", ul).forEach((b) => (b.onclick = () => {
-    if (!confirm("Nachricht löschen?")) return;
-    F.deleteDoc(F.doc(db, "nachrichten", b.closest("li").dataset.id)).catch((err) => toast(fehlerText(err), true));
-  }));
-  const letzte = S.nachrichten[S.nachrichten.length - 1];
-  if (letzte && letzte.zeit) localStorage.setItem("chatGelesen", String(Math.max(Date.now(), letzte.zeit.toMillis())));
-  hinweisPunkteNachChat();
-}
-function hinweisPunkteNachChat() { const cp = $("#chat-punkt"); if (cp) cp.hidden = true; }
+  fuellen() {
+    const ul = $("#nachrichten");
+    const unten = ul.scrollHeight - ul.scrollTop - ul.clientHeight < 80 || !ul.dataset.gefuellt;
+    if (!S.nachrichten.length) ul.innerHTML = `<li class="leer">Noch keine Nachrichten. Sag doch mal Prost! 🍻</li>`;
+    else {
+      let tag = "";
+      ul.innerHTML = S.nachrichten.map((n) => {
+        const d = n.zeit ? n.zeit.toDate() : new Date();
+        const t = L.isoDatum(d);
+        const kopf = t !== tag ? `<li class="tagkopf">${t === heute() ? "Heute" : L.deDatum(t)}</li>` : "";
+        tag = t;
+        const ich = n.von === S.user.uid;
+        const nurEmoji = /^\p{Extended_Pictographic}(\u200d?\p{Extended_Pictographic}|\ufe0f)*$/u.test(n.text);
+        return `${kopf}<li class="nachricht ${ich ? "ich" : ""} ${nurEmoji ? "nur-emoji" : ""}" data-id="${n.id}">
+          ${ich ? "" : `<span class="avatar klein">${emojiVon(n.von)}</span>`}
+          <div class="blase">
+            ${ich ? "" : `<span class="von">${esc(nameVon(n.von) !== "Unbekannt" ? nameVon(n.von) : n.name)}</span>`}
+            <span class="text">${esc(n.text)}</span>
+            <span class="zeit">${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}${ich || istAdmin() ? ' <button class="mini" data-loeschen aria-label="Nachricht löschen">✕</button>' : ""}</span>
+          </div>
+        </li>`;
+      }).join("");
+    }
+    ul.dataset.gefuellt = "1";
+    if (unten) ul.scrollTop = ul.scrollHeight;
+    $$("button[data-loeschen]", ul).forEach((b) => (b.onclick = () => {
+      if (!confirm("Nachricht löschen?")) return;
+      F.deleteDoc(F.doc(db, "nachrichten", b.closest("li").dataset.id)).catch((err) => toast(fehlerText(err), true));
+    }));
+    const letzte = S.nachrichten[S.nachrichten.length - 1];
+    if (letzte && letzte.zeit) localStorage.setItem("chatGelesen", String(Math.max(Date.now(), letzte.zeit.toMillis())));
+    const cp = $("#chat-punkt"); if (cp) cp.hidden = true;
+  },
+};
 
 /* ---------- Admin ---------- */
 
-function adminAufbauen() {
-  inhalt.innerHTML = `
-    <section class="karte"><h2>Anfragen</h2><ul class="personen" id="a-anfragen"></ul></section>
-    <section class="karte"><h2>Mitglieder</h2><ul class="personen" id="a-mitglieder"></ul></section>
-    <section class="karte"><h2>Gesperrt</h2><ul class="personen" id="a-gesperrt"></ul>
-      <p class="leise">Gesperrte sehen nichts mehr, ihre Einträge bleiben erhalten. „Entfernen“ löscht die Person samt Einträgen.</p></section>
-    <section class="karte"><h2>Jemanden einladen</h2>
-      <p>Schick den Link zur App. Die Person legt ein Konto an und taucht dann oben bei den Anfragen auf.</p>
-      <div class="knopfreihe"><button class="knopf zweit" id="b-link">Link kopieren / teilen</button></div></section>`;
-  $("#b-link").onclick = async () => {
-    const url = location.origin + location.pathname;
-    if (navigator.share) { try { await navigator.share({ title: "Promillo", url }); return; } catch (e) { if (e.name === "AbortError") return; } }
-    try { await navigator.clipboard.writeText(url); toast("Link kopiert"); } catch { prompt("Link:", url); }
-  };
-}
+ANSICHTEN.admin = {
+  aufbauen() {
+    inhalt.innerHTML = `
+      <section class="seiten-titel"><h1>Admin 👑</h1><p class="leise">Nur du siehst diesen Bereich.</p></section>
+      <section class="karte"><h2>Anfragen</h2><ul class="personen" id="a-anfragen"></ul></section>
+      <section class="karte"><h2>Mitglieder</h2><ul class="personen" id="a-mitglieder"></ul></section>
+      <section class="karte"><h2>Gesperrt</h2><ul class="personen" id="a-gesperrt"></ul>
+        <p class="leise">Gesperrte sehen nichts mehr, ihre Einträge bleiben erhalten. „Entfernen“ löscht die Person samt Einträgen.</p></section>
+      <section class="karte">
+        <h2>📊 Excel-Export</h2>
+        <p class="leise">Genau im Aufbau deiner Vorlage „alkoholreiche Tage“ – mit Formatierung, Formeln und Diagramm.</p>
+        <div class="export-reihe">
+          <select id="ex-person" aria-label="Person"></select>
+          <button class="knopf" id="b-ex-person">Exportieren</button>
+        </div>
+        <p class="leise klein-text">Eine Person: ein Blatt pro Jahr.</p>
+        <div class="export-reihe">
+          <select id="ex-jahr" aria-label="Jahr"></select>
+          <button class="knopf zweit" id="b-ex-alle">Alle exportieren</button>
+        </div>
+        <p class="leise klein-text">Alle: ein Blatt pro Person für das gewählte Jahr.</p>
+      </section>
+      <section class="karte"><h2>🏆 Ranking & Urkunden</h2>
+        <p class="leise">Wird automatisch berechnet, solange du die App offen hast. Die anderen sehen nur Plätze und Urkunden, keine Zahlen.</p>
+        <button class="knopf zweit" id="b-auswerten">Jetzt neu berechnen</button></section>
+      <section class="karte"><h2>Jemanden einladen</h2>
+        <p>Schick den Link zur App. Die Person legt ein Konto an und taucht dann oben bei den Anfragen auf.</p>
+        <button class="knopf zweit" id="b-link">🔗 Link kopieren / teilen</button></section>`;
+    $("#b-link").onclick = async () => {
+      const url = location.origin + location.pathname;
+      if (navigator.share) { try { await navigator.share({ title: "Promillo", url }); return; } catch (e) { if (e.name === "AbortError") return; } }
+      try { await navigator.clipboard.writeText(url); toast("Link kopiert 🔗"); } catch { prompt("Link:", url); }
+    };
+    $("#b-auswerten").onclick = async () => { await auswertungRechnen(true); toast("Ranking aktualisiert 🏆"); };
+    $("#b-ex-person").onclick = () => {
+      const uid = $("#ex-person").value;
+      const liste = S.alle.get(uid) || [];
+      const js = L.jahre(liste, heute()).sort((a, b) => a - b);
+      exportieren(js.map((j) => ({ name: String(j), titel: `alkoholreiche Tage ${j}`, jahr: j, eintraege: liste })),
+        `alkoholreiche_Tage_${dateiTeil(nameVon(uid))}.xlsx`);
+    };
+    $("#b-ex-alle").onclick = () => {
+      const j = Number($("#ex-jahr").value);
+      exportieren(mitglieder().map((m) => ({ name: m.name, titel: `alkoholreiche Tage ${j} – ${m.name}`, jahr: j, eintraege: S.alle.get(m.uid) || [] })),
+        `alkoholreiche_Tage_${j}_alle.xlsx`);
+    };
+  },
 
-function adminFuellen() {
-  const alle = [...S.benutzer.entries()].map(([uid, b]) => ({ uid, ...b })).sort((a, b) => a.name.localeCompare(b.name, "de"));
-  const zeile = (b, knoepfe) => `<li data-uid="${b.uid}"><div><strong>${esc(b.name)}</strong>${b.uid === S.adminUid ? ' <span class="abzeichen">Admin</span>' : ""}
-      <div class="leise">${esc(b.email || "")}</div></div><div class="knopfgruppe">${knoepfe}</div></li>`;
-  const leer = (t) => `<li class="leer">${t}</li>`;
-  const anfragen = alle.filter((b) => b.status === "angefragt");
-  const mitgl = alle.filter((b) => b.status === "freigegeben" || b.uid === S.adminUid);
-  const gesperrt = alle.filter((b) => b.status === "gesperrt" && b.uid !== S.adminUid);
-  $("#a-anfragen").innerHTML = anfragen.length ? anfragen.map((b) => zeile(b,
-    `<button class="knopf klein" data-status="freigegeben">Freigeben</button><button class="knopf zweit klein" data-status="gesperrt">Ablehnen</button>`)).join("") : leer("Keine offenen Anfragen.");
-  $("#a-mitglieder").innerHTML = mitgl.map((b) => zeile(b, b.uid === S.adminUid ? "" : `<button class="knopf zweit klein" data-status="gesperrt">Sperren</button>`)).join("");
-  $("#a-gesperrt").innerHTML = gesperrt.length ? gesperrt.map((b) => zeile(b,
-    `<button class="knopf klein" data-status="freigegeben">Freigeben</button><button class="knopf gefahr klein" data-entfernen>Entfernen</button>`)).join("") : leer("Niemand gesperrt.");
-  $$("button[data-status]", inhalt).forEach((b) => (b.onclick = async () => {
-    const uid = b.closest("li").dataset.uid;
-    try { await F.updateDoc(F.doc(db, "users", uid), { status: b.dataset.status }); toast(b.dataset.status === "freigegeben" ? "Freigegeben" : "Gesperrt"); }
-    catch (e) { toast(fehlerText(e), true); }
-  }));
-  $$("button[data-entfernen]", inhalt).forEach((b) => (b.onclick = async () => {
-    const uid = b.closest("li").dataset.uid;
-    if (!confirm(`${nameVon(uid)} und alle Einträge endgültig löschen?`)) return;
-    try {
-      const snap = await F.getDocs(F.collection(db, "users", uid, "eintraege"));
-      for (let i = 0; i < snap.docs.length; i += 400) {
-        const batch = F.writeBatch(db);
-        snap.docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
-        await batch.commit();
-      }
-      await F.deleteDoc(F.doc(db, "users", uid));
-      toast("Entfernt");
-    } catch (e) { toast(fehlerText(e), true); }
-  }));
-}
+  fuellen() {
+    const alle = [...S.benutzer.entries()].map(([uid, b]) => ({ uid, ...b })).sort((a, b) => a.name.localeCompare(b.name, "de"));
+    const zeile = (b, knoepfe) => `<li data-uid="${b.uid}"><span class="avatar klein">${emojiVon(b.uid)}</span><div class="p-info"><strong>${esc(b.name)}</strong>${b.uid === S.adminUid ? ' <span class="abzeichen">Admin</span>' : ""}
+        <div class="leise">${esc(b.email || "")}</div></div><div class="knopfgruppe">${knoepfe}</div></li>`;
+    const leer = (t) => `<li class="leer">${t}</li>`;
+    const anfragen = alle.filter((b) => b.status === "angefragt");
+    const mitgl = alle.filter((b) => b.status === "freigegeben" || b.uid === S.adminUid);
+    const gesperrt = alle.filter((b) => b.status === "gesperrt" && b.uid !== S.adminUid);
+    $("#a-anfragen").innerHTML = anfragen.length ? anfragen.map((b) => zeile(b,
+      `<button class="knopf klein" data-status="freigegeben">Freigeben</button><button class="knopf zweit klein" data-status="gesperrt">Ablehnen</button>`)).join("") : leer("Keine offenen Anfragen.");
+    $("#a-mitglieder").innerHTML = mitgl.map((b) => zeile(b, b.uid === S.adminUid ? "" : `<button class="knopf zweit klein" data-status="gesperrt">Sperren</button>`)).join("");
+    $("#a-gesperrt").innerHTML = gesperrt.length ? gesperrt.map((b) => zeile(b,
+      `<button class="knopf klein" data-status="freigegeben">Freigeben</button><button class="knopf gefahr klein" data-entfernen>Entfernen</button>`)).join("") : leer("Niemand gesperrt.");
+    $$("button[data-status]", inhalt).forEach((b) => (b.onclick = async () => {
+      const uid = b.closest("li").dataset.uid;
+      try {
+        await F.updateDoc(F.doc(db, "users", uid), { status: b.dataset.status });
+        if (b.dataset.status === "freigegeben") { toast("Freigegeben 🎉"); konfetti(["🎉", emojiVon(uid)], 18); } else toast("Gesperrt 🚫");
+      } catch (e) { toast(fehlerText(e), true); }
+    }));
+    $$("button[data-entfernen]", inhalt).forEach((b) => (b.onclick = async () => {
+      const uid = b.closest("li").dataset.uid;
+      if (!confirm(`${nameVon(uid)} und alle Einträge endgültig löschen?`)) return;
+      try {
+        const snap = await F.getDocs(F.collection(db, "users", uid, "eintraege"));
+        for (let i = 0; i < snap.docs.length; i += 400) {
+          const batch = F.writeBatch(db);
+          snap.docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
+          await batch.commit();
+        }
+        await F.deleteDoc(F.doc(db, "profile", uid)).catch(() => {});
+        await F.deleteDoc(F.doc(db, "users", uid));
+        toast("Entfernt");
+      } catch (e) { toast(fehlerText(e), true); }
+    }));
+    // Export-Auswahl (Auswahl bleibt bei Live-Änderungen erhalten)
+    const sp = $("#ex-person"), alt = sp.value;
+    sp.innerHTML = mitgl.map((m) => `<option value="${m.uid}">${esc(emojiVon(m.uid) + " " + m.name)}</option>`).join("");
+    if (alt && mitgl.some((m) => m.uid === alt)) sp.value = alt;
+    const sj = $("#ex-jahr"), altJ = sj.value;
+    const alleTage = [...S.alle.values()].flat();
+    jahrOptionen(sj, alleTage, altJ ? Number(altJ) : new Date().getFullYear());
+  },
+};
 
 start();
