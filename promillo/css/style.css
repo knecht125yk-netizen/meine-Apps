@@ -375,3 +375,17 @@ main.ruhig .stufe-block, main.ruhig .stufe-leute, main.ruhig .nachricht, main.ru
 .erklaerung div { display: grid; }
 .erklaerung span { font-size: .85rem; color: var(--leise); }
 .urkunde-mini .um-emoji { font-size: 2rem; }
+
+/* Meine Tage: Monate auf- und zuklappen */
+.klapp-knoepfe { display: flex; gap: .4rem; margin: -.2rem 0 .5rem; }
+.monat-gruppe { border-top: 1px solid var(--karte-rand); }
+.monat-gruppe:first-child { border-top: 0; }
+.monat-gruppe summary { display: flex; align-items: center; gap: .6rem; padding: .75rem .2rem; cursor: pointer; list-style: none; user-select: none; }
+.monat-gruppe summary::-webkit-details-marker { display: none; }
+.monat-gruppe summary::before { content: ""; width: .7rem; height: .7rem; border-radius: 50%; background: var(--c); flex: none; }
+.monat-name { font-weight: 800; flex: 1; }
+.monat-anzahl { font-size: .8rem; font-weight: 700; color: var(--leise); background: var(--flaeche); border-radius: 999px; padding: .1rem .6rem; }
+.pfeil { font-size: 1.3rem; line-height: 1; color: var(--leise); transition: transform .2s; }
+details[open] > summary .pfeil { transform: rotate(90deg); }
+.eintraege-innen { list-style: none; margin: 0 0 .5rem; padding: 0; }
+details[open] .eintraege-innen { animation: reinrutschen .25s ease-out; }
