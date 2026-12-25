@@ -43,7 +43,7 @@ const S = {
   nachrichten: [],
   tab: "liste", jahr: new Date().getFullYear(), detailUid: null,
   rangZeitraum: "monat", rangRichtung: "wenig", urkundenFilter: "alle",
-  registrierName: "", ansicht: "",
+  registrierName: "", ansicht: "", geladen: { meine: false, profile: false },
 };
 const abo = { basis: [], mitglied: [], alle: new Map() };
 
@@ -102,6 +102,7 @@ function mitgliedAbosBeenden() {
   for (const u of abo.alle.values()) u();
   abo.alle.clear();
   S.benutzer.clear(); S.alle.clear(); S.profile.clear(); S.meine = []; S.nachrichten = []; S.auswertung = null;
+  S.geladen = { meine: false, profile: false };
 }
 
 /* ---------- Effekte ---------- */
@@ -215,9 +216,19 @@ function zustandPruefen() {
   }
 }
 
+let neuVersuche = 0;
 function mitgliedAbosStarten() {
   const uid = S.user.uid;
-  const fehler = (e) => toast(fehlerText(e), true);
+  // Direkt nach Freigabe/Admin-Festlegung kennt der Server den neuen Status evtl. noch nicht → kurz warten und neu verbinden
+  const fehler = (e) => {
+    if (e && e.code === "permission-denied" && neuVersuche < 5 && istMitglied()) {
+      neuVersuche++;
+      mitgliedAbosBeenden();
+      setTimeout(() => { if (S.user && S.user.uid === uid && istMitglied() && !abo.mitglied.length) { mitgliedAbosStarten(); datenGeaendert(true); } }, 1500 * neuVersuche);
+      return;
+    }
+    toast(fehlerText(e), true);
+  };
   abo.mitglied.push(F.onSnapshot(F.collection(db, "users"), (snap) => {
     S.benutzer.clear();
     snap.forEach((d) => S.benutzer.set(d.id, d.data()));
@@ -226,12 +237,14 @@ function mitgliedAbosStarten() {
   }, fehler));
   abo.mitglied.push(F.onSnapshot(F.collection(db, "users", uid, "eintraege"), (snap) => {
     S.meine = snap.docs.map((d) => ({ datum: d.id, anlass: d.data().anlass || "" }));
+    if (!snap.metadata.fromCache) S.geladen.meine = true;
     profilVeroeffentlichen();
     datenGeaendert();
   }, fehler));
   abo.mitglied.push(F.onSnapshot(F.collection(db, "profile"), (snap) => {
     S.profile.clear();
     snap.forEach((d) => S.profile.set(d.id, d.data()));
+    if (!snap.metadata.fromCache) S.geladen.profile = true;
     profilVeroeffentlichen();
     datenGeaendert();
   }, fehler));
@@ -266,21 +279,30 @@ function adminEintraegeAbonnieren() {
 /* ---------- Veröffentlichen: eigenes Profil, Auswertung (Admin) ---------- */
 
 let profilTimer;
+/** Eigenes Profil (verschwommene Formen + Erfolge) veröffentlichen – erst wenn Liste und Profil vom Server da sind,
+ *  sonst würde beim Start kurz ein leeres Profil geschrieben und alle Erfolge sähen „neu“ aus. */
 function profilVeroeffentlichen() {
   clearTimeout(profilTimer);
   profilTimer = setTimeout(() => {
-    if (!S.user || !istMitglied()) return;
+    if (!S.user || !istMitglied() || !S.geladen.meine || !S.geladen.profile) return;
     const neu = { jahre: L.profilFormen(S.meine), erfolge: L.erfolge(S.meine, heute()) };
+    erfolgeFeiern(neu.erfolge);
     const alt = S.profile.get(S.user.uid);
     if (alt && JSON.stringify({ jahre: alt.jahre, erfolge: alt.erfolge }) === JSON.stringify(neu)) return;
-    const vorher = new Set((alt && alt.erfolge) || []);
     F.setDoc(F.doc(db, "profile", S.user.uid), { ...neu, aktualisiert: F.serverTimestamp() }).catch((e) => toast(fehlerText(e), true));
-    const frisch = neu.erfolge.filter((id) => !vorher.has(id));
-    if (alt && frisch.length) {
-      const e = L.ERFOLGE.find((x) => x.id === frisch[frisch.length - 1]);
-      setTimeout(() => { toast(`Neuer Erfolg: ${e.emoji} ${e.titel}`); konfetti([e.emoji, "✨", "🎉"], 22); }, 600);
-    }
   }, 800);
+}
+
+/** Konfetti nur für Erfolge, die auf diesem Gerät noch nie gefeiert wurden (beim ersten Start still merken) */
+function erfolgeFeiern(ids) {
+  const schluessel = "promilloErfolge:" + S.user.uid;
+  const gespeichert = localStorage.getItem(schluessel);
+  const gesehen = new Set(gespeichert ? JSON.parse(gespeichert) : ids);
+  const frisch = ids.filter((id) => !gesehen.has(id));
+  localStorage.setItem(schluessel, JSON.stringify([...new Set([...gesehen, ...ids])]));
+  if (!frisch.length) return;
+  const e = L.ERFOLGE.find((x) => x.id === frisch[frisch.length - 1]);
+  if (e) setTimeout(() => { toast(`Neuer Erfolg: ${e.emoji} ${e.titel}`); konfetti([e.emoji, "✨", "🎉"], 22); }, 600);
 }
 
 let auswertungTimer;
@@ -296,7 +318,7 @@ async function auswertungRechnen(erzwingen = false) {
   const personen = ms.map((m) => ({ uid: m.uid, angelegt: isoVonZeit(m.angelegt), eintraege: S.alle.get(m.uid) || [] }));
   const neu = L.auswertung(personen, heute());
   const alt = S.auswertung;
-  if (!erzwingen && alt && JSON.stringify({ r: alt.ranglisten, u: alt.urkunden }) === JSON.stringify({ r: neu.ranglisten, u: neu.urkunden })) return;
+  if (!erzwingen && alt && JSON.stringify({ r: alt.ranglisten, u: alt.urkunden, v: alt.vorschau }) === JSON.stringify({ r: neu.ranglisten, u: neu.urkunden, v: neu.vorschau })) return;
   try { await F.setDoc(F.doc(db, "config/auswertung"), { ...neu, aktualisiert: F.serverTimestamp() }); }
   catch (e) { toast(fehlerText(e), true); }
 }
@@ -367,13 +389,14 @@ function zeigeAnmeldung(modus = "anmelden") {
     </p>
     <div class="trenner"><span>oder</span></div>
     <button class="knopf zweit" id="b-google">Mit Google anmelden</button>
+    ${reg ? "" : '<p class="leise klein-text mitte-text">Mit Google angemeldet? Dann gibt es kein Passwort – einfach wieder „Mit Google anmelden“.</p>'}
   </section>`;
   $("#a-wechsel").onclick = (e) => { e.preventDefault(); zeigeAnmeldung(reg ? "anmelden" : "registrieren"); };
   if (!reg) $("#a-vergessen").onclick = async (e) => {
     e.preventDefault();
     const email = $("#f-anmelden").email.value.trim() || prompt("E-Mail-Adresse:") || "";
     if (!email) return;
-    try { await F.sendPasswordResetEmail(auth, email); toast("E-Mail zum Zurücksetzen wurde gesendet."); } catch (err) { toast(fehlerText(err), true); }
+    try { await F.sendPasswordResetEmail(auth, email); toast("Falls es ein Konto gibt, kommt gleich eine E-Mail – auch im Spam-Ordner nachsehen 📬"); } catch (err) { toast(fehlerText(err), true); }
   };
   $("#f-anmelden").onsubmit = async (e) => {
     e.preventDefault();
@@ -765,20 +788,33 @@ ANSICHTEN.crew = {
 
 /* ---------- Ranking & Urkunden ---------- */
 
-function urkundeKarte(u, i = 0) {
+function urkundeKarte(u, i = 0, vorschau = false) {
   const d = L.URKUNDEN[u.id];
-  return `<button class="urkunde-mini" data-u="${esc(JSON.stringify(u))}" style="--i:${i}">
+  if (!d) return "";
+  return `<button class="urkunde-mini ${vorschau === true ? "vorschau" : ""}" data-u="${esc(JSON.stringify(u))}" ${vorschau === true ? 'data-vorschau="1"' : ""} style="--i:${i}">
     <span class="um-emoji">${d.emoji}</span><b>${esc(L.urkundeTitel(u))}</b>
+    <span class="um-text">${esc(d.text)}</span>
     <span>${esc(L.periodeName(u))}</span><span class="um-namen">${u.uids.map((x) => esc(emojiVon(x) + " " + nameVon(x))).join(", ")}</span></button>`;
 }
 
 function urkundenKlickbar(root) {
-  $$(".urkunde-mini", root).forEach((b) => (b.onclick = () => urkundeZeigen(JSON.parse(b.dataset.u))));
+  $$(".urkunde-mini", root).forEach((b) => (b.onclick = () => urkundeZeigen(JSON.parse(b.dataset.u), !!b.dataset.vorschau)));
 }
 
-function urkundeZeigen(u) {
+function urkundeZeigen(u, vorschau = false) {
   const d = L.URKUNDEN[u.id];
   const namen = u.uids.map((x) => nameVon(x));
+  if (vorschau) {
+    dialog(`<div class="urkunde vorschau-gross">
+      <div class="u-kopf">VORSCHAU</div>
+      <div class="u-emoji">${d.emoji}</div>
+      <div class="u-titel">${esc(L.urkundeTitel(u))}</div>
+      <div class="u-klein">liegt gerade vorne</div>
+      <div class="u-name">${namen.map(esc).join(" & ")}</div>
+      <div class="u-text">${esc(d.text)}<br>Zwischenstand ${esc(L.periodeName(u))} – noch nicht verliehen</div>
+    </div>`, "dialog-urkunde");
+    return;
+  }
   const { el } = dialog(`<div class="urkunde">
       <div class="u-glanz"></div>
       <div class="u-kopf">URKUNDE</div>
@@ -792,6 +828,13 @@ function urkundeZeigen(u) {
     <button class="knopf breit" id="b-urk-bild">📤 Als Bild teilen</button>`, "dialog-urkunde");
   konfetti([d.emoji, "✨", "🎉", "🏆"], 30);
   $("#b-urk-bild", el).onclick = () => urkundeAlsBild(u, namen);
+}
+
+function urkundenErklaeren() {
+  dialog(`<h2>Die Urkunden 📜</h2>
+    <p class="leise">Werden automatisch nach jedem abgeschlossenen Monat und Jahr verliehen – mit Namen, aber ohne Zahlen.</p>
+    <ul class="erklaerung">${Object.values(L.URKUNDEN).map((d) => `<li><span class="um-emoji">${d.emoji}</span><div><b>${esc(d.titel)}</b><span>${esc(d.text)}</span></div></li>`).join("")}</ul>
+    <p class="leise klein-text">Spielregeln: Es müssen mindestens zwei Leute mitmachen und nicht alle gleich sein. Durchstarter/in und Absturz brauchen mindestens 2 Tage Unterschied zum Vormonat, das Uhrwerk höchstens 1 Tag. Ausreden-Künstler/in ab 3 verschiedenen Anlässen. Der Ehrlichkeits-Award zählt nur Tage, die noch am selben Tag eingetragen wurden.</p>`);
 }
 
 async function urkundeAlsBild(u, namen) {
@@ -839,15 +882,22 @@ ANSICHTEN.ranking = {
         <ol class="rangliste" id="rangliste"></ol>
         <p class="leise mitte-text" id="rang-stand"></p>
       </section>
+      <section class="karte" id="vorschau-karte" hidden>
+        <h2>🔮 Wer liegt gerade vorne?</h2>
+        <p class="leise" id="vorschau-text"></p>
+        <div class="urkunden-gitter" id="vorschau"></div>
+      </section>
       <section class="karte">
         <div class="zeile"><h2>Urkunden 📜</h2>
           <div class="segmente mini" id="seg-urk"><button data-f="alle">Alle</button><button data-f="meine">Meine</button></div></div>
         <div class="urkunden-gitter" id="urkunden"></div>
+        <button class="knopf zweit breit abstand-oben" id="b-urk-info">ℹ️ Was bedeuten die Urkunden?</button>
       </section>`;
     const setz = (id, attr, key) => $$(`#${id} button`).forEach((b) => (b.onclick = () => { S[key] = b.dataset[attr]; inhalt.classList.remove("ruhig"); this.fuellen(true); }));
     setz("seg-zeit", "z", "rangZeitraum");
     setz("seg-richtung", "r", "rangRichtung");
     setz("seg-urk", "f", "urkundenFilter");
+    $("#b-urk-info").onclick = urkundenErklaeren;
   },
 
   fuellen(animieren) {
@@ -891,6 +941,14 @@ ANSICHTEN.ranking = {
     $("#urkunden").innerHTML = urk.length ? urk.map(urkundeKarte).join("")
       : `<div class="leer">📜 ${S.urkundenFilter === "meine" ? "Du hast noch keine Urkunde." : "Urkunden gibt's nach jedem abgeschlossenen Monat."}</div>`;
     urkundenKlickbar($("#urkunden"));
+    const vs = (a && a.vorschau) || [];
+    $("#vorschau-karte").hidden = !vs.length;
+    if (vs.length) {
+      const m = L.monatName(vs[0].periode);
+      $("#vorschau-text").textContent = `Zwischenstand für ${m} – verliehen wird erst, wenn der Monat vorbei ist. Bis dahin kann sich noch alles drehen!`;
+      $("#vorschau").innerHTML = vs.map((u, i) => urkundeKarte(u, i, true)).join("");
+      urkundenKlickbar($("#vorschau"));
+    }
   },
 };
 
@@ -1088,7 +1146,8 @@ ANSICHTEN.admin = {
     const gesperrt = alle.filter((b) => b.status === "gesperrt" && b.uid !== S.adminUid);
     $("#a-anfragen").innerHTML = anfragen.length ? anfragen.map((b) => zeile(b,
       `<button class="knopf klein" data-status="freigegeben">Freigeben</button><button class="knopf zweit klein" data-status="gesperrt">Ablehnen</button>`)).join("") : leer("Keine offenen Anfragen.");
-    $("#a-mitglieder").innerHTML = mitgl.map((b) => zeile(b, b.uid === S.adminUid ? "" : `<button class="knopf zweit klein" data-status="gesperrt">Sperren</button>`)).join("");
+    const pwKnopf = (b) => (b.email ? `<button class="knopf zweit klein" data-pw="${esc(b.email)}" title="E-Mail zum Zurücksetzen des Passworts senden">🔑 Passwort</button>` : "");
+    $("#a-mitglieder").innerHTML = mitgl.map((b) => zeile(b, b.uid === S.adminUid ? "" : pwKnopf(b) + `<button class="knopf zweit klein" data-status="gesperrt">Sperren</button>`)).join("");
     $("#a-gesperrt").innerHTML = gesperrt.length ? gesperrt.map((b) => zeile(b,
       `<button class="knopf klein" data-status="freigegeben">Freigeben</button><button class="knopf gefahr klein" data-entfernen>Entfernen</button>`)).join("") : leer("Niemand gesperrt.");
     $$("button[data-status]", inhalt).forEach((b) => (b.onclick = async () => {
@@ -1097,6 +1156,11 @@ ANSICHTEN.admin = {
         await F.updateDoc(F.doc(db, "users", uid), { status: b.dataset.status });
         if (b.dataset.status === "freigegeben") { toast("Freigegeben 🎉"); konfetti(["🎉", emojiVon(uid)], 18); } else toast("Gesperrt 🚫");
       } catch (e) { toast(fehlerText(e), true); }
+    }));
+    $$("button[data-pw]", inhalt).forEach((b) => (b.onclick = async () => {
+      const email = b.dataset.pw;
+      if (!confirm(`${nameVon(b.closest("li").dataset.uid)} eine E-Mail zum Zurücksetzen des Passworts an ${email} schicken?`)) return;
+      try { await F.sendPasswordResetEmail(auth, email); toast("E-Mail zum Zurücksetzen verschickt 🔑"); } catch (e) { toast(fehlerText(e), true); }
     }));
     $$("button[data-entfernen]", inhalt).forEach((b) => (b.onclick = async () => {
       const uid = b.closest("li").dataset.uid;

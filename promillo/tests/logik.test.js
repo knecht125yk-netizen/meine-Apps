@@ -163,6 +163,9 @@ test("Auswertung: Ranglisten und Urkunden", () => {
   assert.ok(okt.find((u) => u.id === "party").uids.includes("anna"));
   assert.ok(nov.every((u) => !u.uids.includes("neu")));
   assert.equal(a.urkunden.filter((u) => u.periode === "2026-12").length, 0);   // laufender Monat noch keine Urkunde
+  assert.ok(a.vorschau.length && a.vorschau.every((u) => u.periode === "2026-12"));   // aber eine Vorschau
+  assert.deepEqual(a.vorschau.find((u) => u.id === "kamel").uids, ["anna"]);          // Dezember: Anna 1, Max 3
+  assert.ok(!a.vorschau.some((u) => ["durchstarter", "absturz", "uhrwerk"].includes(u.id)));
   assert.equal(L.urkundeTitel({ id: "kamel", art: "monat" }), "Kamel des Monats");
   assert.equal(L.periodeName({ art: "monat", periode: "2026-11" }), "November 2026");
   // allein gibt es keine Urkunden

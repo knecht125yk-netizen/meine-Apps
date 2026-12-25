@@ -352,7 +352,9 @@
         urkunden.push(...urkundenFuer(personen, "jahr", String(j), `${j}-01-01`, `${j}-12-31`, null));
       }
     }
-    return { ranglisten, urkunden };
+    // Vorschau: wer im laufenden Monat gerade vorne liegt (ohne Vergleiche mit dem Vormonat, der Monat ist ja noch nicht fertig)
+    const vorschau = urkundenFuer(personen, "monat", monat, `${monat}-01`, heuteIso, null);
+    return { ranglisten, urkunden, vorschau };
   }
 
   /** Text oder Zahl oder Date aus einer Excel-Zelle → "JJJJ-MM-TT" oder null */
