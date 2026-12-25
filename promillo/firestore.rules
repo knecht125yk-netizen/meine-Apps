@@ -1,0 +1,85 @@
+rules_version = '2';
+
+// Zugriffsregeln für Promillo. In der Firebase-Konsole unter
+// Firestore Database → Regeln komplett einfügen und „Veröffentlichen“.
+//
+// - Wer sich zuerst als Admin einträgt (config/admin), ist Admin. Das lässt sich danach
+//   über die App nicht mehr ändern (nur in der Firebase-Konsole).
+// - Neue Benutzer legen sich mit Status „angefragt“ an und sehen nichts von den anderen.
+// - Nur der Admin kann Benutzer freigeben oder sperren.
+// - Freigegebene sehen alle Listen, schreiben aber nur in die eigene.
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    function angemeldet() { return request.auth != null; }
+    function adminPfad() { return /databases/$(db)/documents/config/admin; }
+    function benutzerPfad(uid) { return /databases/$(db)/documents/users/$(uid); }
+
+    function istAdmin() {
+      return angemeldet() && exists(adminPfad()) && get(adminPfad()).data.uid == request.auth.uid;
+    }
+    function istMitglied() {
+      return istAdmin() || (angemeldet()
+        && exists(benutzerPfad(request.auth.uid))
+        && get(benutzerPfad(request.auth.uid)).data.status == 'freigegeben');
+    }
+    function nameOk(n) { return n is string && n.size() >= 1 && n.size() <= 40; }
+
+    match /config/admin {
+      allow read: if angemeldet();
+      allow create: if angemeldet()
+        && request.resource.data.keys().hasOnly(['uid', 'seit'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.seit == request.time;
+      allow update, delete: if false;
+    }
+
+    match /users/{uid} {
+      allow get: if angemeldet() && (request.auth.uid == uid || istMitglied());
+      allow list: if istMitglied();
+
+      allow create: if angemeldet() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'email', 'status', 'angelegt'])
+        && nameOk(request.resource.data.name)
+        && request.resource.data.status == 'angefragt'
+        && request.resource.data.angelegt == request.time
+        && (!('email' in request.resource.data) || request.resource.data.email is string);
+
+      // Eigener Name darf geändert werden, alles andere (v. a. der Status) nur vom Admin
+      allow update: if (istAdmin()
+          && request.resource.data.keys().hasOnly(['name', 'email', 'status', 'angelegt'])
+          && request.resource.data.status in ['angefragt', 'freigegeben', 'gesperrt']
+          && nameOk(request.resource.data.name))
+        || (angemeldet() && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+          && nameOk(request.resource.data.name));
+
+      allow delete: if istAdmin() && uid != request.auth.uid;
+
+      match /eintraege/{tag} {
+        allow read: if istMitglied();
+        allow create, update: if istMitglied() && request.auth.uid == uid
+          && tag.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && request.resource.data.keys().hasOnly(['datum', 'anlass', 'geaendert'])
+          && request.resource.data.datum == tag
+          && request.resource.data.anlass is string
+          && request.resource.data.anlass.size() <= 200
+          && request.resource.data.geaendert == request.time;
+        allow delete: if istMitglied() && (request.auth.uid == uid || istAdmin());
+      }
+    }
+
+    match /nachrichten/{id} {
+      allow read: if istMitglied();
+      allow create: if istMitglied()
+        && request.resource.data.keys().hasOnly(['von', 'name', 'text', 'zeit'])
+        && request.resource.data.von == request.auth.uid
+        && nameOk(request.resource.data.name)
+        && request.resource.data.text is string
+        && request.resource.data.text.size() >= 1
+        && request.resource.data.text.size() <= 1000
+        && request.resource.data.zeit == request.time;
+      allow delete: if istMitglied() && (resource.data.von == request.auth.uid || istAdmin());
+    }
+  }
+}

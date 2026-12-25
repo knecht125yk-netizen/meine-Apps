@@ -9,3 +9,5 @@ dist/
 .venv/
 venv/
 _site/
+node_modules/
+*-debug.log
