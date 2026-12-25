@@ -389,3 +389,14 @@ main.ruhig .stufe-block, main.ruhig .stufe-leute, main.ruhig .nachricht, main.ru
 details[open] > summary .pfeil { transform: rotate(90deg); }
 .eintraege-innen { list-style: none; margin: 0 0 .5rem; padding: 0; }
 details[open] .eintraege-innen { animation: reinrutschen .25s ease-out; }
+
+/* Erfolge einklappbar, große Emoji-Auswahl */
+.klapp-karte summary { display: flex; align-items: center; gap: .6rem; cursor: pointer; list-style: none; user-select: none; }
+.klapp-karte summary::-webkit-details-marker { display: none; }
+.klapp-karte summary h2 { margin: 0; flex: 1; }
+.klapp-karte details[open] > summary { margin-bottom: .8rem; }
+.klapp-karte details[open] .erfolge { animation: reinrutschen .25s ease-out; }
+.dialog-emoji { width: min(520px, 100%); }
+.dialog-emoji h3 { margin: 1rem 0 .2rem; }
+.dialog-emoji .emoji-gitter { grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); margin-top: .3rem; }
+.dialog-emoji .emoji-gitter button { font-size: 1.5rem; }

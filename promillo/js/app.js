@@ -27,8 +27,29 @@ const inhalt = $("#inhalt");
 // Monatsfarben wie in der Excel-Vorlage (für dunklen Hintergrund etwas aufgehellt)
 const MONATSFARBEN = ["#9e9e9e", "#4bacc6", "#c4b47a", "#4f81bd", "#e06666", "#9bbb59",
   "#8064a2", "#f79646", "#5b9bd5", "#b373e6", "#2fbf71", "#ffc000"];
-const EMOJIS = ["🦊", "🐻", "🐼", "🐨", "🐯", "🦁", "🐸", "🐵", "🐧", "🦉", "🐙", "🦄", "🐲", "🦖", "🐝", "🦩",
+// Die ersten 30 bestimmen das Start-Emoji neuer Konten (nicht umsortieren), danach nach Themen
+const EMOJIS_START = ["🦊", "🐻", "🐼", "🐨", "🐯", "🦁", "🐸", "🐵", "🐧", "🦉", "🐙", "🦄", "🐲", "🦖", "🐝", "🦩",
   "🐳", "🍕", "🌵", "⚡", "🔥", "🌈", "🎸", "🚀", "👽", "🤠", "😎", "🥳", "🧙", "🏄"];
+const EMOJI_GRUPPEN = [
+  ["Tiere", ["🦊", "🐻", "🐼", "🐨", "🐯", "🦁", "🐸", "🐵", "🐧", "🦉", "🐙", "🦄", "🐲", "🦖", "🐝", "🦩", "🐳",
+    "🐶", "🐱", "🐭", "🐹", "🐰", "🐮", "🐷", "🐔", "🐤", "🦆", "🦅", "🐺", "🐗", "🐴", "🦓", "🦒", "🐘", "🦛", "🦏",
+    "🐪", "🦘", "🦥", "🦦", "🦨", "🦔", "🐿️", "🦇", "🐢", "🐍", "🦎", "🐊", "🦈", "🐬", "🦭", "🐠", "🦀", "🦞", "🐌",
+    "🦋", "🐞", "🦂", "🕷️", "🦚", "🦜", "🦢", "🦃", "🐓", "🐐", "🐑", "🦙", "🐈‍⬛", "🦍", "🦧"]],
+  ["Gesichter", ["😎", "🥳", "🤠", "😇", "🤓", "🧐", "🤪", "😜", "🥴", "😵‍💫", "🤡", "😈", "👻", "💀", "🤖", "👽", "👾",
+    "🎃", "😺", "🙈", "🙉", "🙊", "🤩", "😏", "🫠", "🥸", "😴", "🤑", "🤯", "🥶", "🥵"]],
+  ["Leute", ["🧙", "🧛", "🧜", "🧚", "🧞", "🦸", "🦹", "🥷", "👑", "🤴", "👸", "🧑‍🚀", "🧑‍🍳", "🧑‍🎤", "🧑‍🚒", "👮",
+    "🕵️", "💂", "🧑‍🌾", "🧑‍🔧", "🎅", "🤶", "🧌", "🧟"]],
+  ["Essen & Trinken", ["🍕", "🍔", "🌭", "🍟", "🌮", "🥨", "🥐", "🧀", "🥓", "🍗", "🍖", "🍣", "🍜", "🥟", "🍩", "🍪",
+    "🎂", "🍰", "🍫", "🍿", "🍉", "🍓", "🍒", "🍋", "🍍", "🥑", "🌶️", "🥕", "🍄", "🍺", "🍻", "🥂", "🍷", "🥃", "🍸",
+    "🍹", "🍾", "🧉", "☕", "🧋"]],
+  ["Sport & Spaß", ["⚽", "🏀", "🏈", "⚾", "🎾", "🏐", "🏓", "🎳", "⛳", "🏒", "🥊", "🎯", "🎱", "🎮", "🕹️", "🎲",
+    "🧩", "♟️", "🎸", "🎺", "🥁", "🎷", "🎤", "🎧", "🎨", "🎬", "🏄", "🚴", "🏂", "⛷️", "🏋️", "🤸", "🧗", "🏆", "🥇"]],
+  ["Natur & Wetter", ["🌵", "🌴", "🌲", "🍀", "🌻", "🌹", "🌷", "🌸", "🌈", "⚡", "🔥", "❄️", "☃️", "🌊", "☀️", "🌙",
+    "⭐", "🌟", "☄️", "🌍", "🪐", "🌋", "🏔️", "🏝️"]],
+  ["Sachen", ["🚀", "🛸", "🚗", "🏎️", "🚜", "🛵", "🚲", "⛵", "✈️", "🚂", "🏰", "🎡", "🎢", "🎪", "💎", "💣", "🧨",
+    "🎈", "🎁", "🪩", "🔮", "🧸", "🪅", "💡", "🔔", "⚓", "🧲", "🪓", "🗿", "🛟", "🧯", "🎉"]],
+];
+const EMOJIS = [...new Set(EMOJI_GRUPPEN.flatMap(([, liste]) => liste))];
 const SPRUECHE = ["Prost! 🍻", "Eingetragen – Ehrlichkeit wird belohnt 😇", "Notiert. Wasser trinken nicht vergessen 💧",
   "Läuft! 🎉", "Gespeichert – Kopfweh-Versicherung nicht inklusive 🤕", "Cheers! 🥂", "Ist notiert, Chef 📝"];
 
@@ -87,7 +108,7 @@ function emojiVon(uid) {
   if (e) return e;
   let h = 0;
   for (const c of String(uid)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return EMOJIS[h % EMOJIS.length];
+  return EMOJIS_START[h % EMOJIS_START.length];
 }
 const mitglieder = () => [...S.benutzer.entries()]
   .filter(([uid, b]) => b.status === "freigegeben" || uid === S.adminUid)
@@ -375,8 +396,10 @@ function dialog(html, klasse = "") {
 }
 
 function emojiWahl() {
-  const { el, zu } = dialog(`<h2>Dein Emoji</h2><p class="leise">So sehen dich die anderen.</p>
-    <div class="emoji-gitter">${EMOJIS.map((e) => `<button class="${e === emojiVon(S.user.uid) ? "aktiv" : ""}">${e}</button>`).join("")}</div>`);
+  const aktuell = emojiVon(S.user.uid);
+  const { el, zu } = dialog(`<h2>Dein Emoji</h2><p class="leise">So sehen dich die anderen. ${EMOJIS.length} zur Auswahl.</p>
+    ${EMOJI_GRUPPEN.map(([titel, liste]) => `<h3>${esc(titel)}</h3>
+      <div class="emoji-gitter">${liste.map((e) => `<button class="${e === aktuell ? "aktiv" : ""}">${e}</button>`).join("")}</div>`).join("")}`, "dialog-emoji");
   $$(".emoji-gitter button", el).forEach((b) => (b.onclick = async () => {
     try { await F.updateDoc(F.doc(db, "users", S.user.uid), { emoji: b.textContent }); konfetti([b.textContent], 14); zu(); }
     catch (e) { toast(fehlerText(e), true); }
@@ -602,9 +625,11 @@ ANSICHTEN.liste = {
         <ul class="eintraege" id="meine-liste"></ul>
       </section>
 
-      <section class="karte">
-        <h2>Deine Erfolge</h2>
-        <div class="erfolge" id="erfolge"></div>
+      <section class="karte klapp-karte">
+        <details id="erfolge-klapp" ${localStorage.getItem("erfolgeOffen") === "1" ? "open" : ""}>
+          <summary><h2>Deine Erfolge</h2><span class="monat-anzahl" id="erfolge-anzahl"></span><span class="pfeil" aria-hidden="true">›</span></summary>
+          <div class="erfolge" id="erfolge"></div>
+        </details>
       </section>
 
       <section class="karte klein-karte">
@@ -677,6 +702,8 @@ ANSICHTEN.liste = {
     $("#d-gesamt").textContent = `${js.gesamt} Tage · Ø ${komma(js.wochenschnittJahr, 2)}/Woche (÷ 52)`;
 
     const meineErfolge = new Set(L.erfolge(meine, h));
+    $("#erfolge-anzahl").textContent = `${meineErfolge.size} / ${L.ERFOLGE.length}`;
+    $("#erfolge-klapp").ontoggle = (e) => localStorage.setItem("erfolgeOffen", e.target.open ? "1" : "0");
     $("#erfolge").innerHTML = L.ERFOLGE.map((e) => `<div class="erfolg ${meineErfolge.has(e.id) ? "an" : ""}" title="${esc(e.text)}">
       <span class="erfolg-emoji">${meineErfolge.has(e.id) ? e.emoji : "🔒"}</span><b>${esc(e.titel)}</b><span>${esc(e.text)}</span></div>`).join("");
 
