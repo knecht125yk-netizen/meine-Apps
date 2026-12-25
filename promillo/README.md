@@ -21,7 +21,7 @@ Web-App (PWA) zum Eintragen alkoholreicher Tage, für eine kleine geschlossene G
   - 🎯 Uhrwerk: höchstens 1 Tag Unterschied zum Vormonat
   - ✍️ Ehrlichkeits-Award: der größte Anteil an Tagen, die noch am selben Tag eingetragen wurden
 
-  Eine Urkunde gibt es nur, wenn mindestens zwei Leute mitmachen und nicht alle gleich gut sind.
+  Eine Urkunde gibt es nur, wenn mindestens zwei Leute mitmachen und nicht alle gleich gut sind. Im Ranking erklärt „Was bedeuten die Urkunden?“ alle Urkunden. „Wer liegt gerade vorne?“ zeigt für den laufenden Monat einen Zwischenstand, also wer die Urkunde bekäme, wenn der Monat jetzt zu Ende wäre.
 - **Anlass ist Pflicht:** Ohne Anlass lässt sich kein Tag speichern. Beim Import bekommen Tage ohne Anlass den Text „nicht angegeben“.
 - **Erfolge:** 3, 5, 7, 10 und 14 Tage Pause, eine ganze Woche Montag bis Sonntag ohne, ein Wochenende Freitag bis Sonntag ohne, ein Monat mit höchstens 4 Tagen.
 - **Chat:** Nachrichten an die Gruppe, Schnell-Emojis, ein roter Punkt bei neuen Nachrichten.

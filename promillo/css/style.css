@@ -362,3 +362,16 @@ main.ruhig .stufe-block, main.ruhig .stufe-leute, main.ruhig .nachricht, main.ru
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Urkunden: Erklärung und Vorschau */
+.um-text { font-size: .7rem !important; opacity: .8; }
+.urkunde-mini.vorschau { background: #fff; border: 2px dashed #e8b84a; }
+.urkunde-mini.vorschau::after { display: none; }
+.vorschau-gross { border-style: dashed; }
+.abstand-oben { margin-top: .8rem; }
+.erklaerung { list-style: none; margin: .8rem 0; padding: 0; display: grid; gap: .55rem; }
+.erklaerung li { display: flex; gap: .7rem; align-items: center; }
+.erklaerung .um-emoji { font-size: 1.6rem; width: 2.2rem; text-align: center; flex: none; }
+.erklaerung div { display: grid; }
+.erklaerung span { font-size: .85rem; color: var(--leise); }
+.urkunde-mini .um-emoji { font-size: 2rem; }

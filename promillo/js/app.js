@@ -215,9 +215,19 @@ function zustandPruefen() {
   }
 }
 
+let neuVersuche = 0;
 function mitgliedAbosStarten() {
   const uid = S.user.uid;
-  const fehler = (e) => toast(fehlerText(e), true);
+  // Direkt nach Freigabe/Admin-Festlegung kennt der Server den neuen Status evtl. noch nicht → kurz warten und neu verbinden
+  const fehler = (e) => {
+    if (e && e.code === "permission-denied" && neuVersuche < 5 && istMitglied()) {
+      neuVersuche++;
+      mitgliedAbosBeenden();
+      setTimeout(() => { if (S.user && S.user.uid === uid && istMitglied() && !abo.mitglied.length) { mitgliedAbosStarten(); datenGeaendert(true); } }, 1500 * neuVersuche);
+      return;
+    }
+    toast(fehlerText(e), true);
+  };
   abo.mitglied.push(F.onSnapshot(F.collection(db, "users"), (snap) => {
     S.benutzer.clear();
     snap.forEach((d) => S.benutzer.set(d.id, d.data()));
@@ -296,7 +306,7 @@ async function auswertungRechnen(erzwingen = false) {
   const personen = ms.map((m) => ({ uid: m.uid, angelegt: isoVonZeit(m.angelegt), eintraege: S.alle.get(m.uid) || [] }));
   const neu = L.auswertung(personen, heute());
   const alt = S.auswertung;
-  if (!erzwingen && alt && JSON.stringify({ r: alt.ranglisten, u: alt.urkunden }) === JSON.stringify({ r: neu.ranglisten, u: neu.urkunden })) return;
+  if (!erzwingen && alt && JSON.stringify({ r: alt.ranglisten, u: alt.urkunden, v: alt.vorschau }) === JSON.stringify({ r: neu.ranglisten, u: neu.urkunden, v: neu.vorschau })) return;
   try { await F.setDoc(F.doc(db, "config/auswertung"), { ...neu, aktualisiert: F.serverTimestamp() }); }
   catch (e) { toast(fehlerText(e), true); }
 }
@@ -765,20 +775,33 @@ ANSICHTEN.crew = {
 
 /* ---------- Ranking & Urkunden ---------- */
 
-function urkundeKarte(u, i = 0) {
+function urkundeKarte(u, i = 0, vorschau = false) {
   const d = L.URKUNDEN[u.id];
-  return `<button class="urkunde-mini" data-u="${esc(JSON.stringify(u))}" style="--i:${i}">
+  if (!d) return "";
+  return `<button class="urkunde-mini ${vorschau === true ? "vorschau" : ""}" data-u="${esc(JSON.stringify(u))}" ${vorschau === true ? 'data-vorschau="1"' : ""} style="--i:${i}">
     <span class="um-emoji">${d.emoji}</span><b>${esc(L.urkundeTitel(u))}</b>
+    <span class="um-text">${esc(d.text)}</span>
     <span>${esc(L.periodeName(u))}</span><span class="um-namen">${u.uids.map((x) => esc(emojiVon(x) + " " + nameVon(x))).join(", ")}</span></button>`;
 }
 
 function urkundenKlickbar(root) {
-  $$(".urkunde-mini", root).forEach((b) => (b.onclick = () => urkundeZeigen(JSON.parse(b.dataset.u))));
+  $$(".urkunde-mini", root).forEach((b) => (b.onclick = () => urkundeZeigen(JSON.parse(b.dataset.u), !!b.dataset.vorschau)));
 }
 
-function urkundeZeigen(u) {
+function urkundeZeigen(u, vorschau = false) {
   const d = L.URKUNDEN[u.id];
   const namen = u.uids.map((x) => nameVon(x));
+  if (vorschau) {
+    dialog(`<div class="urkunde vorschau-gross">
+      <div class="u-kopf">VORSCHAU</div>
+      <div class="u-emoji">${d.emoji}</div>
+      <div class="u-titel">${esc(L.urkundeTitel(u))}</div>
+      <div class="u-klein">liegt gerade vorne</div>
+      <div class="u-name">${namen.map(esc).join(" & ")}</div>
+      <div class="u-text">${esc(d.text)}<br>Zwischenstand ${esc(L.periodeName(u))} – noch nicht verliehen</div>
+    </div>`, "dialog-urkunde");
+    return;
+  }
   const { el } = dialog(`<div class="urkunde">
       <div class="u-glanz"></div>
       <div class="u-kopf">URKUNDE</div>
@@ -792,6 +815,13 @@ function urkundeZeigen(u) {
     <button class="knopf breit" id="b-urk-bild">📤 Als Bild teilen</button>`, "dialog-urkunde");
   konfetti([d.emoji, "✨", "🎉", "🏆"], 30);
   $("#b-urk-bild", el).onclick = () => urkundeAlsBild(u, namen);
+}
+
+function urkundenErklaeren() {
+  dialog(`<h2>Die Urkunden 📜</h2>
+    <p class="leise">Werden automatisch nach jedem abgeschlossenen Monat und Jahr verliehen – mit Namen, aber ohne Zahlen.</p>
+    <ul class="erklaerung">${Object.values(L.URKUNDEN).map((d) => `<li><span class="um-emoji">${d.emoji}</span><div><b>${esc(d.titel)}</b><span>${esc(d.text)}</span></div></li>`).join("")}</ul>
+    <p class="leise klein-text">Spielregeln: Es müssen mindestens zwei Leute mitmachen und nicht alle gleich sein. Durchstarter/in und Absturz brauchen mindestens 2 Tage Unterschied zum Vormonat, das Uhrwerk höchstens 1 Tag. Ausreden-Künstler/in ab 3 verschiedenen Anlässen. Der Ehrlichkeits-Award zählt nur Tage, die noch am selben Tag eingetragen wurden.</p>`);
 }
 
 async function urkundeAlsBild(u, namen) {
@@ -839,15 +869,22 @@ ANSICHTEN.ranking = {
         <ol class="rangliste" id="rangliste"></ol>
         <p class="leise mitte-text" id="rang-stand"></p>
       </section>
+      <section class="karte" id="vorschau-karte" hidden>
+        <h2>🔮 Wer liegt gerade vorne?</h2>
+        <p class="leise" id="vorschau-text"></p>
+        <div class="urkunden-gitter" id="vorschau"></div>
+      </section>
       <section class="karte">
         <div class="zeile"><h2>Urkunden 📜</h2>
           <div class="segmente mini" id="seg-urk"><button data-f="alle">Alle</button><button data-f="meine">Meine</button></div></div>
         <div class="urkunden-gitter" id="urkunden"></div>
+        <button class="knopf zweit breit abstand-oben" id="b-urk-info">ℹ️ Was bedeuten die Urkunden?</button>
       </section>`;
     const setz = (id, attr, key) => $$(`#${id} button`).forEach((b) => (b.onclick = () => { S[key] = b.dataset[attr]; inhalt.classList.remove("ruhig"); this.fuellen(true); }));
     setz("seg-zeit", "z", "rangZeitraum");
     setz("seg-richtung", "r", "rangRichtung");
     setz("seg-urk", "f", "urkundenFilter");
+    $("#b-urk-info").onclick = urkundenErklaeren;
   },
 
   fuellen(animieren) {
@@ -891,6 +928,14 @@ ANSICHTEN.ranking = {
     $("#urkunden").innerHTML = urk.length ? urk.map(urkundeKarte).join("")
       : `<div class="leer">📜 ${S.urkundenFilter === "meine" ? "Du hast noch keine Urkunde." : "Urkunden gibt's nach jedem abgeschlossenen Monat."}</div>`;
     urkundenKlickbar($("#urkunden"));
+    const vs = (a && a.vorschau) || [];
+    $("#vorschau-karte").hidden = !vs.length;
+    if (vs.length) {
+      const m = L.monatName(vs[0].periode);
+      $("#vorschau-text").textContent = `Zwischenstand für ${m} – verliehen wird erst, wenn der Monat vorbei ist. Bis dahin kann sich noch alles drehen!`;
+      $("#vorschau").innerHTML = vs.map((u, i) => urkundeKarte(u, i, true)).join("");
+      urkundenKlickbar($("#vorschau"));
+    }
   },
 };
 
