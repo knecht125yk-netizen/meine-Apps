@@ -12,7 +12,7 @@ const eintrag = (datum, anlass = "") => ({ datum, anlass, geaendert: serverTimes
 before(async () => {
   const [host, port] = (process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8080").split(":");
   env = await initializeTestEnvironment({
-    projectId: "demo-trinkliste",
+    projectId: "demo-promillo",
     firestore: { host, port: Number(port), rules: readFileSync(new URL("../../firestore.rules", import.meta.url), "utf8") },
   });
 });

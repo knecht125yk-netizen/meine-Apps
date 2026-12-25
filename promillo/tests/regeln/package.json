@@ -1,9 +1,9 @@
 {
-  "name": "trinkliste-regeltests",
+  "name": "promillo-regeltests",
   "private": true,
   "description": "Prüft firestore.rules im Firebase-Emulator (benötigt Java 25 oder neuer). Start: npm install && npm test",
   "scripts": {
-    "test": "firebase emulators:exec --only firestore --project demo-trinkliste --config ../../firebase.json \"node --test regeln.test.mjs\""
+    "test": "firebase emulators:exec --only firestore --project demo-promillo --config ../../firebase.json \"node --test regeln.test.mjs\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^5.0.0",

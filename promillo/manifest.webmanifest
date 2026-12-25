@@ -1,6 +1,6 @@
 {
-  "name": "Trinkliste – alkoholreiche Tage",
-  "short_name": "Trinkliste",
+  "name": "Promillo – alkoholreiche Tage",
+  "short_name": "Promillo",
   "description": "Alkoholreiche Tage eintragen und den Stand der Gruppe live sehen.",
   "lang": "de",
   "start_url": "./index.html",

@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// Zugriffsregeln für die Trinkliste. In der Firebase-Konsole unter
+// Zugriffsregeln für Promillo. In der Firebase-Konsole unter
 // Firestore Database → Regeln komplett einfügen und „Veröffentlichen“.
 //
 // - Wer sich zuerst als Admin einträgt (config/admin), ist Admin. Das lässt sich danach

@@ -1,4 +1,4 @@
-/* Trinkliste – Oberfläche und Firebase-Anbindung.
+/* Promillo – Oberfläche und Firebase-Anbindung.
  * Daten in Firestore:
  *   config/admin                 { uid, seit }              wer Admin ist
  *   users/{uid}                  { name, email, status }    status: angefragt | freigegeben | gesperrt
@@ -87,7 +87,7 @@ function mitgliedAbosBeenden() {
 /* ---------- Start ---------- */
 
 async function start() {
-  const cfg = EMULATOR ? { apiKey: "demo-key", authDomain: "localhost", projectId: "demo-trinkliste", appId: "demo" } : firebaseConfig;
+  const cfg = EMULATOR ? { apiKey: "demo-key", authDomain: "localhost", projectId: "demo-promillo", appId: "demo" } : firebaseConfig;
   if (!cfg || !cfg.apiKey || !cfg.projectId) return zeigeEinrichtung();
   try {
     const [appM, authM, fsM] = await Promise.all([
@@ -258,7 +258,7 @@ function zeigeWarten() {
   if (S.adminUid === null) {
     inhalt.innerHTML = `<section class="karte mitte">
       <h2>Noch kein Admin</h2>
-      <p>Diese Trinkliste hat noch keinen Admin. Wer sich jetzt als Admin festlegt, entscheidet, wer mitmachen darf.
+      <p>Promillo hat noch keinen Admin. Wer sich jetzt als Admin festlegt, entscheidet, wer mitmachen darf.
       Das geht nur einmal.</p>
       <button class="knopf" id="b-admin">Mich als Admin festlegen</button>
     </section>`;
@@ -656,7 +656,7 @@ function adminAufbauen() {
       <div class="knopfreihe"><button class="knopf zweit" id="b-link">Link kopieren / teilen</button></div></section>`;
   $("#b-link").onclick = async () => {
     const url = location.origin + location.pathname;
-    if (navigator.share) { try { await navigator.share({ title: "Trinkliste", url }); return; } catch (e) { if (e.name === "AbortError") return; } }
+    if (navigator.share) { try { await navigator.share({ title: "Promillo", url }); return; } catch (e) { if (e.name === "AbortError") return; } }
     try { await navigator.clipboard.writeText(url); toast("Link kopiert"); } catch { prompt("Link:", url); }
   };
 }

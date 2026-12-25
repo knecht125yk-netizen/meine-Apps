@@ -1,4 +1,4 @@
-/* Reine Logik der Trinkliste (ohne Firebase und ohne Oberfläche), damit sie mit Node getestet werden kann.
+/* Reine Logik von Promillo (ohne Firebase und ohne Oberfläche), damit sie mit Node getestet werden kann.
  * Aufbau wie die Excel-Vorlage „alkoholreiche Tage“: ein Eintrag pro Tag mit Datum, Wochentag und Anlass. */
 (function (root, factory) {
   const L = factory();

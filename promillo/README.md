@@ -1,4 +1,4 @@
-# Trinkliste – alkoholreiche Tage
+# Promillo – alkoholreiche Tage
 
 Web-App (PWA) zum Eintragen alkoholreicher Tage, für eine kleine geschlossene Gruppe. Läuft auf iPhone, Android und PC im Browser und lässt sich wie eine App auf den Home-Bildschirm legen. Man braucht keinen App Store und es kostet nichts.
 
@@ -9,7 +9,7 @@ Web-App (PWA) zum Eintragen alkoholreicher Tage, für eine kleine geschlossene G
 - **Chat:** Nachrichten an die Gruppe. Ein roter Punkt zeigt neue Nachrichten.
 - **Admin:** Anfragen freigeben oder ablehnen, Mitglieder sperren, wieder freigeben oder ganz entfernen.
 
-Adresse nach dem Veröffentlichen: `https://knecht125yk-netizen.github.io/meine-Apps/trinkliste/`
+Adresse nach dem Veröffentlichen: `https://knecht125yk-netizen.github.io/meine-Apps/promillo/`
 
 ## Wer darf was
 
@@ -27,7 +27,7 @@ Das prüft nicht die App, sondern Firebase selbst über die Regeln in [`firestor
 
 ### 1. Firebase-Projekt anlegen (kostenlos, ohne Kreditkarte)
 1. <https://console.firebase.google.com> öffnen und mit dem Google-Konto anmelden.
-2. **Projekt erstellen** wählen, als Namen z. B. `trinkliste` eingeben. Google Analytics wird nicht gebraucht und kann aus bleiben.
+2. **Projekt erstellen** wählen, als Namen z. B. `Promillo` eingeben. Google Analytics wird nicht gebraucht und kann aus bleiben.
 3. Der Tarif bleibt **Spark (kostenlos)**. Nicht auf „Blaze“ upgraden.
 
 ### 2. Anmeldung einschalten
@@ -44,7 +44,7 @@ Das prüft nicht die App, sondern Firebase selbst über die Regeln in [`firestor
 4. Den Reiter **Regeln** öffnen, den gesamten Inhalt durch [`firestore.rules`](firestore.rules) ersetzen und auf **Veröffentlichen** klicken.
 
 ### 4. Web-App registrieren und Zugangsdaten eintragen
-1. In der **Projektübersicht** auf das Symbol **`</>`** (Web) klicken, einen Namen eingeben (z. B. `Trinkliste`) und auf „App registrieren“ klicken. Firebase Hosting wird **nicht** gebraucht.
+1. In der **Projektübersicht** auf das Symbol **`</>`** (Web) klicken, einen Namen eingeben (z. B. `Promillo`) und auf „App registrieren“ klicken. Firebase Hosting wird **nicht** gebraucht.
 2. Angezeigt wird ein Block `const firebaseConfig = { apiKey: "…", authDomain: "…", … }`. Diese Werte in [`js/firebase-config.js`](js/firebase-config.js) eintragen (oder Claude schicken).
    Die Werte sind **nicht geheim**: Jede Firebase-Web-App liefert sie im Quelltext mit. Geschützt wird über die Regeln aus Schritt 3.
 
@@ -83,4 +83,4 @@ Firebase und die Excel-Bibliothek (SheetJS) werden beim Start aus dem Internet g
 node --test tests/logik.test.js                 # Rechenlogik (läuft auch im GitHub-Workflow)
 cd tests/regeln && npm install && npm test      # Zugriffsregeln im Firebase-Emulator (Java 25+)
 ```
-Zum Ausprobieren ohne echtes Projekt: `firebase emulators:start --only auth,firestore --project demo-trinkliste` im App-Ordner starten, die Seite über einen lokalen Webserver öffnen und `?emulator` an die Adresse hängen.
+Zum Ausprobieren ohne echtes Projekt: `firebase emulators:start --only auth,firestore --project demo-promillo` im App-Ordner starten, die Seite über einen lokalen Webserver öffnen und `?emulator` an die Adresse hängen.
