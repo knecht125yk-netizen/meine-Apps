@@ -1,9 +1,10 @@
 /* Service Worker: hält die App-Dateien für den Offline-Betrieb vor.
  * Die Daten selbst speichert Firebase offline zwischen; Anfragen an Firebase laufen hier nicht durch. */
-const VERSION = "promillo-v2";
+const VERSION = "promillo-v3";
 const DATEIEN = [
   "./", "./index.html", "./manifest.webmanifest", "./css/style.css",
-  "./js/logik.js", "./js/app.js", "./js/firebase-config.js",
+  "./js/logik.js", "./js/lib/fflate.js", "./js/excel.js", "./js/app.js", "./js/firebase-config.js",
+  "./vorlage/alkoholreiche_Tage.xlsx",
   "./icons/icon.svg", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png",
 ];
 

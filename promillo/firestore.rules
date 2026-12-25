@@ -7,7 +7,8 @@ rules_version = '2';
 //   über die App nicht mehr ändern (nur in der Firebase-Konsole).
 // - Neue Benutzer legen sich mit Status „angefragt“ an und sehen nichts von den anderen.
 // - Nur der Admin kann Benutzer freigeben oder sperren.
-// - Freigegebene sehen alle Listen, schreiben aber nur in die eigene.
+// - Die eigene Liste sieht nur man selbst (und der Admin, z. B. für den Excel-Export).
+// - Die anderen sehen nur „verschwommene“ Formen (profile/…) sowie Plätze und Urkunden (config/auswertung).
 service cloud.firestore {
   match /databases/{db}/documents {
 
@@ -24,6 +25,7 @@ service cloud.firestore {
         && get(benutzerPfad(request.auth.uid)).data.status == 'freigegeben');
     }
     function nameOk(n) { return n is string && n.size() >= 1 && n.size() <= 40; }
+    function emojiOk(d) { return !('emoji' in d) || (d.emoji is string && d.emoji.size() <= 16); }
 
     match /config/admin {
       allow read: if angemeldet();
@@ -39,25 +41,29 @@ service cloud.firestore {
       allow list: if istMitglied();
 
       allow create: if angemeldet() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['name', 'email', 'status', 'angelegt'])
+        && request.resource.data.keys().hasOnly(['name', 'email', 'status', 'angelegt', 'emoji'])
         && nameOk(request.resource.data.name)
+        && emojiOk(request.resource.data)
         && request.resource.data.status == 'angefragt'
         && request.resource.data.angelegt == request.time
         && (!('email' in request.resource.data) || request.resource.data.email is string);
 
-      // Eigener Name darf geändert werden, alles andere (v. a. der Status) nur vom Admin
+      // Eigener Name und eigenes Emoji dürfen geändert werden, alles andere (v. a. der Status) nur vom Admin
       allow update: if (istAdmin()
-          && request.resource.data.keys().hasOnly(['name', 'email', 'status', 'angelegt'])
+          && request.resource.data.keys().hasOnly(['name', 'email', 'status', 'angelegt', 'emoji'])
+          && emojiOk(request.resource.data)
           && request.resource.data.status in ['angefragt', 'freigegeben', 'gesperrt']
           && nameOk(request.resource.data.name))
         || (angemeldet() && request.auth.uid == uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
-          && nameOk(request.resource.data.name));
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'emoji'])
+          && nameOk(request.resource.data.name)
+          && emojiOk(request.resource.data));
 
       allow delete: if istAdmin() && uid != request.auth.uid;
 
       match /eintraege/{tag} {
-        allow read: if istMitglied();
+        // Genaue Einträge: nur die Person selbst und der Admin
+        allow read: if (istMitglied() && request.auth.uid == uid) || istAdmin();
         allow create, update: if istMitglied() && request.auth.uid == uid
           && tag.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
           && request.resource.data.keys().hasOnly(['datum', 'anlass', 'geaendert'])
@@ -67,6 +73,25 @@ service cloud.firestore {
           && request.resource.data.geaendert == request.time;
         allow delete: if istMitglied() && (request.auth.uid == uid || istAdmin());
       }
+    }
+
+    // Verschwommene Formen und Erfolge, schreibt jede Person für sich selbst
+    match /profile/{uid} {
+      allow read: if istMitglied();
+      allow create, update: if istMitglied() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['jahre', 'erfolge', 'aktualisiert'])
+        && request.resource.data.jahre is map
+        && request.resource.data.jahre.size() <= 10
+        && request.resource.data.erfolge is list
+        && request.resource.data.erfolge.size() <= 30
+        && request.resource.data.aktualisiert == request.time;
+      allow delete: if istAdmin() || (angemeldet() && request.auth.uid == uid);
+    }
+
+    // Plätze und Urkunden (ohne Zahlen), rechnet der Admin
+    match /config/auswertung {
+      allow read: if istMitglied();
+      allow write: if istAdmin();
     }
 
     match /nachrichten/{id} {
