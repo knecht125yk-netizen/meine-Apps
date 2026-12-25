@@ -103,6 +103,8 @@ function mitgliedAbosBeenden() {
   abo.alle.clear();
   S.benutzer.clear(); S.alle.clear(); S.profile.clear(); S.meine = []; S.nachrichten = []; S.auswertung = null;
   S.geladen = { meine: false, profile: false };
+  alleVomServer.clear();
+  zuletzt.profil = zuletzt.auswertung = null;
 }
 
 /* ---------- Effekte ---------- */
@@ -216,6 +218,8 @@ function zustandPruefen() {
   }
 }
 
+// Auch reine Metadaten-Änderungen melden: nur so erfährt die App, wenn Daten aus dem Gerätespeicher vom Server bestätigt sind
+const MIT_META = { includeMetadataChanges: true };
 let neuVersuche = 0;
 function mitgliedAbosStarten() {
   const uid = S.user.uid;
@@ -235,13 +239,13 @@ function mitgliedAbosStarten() {
     if (istAdmin()) adminEintraegeAbonnieren();
     datenGeaendert();
   }, fehler));
-  abo.mitglied.push(F.onSnapshot(F.collection(db, "users", uid, "eintraege"), (snap) => {
+  abo.mitglied.push(F.onSnapshot(F.collection(db, "users", uid, "eintraege"), MIT_META, (snap) => {
     S.meine = snap.docs.map((d) => ({ datum: d.id, anlass: d.data().anlass || "" }));
     if (!snap.metadata.fromCache) S.geladen.meine = true;
     profilVeroeffentlichen();
     datenGeaendert();
   }, fehler));
-  abo.mitglied.push(F.onSnapshot(F.collection(db, "profile"), (snap) => {
+  abo.mitglied.push(F.onSnapshot(F.collection(db, "profile"), MIT_META, (snap) => {
     S.profile.clear();
     snap.forEach((d) => S.profile.set(d.id, d.data()));
     if (!snap.metadata.fromCache) S.geladen.profile = true;
@@ -261,11 +265,13 @@ function mitgliedAbosStarten() {
 }
 
 /** Admin liest alle Listen mit (für Auswertung und Excel-Export) */
+const alleVomServer = new Set();
 function adminEintraegeAbonnieren() {
   const soll = new Set(mitglieder().map((m) => m.uid));
-  for (const [uid, u] of abo.alle) if (!soll.has(uid)) { u(); abo.alle.delete(uid); S.alle.delete(uid); }
+  for (const [uid, u] of abo.alle) if (!soll.has(uid)) { u(); abo.alle.delete(uid); S.alle.delete(uid); alleVomServer.delete(uid); }
   for (const uid of soll) if (!abo.alle.has(uid)) {
-    abo.alle.set(uid, F.onSnapshot(F.collection(db, "users", uid, "eintraege"), (s) => {
+    abo.alle.set(uid, F.onSnapshot(F.collection(db, "users", uid, "eintraege"), MIT_META, (s) => {
+      if (!s.metadata.fromCache) alleVomServer.add(uid);
       S.alle.set(uid, s.docs.map((d) => {
         const x = d.data({ serverTimestamps: "estimate" });
         return { datum: d.id, anlass: x.anlass || "", ...(x.erstellt ? { erstellt: isoVonZeit(x.erstellt) } : {}) };
@@ -288,10 +294,17 @@ function profilVeroeffentlichen() {
     const neu = { jahre: L.profilFormen(S.meine), erfolge: L.erfolge(S.meine, heute()) };
     erfolgeFeiern(neu.erfolge);
     const alt = S.profile.get(S.user.uid);
-    if (alt && JSON.stringify({ jahre: alt.jahre, erfolge: alt.erfolge }) === JSON.stringify(neu)) return;
+    const neuText = JSON.stringify(neu);
+    if (alt && JSON.stringify({ jahre: alt.jahre, erfolge: alt.erfolge }) === neuText) return;
+    // Nur schreiben, wenn sich das eigene Ergebnis geändert hat. Hat ein anderes Gerät (evtl. mit älterer App-Version)
+    // etwas anderes geschrieben, nicht dagegenhalten – sonst überschreiben sich zwei Geräte endlos gegenseitig.
+    if (neuText === zuletzt.profil) return;
+    zuletzt.profil = neuText;
     F.setDoc(F.doc(db, "profile", S.user.uid), { ...neu, aktualisiert: F.serverTimestamp() }).catch((e) => toast(fehlerText(e), true));
   }, 800);
 }
+/** Was dieses Gerät zuletzt selbst veröffentlicht hat (pro Sitzung) */
+const zuletzt = { profil: null, auswertung: null };
 
 /** Konfetti nur für Erfolge, die auf diesem Gerät noch nie gefeiert wurden (beim ersten Start still merken) */
 function erfolgeFeiern(ids) {
@@ -314,11 +327,15 @@ function auswertungPlanen() {
 async function auswertungRechnen(erzwingen = false) {
   if (!istAdmin()) return;
   const ms = mitglieder();
-  if (ms.some((m) => !S.alle.has(m.uid))) return;   // noch nicht alles geladen
+  if (ms.some((m) => !alleVomServer.has(m.uid))) return;   // noch nicht alles vom Server geladen (Cache kann unvollständig sein)
   const personen = ms.map((m) => ({ uid: m.uid, angelegt: isoVonZeit(m.angelegt), eintraege: S.alle.get(m.uid) || [] }));
   const neu = L.auswertung(personen, heute());
   const alt = S.auswertung;
-  if (!erzwingen && alt && JSON.stringify({ r: alt.ranglisten, u: alt.urkunden, v: alt.vorschau }) === JSON.stringify({ r: neu.ranglisten, u: neu.urkunden, v: neu.vorschau })) return;
+  const neuText = JSON.stringify({ r: neu.ranglisten, u: neu.urkunden, v: neu.vorschau });
+  if (!erzwingen && alt && JSON.stringify({ r: alt.ranglisten, u: alt.urkunden, v: alt.vorschau }) === neuText) return;
+  // wie beim Profil: einem anderen Admin-Gerät nicht endlos widersprechen
+  if (!erzwingen && neuText === zuletzt.auswertung) return;
+  zuletzt.auswertung = neuText;
   try { await F.setDoc(F.doc(db, "config/auswertung"), { ...neu, aktualisiert: F.serverTimestamp() }); }
   catch (e) { toast(fehlerText(e), true); }
 }
