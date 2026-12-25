@@ -103,6 +103,8 @@ function mitgliedAbosBeenden() {
   abo.alle.clear();
   S.benutzer.clear(); S.alle.clear(); S.profile.clear(); S.meine = []; S.nachrichten = []; S.auswertung = null;
   S.geladen = { meine: false, profile: false };
+  alleVomServer.clear();
+  zuletzt.profil = zuletzt.auswertung = null;
 }
 
 /* ---------- Effekte ---------- */
@@ -216,6 +218,8 @@ function zustandPruefen() {
   }
 }
 
+// Auch reine Metadaten-Änderungen melden: nur so erfährt die App, wenn Daten aus dem Gerätespeicher vom Server bestätigt sind
+const MIT_META = { includeMetadataChanges: true };
 let neuVersuche = 0;
 function mitgliedAbosStarten() {
   const uid = S.user.uid;
@@ -235,13 +239,13 @@ function mitgliedAbosStarten() {
     if (istAdmin()) adminEintraegeAbonnieren();
     datenGeaendert();
   }, fehler));
-  abo.mitglied.push(F.onSnapshot(F.collection(db, "users", uid, "eintraege"), (snap) => {
+  abo.mitglied.push(F.onSnapshot(F.collection(db, "users", uid, "eintraege"), MIT_META, (snap) => {
     S.meine = snap.docs.map((d) => ({ datum: d.id, anlass: d.data().anlass || "" }));
     if (!snap.metadata.fromCache) S.geladen.meine = true;
     profilVeroeffentlichen();
     datenGeaendert();
   }, fehler));
-  abo.mitglied.push(F.onSnapshot(F.collection(db, "profile"), (snap) => {
+  abo.mitglied.push(F.onSnapshot(F.collection(db, "profile"), MIT_META, (snap) => {
     S.profile.clear();
     snap.forEach((d) => S.profile.set(d.id, d.data()));
     if (!snap.metadata.fromCache) S.geladen.profile = true;
@@ -261,11 +265,13 @@ function mitgliedAbosStarten() {
 }
 
 /** Admin liest alle Listen mit (für Auswertung und Excel-Export) */
+const alleVomServer = new Set();
 function adminEintraegeAbonnieren() {
   const soll = new Set(mitglieder().map((m) => m.uid));
-  for (const [uid, u] of abo.alle) if (!soll.has(uid)) { u(); abo.alle.delete(uid); S.alle.delete(uid); }
+  for (const [uid, u] of abo.alle) if (!soll.has(uid)) { u(); abo.alle.delete(uid); S.alle.delete(uid); alleVomServer.delete(uid); }
   for (const uid of soll) if (!abo.alle.has(uid)) {
-    abo.alle.set(uid, F.onSnapshot(F.collection(db, "users", uid, "eintraege"), (s) => {
+    abo.alle.set(uid, F.onSnapshot(F.collection(db, "users", uid, "eintraege"), MIT_META, (s) => {
+      if (!s.metadata.fromCache) alleVomServer.add(uid);
       S.alle.set(uid, s.docs.map((d) => {
         const x = d.data({ serverTimestamps: "estimate" });
         return { datum: d.id, anlass: x.anlass || "", ...(x.erstellt ? { erstellt: isoVonZeit(x.erstellt) } : {}) };
@@ -288,10 +294,17 @@ function profilVeroeffentlichen() {
     const neu = { jahre: L.profilFormen(S.meine), erfolge: L.erfolge(S.meine, heute()) };
     erfolgeFeiern(neu.erfolge);
     const alt = S.profile.get(S.user.uid);
-    if (alt && JSON.stringify({ jahre: alt.jahre, erfolge: alt.erfolge }) === JSON.stringify(neu)) return;
+    const neuText = JSON.stringify(neu);
+    if (alt && JSON.stringify({ jahre: alt.jahre, erfolge: alt.erfolge }) === neuText) return;
+    // Nur schreiben, wenn sich das eigene Ergebnis geändert hat. Hat ein anderes Gerät (evtl. mit älterer App-Version)
+    // etwas anderes geschrieben, nicht dagegenhalten – sonst überschreiben sich zwei Geräte endlos gegenseitig.
+    if (neuText === zuletzt.profil) return;
+    zuletzt.profil = neuText;
     F.setDoc(F.doc(db, "profile", S.user.uid), { ...neu, aktualisiert: F.serverTimestamp() }).catch((e) => toast(fehlerText(e), true));
   }, 800);
 }
+/** Was dieses Gerät zuletzt selbst veröffentlicht hat (pro Sitzung) */
+const zuletzt = { profil: null, auswertung: null };
 
 /** Konfetti nur für Erfolge, die auf diesem Gerät noch nie gefeiert wurden (beim ersten Start still merken) */
 function erfolgeFeiern(ids) {
@@ -314,11 +327,15 @@ function auswertungPlanen() {
 async function auswertungRechnen(erzwingen = false) {
   if (!istAdmin()) return;
   const ms = mitglieder();
-  if (ms.some((m) => !S.alle.has(m.uid))) return;   // noch nicht alles geladen
+  if (ms.some((m) => !alleVomServer.has(m.uid))) return;   // noch nicht alles vom Server geladen (Cache kann unvollständig sein)
   const personen = ms.map((m) => ({ uid: m.uid, angelegt: isoVonZeit(m.angelegt), eintraege: S.alle.get(m.uid) || [] }));
   const neu = L.auswertung(personen, heute());
   const alt = S.auswertung;
-  if (!erzwingen && alt && JSON.stringify({ r: alt.ranglisten, u: alt.urkunden, v: alt.vorschau }) === JSON.stringify({ r: neu.ranglisten, u: neu.urkunden, v: neu.vorschau })) return;
+  const neuText = JSON.stringify({ r: neu.ranglisten, u: neu.urkunden, v: neu.vorschau });
+  if (!erzwingen && alt && JSON.stringify({ r: alt.ranglisten, u: alt.urkunden, v: alt.vorschau }) === neuText) return;
+  // wie beim Profil: einem anderen Admin-Gerät nicht endlos widersprechen
+  if (!erzwingen && neuText === zuletzt.auswertung) return;
+  zuletzt.auswertung = neuText;
   try { await F.setDoc(F.doc(db, "config/auswertung"), { ...neu, aktualisiert: F.serverTimestamp() }); }
   catch (e) { toast(fehlerText(e), true); }
 }
@@ -581,6 +598,7 @@ ANSICHTEN.liste = {
 
       <section class="karte">
         <div class="zeile"><h2>Meine Tage</h2><span class="leise">nur für dich sichtbar 🔒</span></div>
+        <div class="klapp-knoepfe"><button type="button" class="chip" id="b-alle-auf">Alle aufklappen</button><button type="button" class="chip" id="b-alle-zu">Alle zuklappen</button></div>
         <ul class="eintraege" id="meine-liste"></ul>
       </section>
 
@@ -621,9 +639,13 @@ ANSICHTEN.liste = {
       else toast(`${L.deDatum(datum)} geändert`);
       f.anlass.value = ""; f.datum.value = heute();
       S.jahr = L.jahrVon(datum);
+      monatOeffnen("liste", datum);
       pruefen();
     };
     $("#jahr-wahl").onchange = (e) => { S.jahr = Number(e.target.value); this.fuellen(true); };
+    const alleKlappen = (offen) => $$("#meine-liste details").forEach((d) => { d.open = offen; klappStand.set(d.dataset.klapp, offen); });
+    $("#b-alle-auf").onclick = () => alleKlappen(true);
+    $("#b-alle-zu").onclick = () => alleKlappen(false);
     $("#d-import").onchange = (e) => { const d = e.target.files[0]; e.target.value = ""; if (d) importieren(d); };
   },
 
@@ -680,20 +702,36 @@ ANSICHTEN.liste = {
   },
 };
 
-function eintragsListe(liste, knoepfe = true) {
+/** Auf-/zugeklappte Monate merken (Schlüssel „liste:2026-11“), damit Live-Updates nichts zuklappen */
+const klappStand = new Map();
+document.addEventListener("toggle", (e) => {
+  const d = e.target;
+  if (d && d.dataset && d.dataset.klapp) klappStand.set(d.dataset.klapp, d.open);
+}, true);
+function monatOeffnen(bereich, datum) { klappStand.set(`${bereich}:${datum.slice(0, 7)}`, true); }
+
+/** Tage nach Monaten gruppiert, jeder Monat auf- und zuklappbar; standardmäßig ist nur der neueste offen */
+function eintragsListe(liste, knoepfe = true, bereich = "liste") {
   if (!liste.length) return `<li class="leer">Noch keine Tage in diesem Jahr. 😇</li>`;
-  let monat = "";
-  return liste.map((e) => {
-    const m = e.datum.slice(0, 7);
-    const mi = Number(m.slice(5)) - 1;
-    const kopf = m !== monat ? `<li class="monat" style="--c:${MONATSFARBEN[mi]}">${L.MONATE[mi]}</li>` : "";
-    monat = m;
-    return `${kopf}<li class="eintrag" data-datum="${e.datum}">
-      <span class="datum">${L.deDatum(e.datum).slice(0, 6)}</span>
-      <span class="tag">${L.wochentag(e.datum).slice(0, 2)}</span>
-      <span class="anlass">${esc(e.anlass) || '<span class="leise">–</span>'}</span>
-      ${knoepfe ? '<button class="mini" data-aktion="bearbeiten" aria-label="Bearbeiten">✏️</button><button class="mini" data-aktion="loeschen" aria-label="Löschen">🗑️</button>' : ""}
-    </li>`;
+  const gruppen = [];
+  for (const e of liste) {
+    const ym = e.datum.slice(0, 7);
+    if (!gruppen.length || gruppen[gruppen.length - 1].ym !== ym) gruppen.push({ ym, tage: [] });
+    gruppen[gruppen.length - 1].tage.push(e);
+  }
+  const neuester = gruppen.map((g) => g.ym).sort().pop();
+  return gruppen.map((g) => {
+    const mi = Number(g.ym.slice(5)) - 1;
+    const schluessel = `${bereich}:${g.ym}`;
+    const offen = klappStand.has(schluessel) ? klappStand.get(schluessel) : g.ym === neuester;
+    return `<li class="monat-gruppe" style="--c:${MONATSFARBEN[mi]}"><details data-klapp="${schluessel}" ${offen ? "open" : ""}>
+      <summary><span class="monat-name">${L.MONATE[mi]}</span><span class="monat-anzahl">${g.tage.length} ${g.tage.length === 1 ? "Tag" : "Tage"}</span><span class="pfeil" aria-hidden="true">›</span></summary>
+      <ul class="eintraege-innen">${g.tage.map((e) => `<li class="eintrag" data-datum="${e.datum}">
+        <span class="datum">${L.deDatum(e.datum).slice(0, 6)}</span>
+        <span class="tag">${L.wochentag(e.datum).slice(0, 2)}</span>
+        <span class="anlass">${esc(e.anlass) || '<span class="leise">–</span>'}</span>
+        ${knoepfe ? '<button class="mini" data-aktion="bearbeiten" aria-label="Bearbeiten">✏️</button><button class="mini" data-aktion="loeschen" aria-label="Löschen">🗑️</button>' : ""}
+      </li>`).join("")}</ul></details></li>`;
   }).join("");
 }
 
@@ -747,7 +785,7 @@ ANSICHTEN.crew = {
         $("#p-hinweis").textContent = `🔓 Das bist du – du siehst deine echten Zahlen: ${st.gesamt} Tage, Ø ${komma(st.wochenschnittJahr, 2)} pro Woche. Die anderen sehen bei dir nur die Form.`;
         $("#p-monate").innerHTML = monatsDiagramm(st.proMonat);
         $("#p-wochentage").innerHTML = wochentagDiagramm(st.proWochentag);
-        $("#p-liste").innerHTML = `<ul class="eintraege">${eintragsListe(L.imJahr(S.meine, S.jahr), false)}</ul>`;
+        $("#p-liste").innerHTML = `<ul class="eintraege">${eintragsListe(L.imJahr(S.meine, S.jahr), false, "crew")}</ul>`;
       } else {
         const form = (p.jahre || {})[String(S.jahr)] || { m: new Array(12).fill(0), w: new Array(7).fill(0) };
         $("#p-hinweis").textContent = "🔒 Genaue Zahlen sind privat – du siehst nur die Form.";

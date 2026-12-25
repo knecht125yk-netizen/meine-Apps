@@ -2,7 +2,7 @@
 
 Web-App (PWA) zum Eintragen alkoholreicher Tage, für eine kleine geschlossene Gruppe. Läuft auf iPhone, Android und PC im Browser und lässt sich wie eine App auf den Home-Bildschirm legen. Man braucht keinen App Store und es kostet nichts.
 
-- **Ich:** Tag eintragen (Datum, Anlass, Vorschläge aus früheren Anlässen), ändern, löschen. Ein Bierglas füllt sich mit den Tagen der Woche. Dazu kommen die Diagramme wie in der Excel-Vorlage („Anzahl der Tage“ pro Monat in den Monatsfarben der Vorlage, Wochentage), Kennzahlen und persönliche Erfolge (z. B. „Eine Woche Pause“). Die genaue Liste sieht nur man selbst.
+- **Ich:** Tag eintragen (Datum, Anlass, Vorschläge aus früheren Anlässen), ändern, löschen. „Meine Tage“ ist nach Monaten gruppiert und lässt sich monatsweise auf- und zuklappen. Ein Bierglas füllt sich mit den Tagen der Woche. Dazu kommen die Diagramme wie in der Excel-Vorlage („Anzahl der Tage“ pro Monat in den Monatsfarben der Vorlage, Wochentage), Kennzahlen und persönliche Erfolge (z. B. „Eine Woche Pause“). Die genaue Liste sieht nur man selbst.
 - **Crew:** Die anderen **verschwommen**: Man sieht die Form ihrer Diagramme, aber keine Zahlen und keine Liste. Dazu Platz im Ranking, Urkunden und Erfolge.
 - **Ranking:** Podest für diesen Monat, den letzten Monat und dieses Jahr, umschaltbar „wenigste“ oder „meiste Tage“. Es zeigt nur Plätze, keine Zahlen.
 - **Urkunden:** Sie werden nach jedem abgeschlossenen Monat und Jahr automatisch vergeben. Jede Urkunde lässt sich als Bild teilen.
