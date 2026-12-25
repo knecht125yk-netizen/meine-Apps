@@ -25,8 +25,8 @@ const komma = (z, n = 1) => z.toFixed(n).replace(".", ",");
 const inhalt = $("#inhalt");
 
 // Monatsfarben wie in der Excel-Vorlage (für dunklen Hintergrund etwas aufgehellt)
-const MONATSFARBEN = ["#b4b4b4", "#3fa7c4", "#b3a66a", "#5b7fd1", "#d0605d", "#95b64f",
-  "#9a7bc4", "#f08a2c", "#5c8fcf", "#b26bf0", "#1fd17b", "#ffc533"];
+const MONATSFARBEN = ["#9e9e9e", "#4bacc6", "#c4b47a", "#4f81bd", "#e06666", "#9bbb59",
+  "#8064a2", "#f79646", "#5b9bd5", "#b373e6", "#2fbf71", "#ffc000"];
 const EMOJIS = ["🦊", "🐻", "🐼", "🐨", "🐯", "🦁", "🐸", "🐵", "🐧", "🦉", "🐙", "🦄", "🐲", "🦖", "🐝", "🦩",
   "🐳", "🍕", "🌵", "⚡", "🔥", "🌈", "🎸", "🚀", "👽", "🤠", "😎", "🥳", "🧙", "🏄"];
 const SPRUECHE = ["Prost! 🍻", "Eingetragen – Ehrlichkeit wird belohnt 😇", "Notiert. Wasser trinken nicht vergessen 💧",
@@ -482,17 +482,17 @@ function glasSvg(stand) {
   const oben = 36 + (1 - h) * 128;
   return `<svg viewBox="0 0 200 220" class="glas" aria-hidden="true">
     <defs><clipPath id="glas-innen"><path d="M48 30h104l-12 168a14 14 0 0 1-14 13H74a14 14 0 0 1-14-13z"/></clipPath>
-      <linearGradient id="bier" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ffd25a"/><stop offset="1" stop-color="#f08a12"/></linearGradient></defs>
+</defs>
     <g clip-path="url(#glas-innen)">
-      <rect x="40" y="0" width="120" height="220" fill="rgba(255,255,255,.05)"/>
+      <rect x="40" y="0" width="120" height="220" fill="#eef6fb"/>
       <g class="bier" style="transform:translateY(${oben}px)">
-        <path class="welle" d="M0 8 Q 25 0 50 8 T 100 8 T 150 8 T 200 8 T 250 8 T 300 8 V 260 H 0 Z" fill="url(#bier)"/>
-        ${h > 0.02 ? `<path class="welle schaum" d="M0 6 Q 25 -4 50 6 T 100 6 T 150 6 T 200 6 T 250 6 T 300 6 V 18 H 0 Z" fill="#fff8e7"/>` : ""}
-        ${h > 0.05 ? [0, 1, 2, 3, 4, 5].map((i) => `<circle class="blase" cx="${70 + i * 12}" cy="${150 - i * 9}" r="${2 + (i % 3)}" style="--v:${i * 0.45}s" fill="#fff3c4"/>`).join("") : ""}
+        <path class="welle" d="M0 8 Q 25 0 50 8 T 100 8 T 150 8 T 200 8 T 250 8 T 300 8 V 260 H 0 Z" fill="#ffc02e"/>
+        ${h > 0.02 ? `<path class="welle schaum" d="M0 6 Q 25 -4 50 6 T 100 6 T 150 6 T 200 6 T 250 6 T 300 6 V 18 H 0 Z" fill="#ffffff"/>` : ""}
+        ${h > 0.05 ? [0, 1, 2, 3, 4, 5].map((i) => `<circle class="blase" cx="${70 + i * 12}" cy="${150 - i * 9}" r="${2 + (i % 3)}" style="--v:${i * 0.45}s" fill="#fff6d6"/>`).join("") : ""}
       </g>
     </g>
-    <path d="M48 30h104l-12 168a14 14 0 0 1-14 13H74a14 14 0 0 1-14-13z" fill="none" stroke="rgba(255,255,255,.85)" stroke-width="6" stroke-linejoin="round"/>
-    <path d="M152 70h16a20 20 0 0 1 20 20v40a20 20 0 0 1-20 20h-20" fill="none" stroke="rgba(255,255,255,.85)" stroke-width="6" stroke-linecap="round"/>
+    <path d="M48 30h104l-12 168a14 14 0 0 1-14 13H74a14 14 0 0 1-14-13z" fill="none" stroke="#3b3a4a" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M152 70h16a20 20 0 0 1 20 20v40a20 20 0 0 1-20 20h-20" fill="none" stroke="#3b3a4a" stroke-width="6" stroke-linecap="round"/>
   </svg>`;
 }
 
@@ -554,13 +554,13 @@ ANSICHTEN.liste = {
       </section>
 
       <section class="karte">
-        <h2>Deine Erfolge</h2>
-        <div class="erfolge" id="erfolge"></div>
+        <div class="zeile"><h2>Meine Tage</h2><span class="leise">nur für dich sichtbar 🔒</span></div>
+        <ul class="eintraege" id="meine-liste"></ul>
       </section>
 
       <section class="karte">
-        <div class="zeile"><h2>Meine Tage</h2><span class="leise">nur für dich sichtbar 🔒</span></div>
-        <ul class="eintraege" id="meine-liste"></ul>
+        <h2>Deine Erfolge</h2>
+        <div class="erfolge" id="erfolge"></div>
       </section>
 
       <section class="karte klein-karte">
@@ -651,7 +651,7 @@ ANSICHTEN.liste = {
   },
 };
 
-function eintragsListe(liste) {
+function eintragsListe(liste, knoepfe = true) {
   if (!liste.length) return `<li class="leer">Noch keine Tage in diesem Jahr. 😇</li>`;
   let monat = "";
   return liste.map((e) => {
@@ -663,7 +663,7 @@ function eintragsListe(liste) {
       <span class="datum">${L.deDatum(e.datum).slice(0, 6)}</span>
       <span class="tag">${L.wochentag(e.datum).slice(0, 2)}</span>
       <span class="anlass">${esc(e.anlass) || '<span class="leise">–</span>'}</span>
-      <button class="mini" data-aktion="bearbeiten" aria-label="Bearbeiten">✏️</button><button class="mini" data-aktion="loeschen" aria-label="Löschen">🗑️</button>
+      ${knoepfe ? '<button class="mini" data-aktion="bearbeiten" aria-label="Bearbeiten">✏️</button><button class="mini" data-aktion="loeschen" aria-label="Löschen">🗑️</button>' : ""}
     </li>`;
   }).join("");
 }
@@ -684,10 +684,10 @@ ANSICHTEN.crew = {
       ? `<section class="karte">
            <div class="zeile"><button class="knopf zweit klein" id="b-zurueck">← Crew</button><select id="jahr-wahl" aria-label="Jahr"></select></div>
            <div class="profil-kopf"><span class="avatar gross" id="p-emoji"></span><div><h2 id="p-name"></h2><div class="leise" id="p-rang"></div></div></div>
-           <div class="privat-hinweis">🔒 Genaue Zahlen sind privat – du siehst nur die Form.</div>
+           <div class="privat-hinweis" id="p-hinweis"></div>
            <h3>Anzahl der Tage</h3><div id="p-monate"></div>
            <h3>Wochentage</h3><div id="p-wochentage"></div>
-           <h3>Die Liste</h3><div class="nebel-liste">${Array.from({ length: 6 }, (_, i) => `<div class="nebel-zeile" style="--b:${40 + ((i * 37) % 50)}%"></div>`).join("")}<span>🙈 streng geheim</span></div>
+           <h3>Die Liste</h3><div id="p-liste"></div>
          </section>
          <section class="karte"><h2>Urkunden & Erfolge</h2><div class="erfolge" id="p-erfolge"></div><div class="urkunden-reihe" id="p-urkunden"></div></section>
          <button class="knopf zweit breit" id="b-schreiben">💬 Nachricht in den Chat</button>`
@@ -706,16 +706,26 @@ ANSICHTEN.crew = {
     if (S.detailUid) {
       const uid = S.detailUid, p = S.profile.get(uid) || { jahre: {}, erfolge: [] };
       const ich = uid === S.user.uid;
-      const jahre = Object.keys(p.jahre || {});
+      const jahre = ich ? L.jahre(S.meine, heute()).map(String) : Object.keys(p.jahre || {});
       if (!jahre.includes(String(S.jahr))) S.jahr = Number(jahre.sort().pop() || jahrJetzt);
       $("#p-emoji").textContent = emojiVon(uid);
       $("#p-name").textContent = nameVon(uid) + (ich ? " (du)" : "");
       const r = rangVon(uid);
       $("#p-rang").textContent = r ? `${medaille(r.platz)} Platz ${r.platz} bei „wenigste Tage“ im ${L.monatName(r.periode)}` : "Noch kein Ranking";
       jahrOptionen($("#jahr-wahl"), [], S.jahr, jahre);
-      const form = (p.jahre || {})[String(S.jahr)] || { m: new Array(12).fill(0), w: new Array(7).fill(0) };
-      $("#p-monate").innerHTML = monatsDiagramm(form.m, true);
-      $("#p-wochentage").innerHTML = wochentagDiagramm(form.w, true);
+      if (ich) {
+        const st = L.statistik(S.meine, S.jahr, heute());
+        $("#p-hinweis").textContent = `🔓 Das bist du – du siehst deine echten Zahlen: ${st.gesamt} Tage, Ø ${komma(st.wochenschnittJahr, 2)} pro Woche. Die anderen sehen bei dir nur die Form.`;
+        $("#p-monate").innerHTML = monatsDiagramm(st.proMonat);
+        $("#p-wochentage").innerHTML = wochentagDiagramm(st.proWochentag);
+        $("#p-liste").innerHTML = `<ul class="eintraege">${eintragsListe(L.imJahr(S.meine, S.jahr), false)}</ul>`;
+      } else {
+        const form = (p.jahre || {})[String(S.jahr)] || { m: new Array(12).fill(0), w: new Array(7).fill(0) };
+        $("#p-hinweis").textContent = "🔒 Genaue Zahlen sind privat – du siehst nur die Form.";
+        $("#p-monate").innerHTML = monatsDiagramm(form.m, true);
+        $("#p-wochentage").innerHTML = wochentagDiagramm(form.w, true);
+        $("#p-liste").innerHTML = `<div class="nebel-liste">${Array.from({ length: 6 }, (_, i) => `<div class="nebel-zeile" style="--b:${40 + ((i * 37) % 50)}%"></div>`).join("")}<span>🙈 streng geheim</span></div>`;
+      }
       const er = new Set(p.erfolge || []);
       $("#p-erfolge").innerHTML = L.ERFOLGE.filter((e) => er.has(e.id)).map((e) => `<div class="erfolg an"><span class="erfolg-emoji">${e.emoji}</span><b>${esc(e.titel)}</b></div>`).join("")
         || `<p class="leise">Noch keine Erfolge.</p>`;
@@ -728,7 +738,9 @@ ANSICHTEN.crew = {
     if (!ms.length) { k.innerHTML = `<p class="leer">Noch niemand in der Crew.</p>`; return; }
     k.innerHTML = ms.map((m, i) => {
       const p = S.profile.get(m.uid);
+      const ich = m.uid === S.user.uid;
       const form = p && p.jahre && p.jahre[jahrJetzt];
+      const eigene = ich ? L.statistik(S.meine, Number(jahrJetzt), heute()).proMonat : null;
       const r = rangVon(m.uid);
       const er = (p && p.erfolge) || [];
       const urk = urkundenVon(m.uid).length;
@@ -736,8 +748,8 @@ ANSICHTEN.crew = {
         <div class="person-kopf"><span class="avatar">${emojiVon(m.uid)}</span>
           <div class="person-name"><strong>${esc(m.name)}${m.uid === S.user.uid ? " <span class='leise'>(du)</span>" : ""}</strong>
           <span class="leise">${r ? `${medaille(r.platz)} im ${L.MONATE[Number(r.periode.slice(5)) - 1]}` : "noch kein Ranking"}${urk ? ` · 📜 ${urk}` : ""}</span></div>
-          <span class="schloss">🔒</span></div>
-        ${form ? monatsDiagramm(form.m, true) : `<div class="leer klein">Noch keine Daten</div>`}
+          <span class="schloss">${ich ? "🔓" : "🔒"}</span></div>
+        ${ich ? monatsDiagramm(eigene) : form ? monatsDiagramm(form.m, true) : `<div class="leer klein">Noch keine Daten</div>`}
         <div class="mini-erfolge">${L.ERFOLGE.filter((e) => er.includes(e.id)).map((e) => `<span title="${esc(e.titel)}">${e.emoji}</span>`).join("")}</div>
       </button>`;
     }).join("");
