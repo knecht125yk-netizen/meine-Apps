@@ -48,7 +48,7 @@ dialog::backdrop{background:#0009}
 .f{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}.f .w{grid-column:1/-1}
 @media(max-width:520px){.f{grid-template-columns:1fr}}
 label span{display:block;font-size:14px;margin-bottom:4px;color:var(--mut)}
-.nm{font:600 17px Consolas,ui-monospace,monospace}.base .msg,.base .mut{margin:6px 0 0;overflow-wrap:anywhere}#also{margin:6px 0 0}#also:empty{display:none}.sec{grid-column:1/-1;margin:12px 0 0}.sug{margin:8px 0 0}
+.nm{font:600 17px Consolas,ui-monospace,monospace}.base .msg,.base .mut{margin:6px 0 0;overflow-wrap:anywhere}.ort{display:flex;gap:10px;align-items:center;margin-top:18px}.ort>span{flex:1;min-width:0;overflow-wrap:anywhere}.ort button,.files button{flex:none}#also{margin:6px 0 0}#also:empty{display:none}.sec{grid-column:1/-1;margin:12px 0 0}.sug{margin:8px 0 0}
 .files{list-style:none;padding:0;margin:8px 0 14px}.files li{display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);padding:8px 0}.files li>span{flex:1;overflow-wrap:anywhere;font-size:14px}
 dialog .pic{border-radius:6px;max-height:280px;width:100%;margin-bottom:10px}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:6px}
@@ -437,14 +437,15 @@ function detail(p){
   const file=h("input",{type:"file",accept:"image/*",hidden:true,onchange:()=>file.files[0]&&set(file.files[0])});
   const state=()=>JSON.stringify([{...pack(f.out),t:0},pic||""]),start=state();let busy=false;
   // Ohne Ordnerort nichts Halbes kopieren, sondern erst danach fragen.
-  let want="";const bi=baseIn(()=>{if(want&&base()){copy(full(want,base()));want=""}});
+  let want=null;const bi=baseIn(()=>{if(want!==null&&base()){copy(full(want,base()));want=null}});
   const pfad=rel=>{if(base())return copy(full(rel,base()));want=rel;const i=bi.querySelector("input");i.scrollIntoView({block:"center"});i.focus();toast("Trag erst ein, wo der Ordner liegt. Dann wird der Pfad kopiert.")};
   const store=async()=>{if(busy)return;busy=true;
     const old=db.teile[p.key];db.teile[p.key]={...pack(f.out),...(pic?{bild:pic}:{}),fp:fps(p)};
     try{await save();$("dlg").close();toast(demo?"Im Beispiel wird nichts dauerhaft gespeichert.":"Gespeichert")}catch{if(old)db.teile[p.key]=old;else delete db.teile[p.key];toast("Speichern hat nicht geklappt. Ist der Ordner noch freigegeben?")}busy=false;draw()};
   open(h("h2",{},p.name),box,h("div",{className:"row"},h("button",{onclick:()=>file.click()},"Eigenes Bild wählen"),file,h("span",{className:"mut"},"oder Screenshot mit Strg+V einfügen")),f.box,
     h("div",{className:"row"},h("button",{className:"p",onclick:store},"Speichern"),h("button",{onclick:()=>$("dlg").close()},"Schließen")),
-    h("ul",{className:"files"},...p.files.map(x=>h("li",{},h("span",{},p.path+x.n,h("br"),h("span",{className:"mut"},new Date(x.d).toLocaleDateString("de-DE"))),h("button",{onclick:()=>pfad(p.path+x.n)},"Pfad kopieren")))),
+    h("div",{className:"ort"},h("span",{},h("span",{className:"mut"},"Liegt im Ordner"),h("br"),p.path?p.path.slice(0,-1).replace(/\//g," › "):root?.name||"Hauptordner"),h("button",{className:"p",onclick:()=>pfad(p.path)},"Ordnerpfad kopieren")),
+    h("ul",{className:"files"},...p.files.map(x=>h("li",{},h("span",{},p.path+x.n,h("br"),h("span",{className:"mut"},new Date(x.d).toLocaleDateString("de-DE"))),h("button",{onclick:()=>pfad(p.path+x.n)},"Dateipfad kopieren")))),
     bi);
   away=()=>state()===start?$("dlg").close():store();
   $("dlg").onpaste=e=>{const i=[...e.clipboardData.items].find(i=>i.type.startsWith("image/"));if(i){e.preventDefault();set(i.getAsFile())}};
