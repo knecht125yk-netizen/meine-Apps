@@ -629,7 +629,7 @@ ANSICHTEN.liste = {
 
       <section class="karte klapp-karte">
         <details id="erfolge-klapp" ${localStorage.getItem("erfolgeOffen") === "1" ? "open" : ""}>
-          <summary><h2>Deine Erfolge</h2><span class="monat-anzahl" id="erfolge-anzahl"></span><span class="pfeil" aria-hidden="true">›</span></summary>
+          <summary><h2>Deine Erfolge</h2>${infoKnopf("erfolge")}<span class="monat-anzahl" id="erfolge-anzahl"></span><span class="pfeil" aria-hidden="true">›</span></summary>
           <div class="erfolge" id="erfolge"></div>
         </details>
       </section>
@@ -799,9 +799,9 @@ ANSICHTEN.crew = {
            <h3>Wochentage</h3><div id="p-wochentage"></div>
            <h3>Die Liste</h3><div id="p-liste"></div>
          </section>
-         <section class="karte"><h2>Urkunden & Erfolge</h2><div class="erfolge" id="p-erfolge"></div><div class="urkunden-reihe" id="p-urkunden"></div></section>
+         <section class="karte"><div class="zeile"><h2>Urkunden & Erfolge</h2>${infoKnopf("beides", "Erklärung")}</div><div class="erfolge" id="p-erfolge"></div><div class="urkunden-reihe" id="p-urkunden"></div></section>
          <button class="knopf zweit breit" id="b-schreiben">💬 Nachricht in den Chat</button>`
-      : `<section class="seiten-titel"><h1>Die Crew</h1><p class="leise">Wie läuft's bei den anderen? Zahlen bleiben geheim 🤫</p></section>
+      : `<section class="seiten-titel"><div class="zeile"><h1>Die Crew</h1>${infoKnopf("beides", "Abzeichen erklärt")}</div><p class="leise">Wie läuft's bei den anderen? Zahlen bleiben geheim 🤫</p></section>
          <section class="karten" id="karten"></section>`;
     if (S.detailUid) {
       const uid = S.detailUid;
@@ -912,11 +912,26 @@ function urkundeZeigen(u, vorschau = false) {
   $("#b-urk-bild", el).onclick = () => urkundeAlsBild(u, namen);
 }
 
-function urkundenErklaeren() {
-  dialog(`<h2>Die Urkunden 📜</h2>
-    <p class="leise">Werden automatisch nach jedem abgeschlossenen Monat und Jahr verliehen – mit Namen, aber ohne Zahlen.</p>
-    <ul class="erklaerung">${Object.values(L.URKUNDEN).map((d) => `<li><span class="um-emoji">${d.emoji}</span><div><b>${esc(d.titel)}</b><span>${esc(d.text)}</span></div></li>`).join("")}</ul>
-    <p class="leise klein-text">Spielregeln: Es müssen mindestens zwei Leute mitmachen und nicht alle gleich sein. Durchstarter/in und Absturz brauchen mindestens 2 Tage Unterschied zum Vormonat, das Uhrwerk höchstens 1 Tag. Ausreden-Künstler/in ab 3 verschiedenen Anlässen. Der Ehrlichkeits-Award zählt nur Tage, die noch am selben Tag eingetragen wurden.</p>`);
+/** ℹ️-Knopf: öffnet die Erklärung zu Erfolgen, Urkunden oder beidem */
+const infoKnopf = (art, text = "") => `<button type="button" class="info-knopf" data-info="${art}" aria-label="Erklärung anzeigen">ℹ️${text ? ` <span>${text}</span>` : ""}</button>`;
+document.addEventListener("click", (e) => {
+  const b = e.target.closest && e.target.closest(".info-knopf");
+  if (!b) return;
+  e.preventDefault(); e.stopPropagation();   // nicht gleichzeitig auf-/zuklappen oder die Person öffnen
+  erklaerung(b.dataset.info);
+}, true);
+
+function erklaerung(art = "beides") {
+  const liste = (eintraege) => `<ul class="erklaerung">${eintraege.map((d) => `<li><span class="um-emoji">${d.emoji}</span><div><b>${esc(d.titel)}</b><span>${esc(d.text)}</span></div></li>`).join("")}</ul>`;
+  const erfolge = `<h2>Erfolge 🏅</h2>
+    <p class="leise">Persönliche Abzeichen – jede/r kann sie sammeln, unabhängig von den anderen. Einmal erreicht, bleiben sie – außer man trägt nachträglich Tage in eine Pause ein.</p>
+    ${liste(L.ERFOLGE)}
+    <p class="leise klein-text">Pausen zählen erst, wenn der Tag vorbei ist (heute kann ja noch was kommen). „Saubere Woche“ heißt eine ganze Kalenderwoche Montag bis Sonntag, „Sofa-Wochenende“ Freitag bis Sonntag. Die anderen sehen deine Erfolge, aber keine Zahlen.</p>`;
+  const urkunden = `<h2>Urkunden 📜</h2>
+    <p class="leise">Werden automatisch nach jedem abgeschlossenen Monat und Jahr an die Besten der Crew verliehen – mit Namen, aber ohne Zahlen.</p>
+    ${liste(Object.values(L.URKUNDEN))}
+    <p class="leise klein-text">Spielregeln: Es müssen mindestens zwei Leute mitmachen und nicht alle gleich sein. Durchstarter/in und Absturz brauchen mindestens 2 Tage Unterschied zum Vormonat, das Uhrwerk höchstens 1 Tag. Ausreden-Künstler/in ab 3 verschiedenen Anlässen. Der Ehrlichkeits-Award zählt nur Tage, die noch am selben Tag eingetragen wurden. „Wer liegt gerade vorne?“ im Ranking ist nur ein Zwischenstand.</p>`;
+  dialog(art === "erfolge" ? erfolge : art === "urkunden" ? urkunden : erfolge + '<hr class="trennlinie">' + urkunden, "dialog-erklaerung");
 }
 
 async function urkundeAlsBild(u, namen) {
@@ -965,12 +980,12 @@ ANSICHTEN.ranking = {
         <p class="leise mitte-text" id="rang-stand"></p>
       </section>
       <section class="karte" id="vorschau-karte" hidden>
-        <h2>🔮 Wer liegt gerade vorne?</h2>
+        <div class="zeile"><h2>🔮 Wer liegt gerade vorne?</h2>${infoKnopf("urkunden")}</div>
         <p class="leise" id="vorschau-text"></p>
         <div class="urkunden-gitter" id="vorschau"></div>
       </section>
       <section class="karte">
-        <div class="zeile"><h2>Urkunden 📜</h2>
+        <div class="zeile"><h2>Urkunden 📜 ${infoKnopf("urkunden")}</h2>
           <div class="segmente mini" id="seg-urk"><button data-f="alle">Alle</button><button data-f="meine">Meine</button></div></div>
         <div class="urkunden-gitter" id="urkunden"></div>
         <button class="knopf zweit breit abstand-oben" id="b-urk-info">ℹ️ Was bedeuten die Urkunden?</button>
@@ -979,7 +994,7 @@ ANSICHTEN.ranking = {
     setz("seg-zeit", "z", "rangZeitraum");
     setz("seg-richtung", "r", "rangRichtung");
     setz("seg-urk", "f", "urkundenFilter");
-    $("#b-urk-info").onclick = urkundenErklaeren;
+    $("#b-urk-info").onclick = () => erklaerung("urkunden");
   },
 
   fuellen(animieren) {

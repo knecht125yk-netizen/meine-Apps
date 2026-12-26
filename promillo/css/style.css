@@ -409,3 +409,12 @@ details[open] .eintraege-innen { animation: reinrutschen .25s ease-out; }
 .kacheln { grid-template-columns: repeat(4, 1fr); }
 @media (max-width: 420px) { .kacheln { grid-template-columns: repeat(2, 1fr); } }
 .kachel-text { font-size: 1.5rem; }
+
+/* ℹ️-Erklärungsknöpfe */
+.info-knopf { display: inline-flex; align-items: center; gap: .3rem; flex: none; border: 1px solid var(--karte-rand); background: var(--karte);
+  border-radius: 999px; padding: .2rem .55rem; font-size: .9rem; cursor: pointer; color: var(--leise); font-weight: 700; vertical-align: middle; }
+.info-knopf span { font-size: .78rem; }
+.info-knopf:hover { background: var(--gold-hell); color: var(--text); }
+.seiten-titel .zeile { margin-bottom: 0; }
+.dialog-erklaerung h2 { margin-top: .2rem; }
+.trennlinie { border: 0; border-top: 1px solid var(--karte-rand); margin: 1.2rem 0; }
