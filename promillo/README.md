@@ -2,7 +2,7 @@
 
 Web-App (PWA) zum Eintragen alkoholreicher Tage, für eine kleine geschlossene Gruppe. Läuft auf iPhone, Android und PC im Browser und lässt sich wie eine App auf den Home-Bildschirm legen. Man braucht keinen App Store und es kostet nichts.
 
-- **Ich:** Tag eintragen (Datum, Anlass, Vorschläge aus früheren Anlässen), ändern, löschen. „Meine Tage“ ist nach Monaten gruppiert und lässt sich monatsweise auf- und zuklappen. Ein Bierglas füllt sich mit den Tagen der Woche. Dazu kommen die Diagramme wie in der Excel-Vorlage („Anzahl der Tage“ pro Monat in den Monatsfarben der Vorlage, Wochentage), Kennzahlen und persönliche Erfolge (z. B. „Eine Woche Pause“). Die genaue Liste sieht nur man selbst.
+- **Ich:** Tag eintragen (Datum, Anlass, Vorschläge aus früheren Anlässen), ändern, löschen. „Meine Tage“ ist nach Monaten gruppiert und lässt sich monatsweise auf- und zuklappen. Ein Bierglas füllt sich mit den Tagen der Woche. Dazu kommen die Diagramme wie in der Excel-Vorlage („Anzahl der Tage“ pro Monat in den Monatsfarben der Vorlage, Wochentage), Kennzahlen (Tage, Ø pro Woche und Ø pro Monat mit einer Nachkommastelle) und persönliche Erfolge (z. B. „Eine Woche Pause“). Über die Jahresleiste oben lassen sich alle Jahre anschauen. Die genaue Liste sieht nur man selbst.
 - **Crew:** Die anderen **verschwommen**: Man sieht die Form ihrer Diagramme, aber keine Zahlen und keine Liste. Dazu Platz im Ranking, Urkunden und Erfolge.
 - **Ranking:** Podest für diesen Monat, den letzten Monat und dieses Jahr, umschaltbar „wenigste“ oder „meiste Tage“. Es zeigt nur Plätze, keine Zahlen.
 - **Urkunden:** Sie werden nach jedem abgeschlossenen Monat und Jahr automatisch vergeben. Jede Urkunde lässt sich als Bild teilen.
@@ -25,10 +25,13 @@ Web-App (PWA) zum Eintragen alkoholreicher Tage, für eine kleine geschlossene G
 - **Anlass ist Pflicht:** Ohne Anlass lässt sich kein Tag speichern. Beim Import bekommen Tage ohne Anlass den Text „nicht angegeben“.
 - **Erfolge:** 3, 5, 7, 10 und 14 Tage Pause, eine ganze Woche Montag bis Sonntag ohne, ein Wochenende Freitag bis Sonntag ohne, ein Monat mit höchstens 4 Tagen.
 - **Chat:** Nachrichten an die Gruppe, Schnell-Emojis, ein roter Punkt bei neuen Nachrichten.
-- **Admin:** Anfragen freigeben oder ablehnen, Mitglieder sperren oder entfernen. Dort liegt auch der **Excel-Export**, nur für den Admin.
+- **Admin:** Anfragen freigeben oder ablehnen, Mitglieder sperren oder entfernen. Dort liegen auch der **Excel-Export** und der **Excel-Import für Mitglieder**. Außerdem kann der Admin bei einem Mitglied alle Tage eines Jahres löschen, etwa wenn ein Import danebenging.
 - **Excel:**
   - Der Export nutzt die Original-Vorlage `vorlage/alkoholreiche_Tage.xlsx` mit Formatierung, Monatsfarben, Formeln und Diagramm. Eine Person ergibt ein Blatt pro Jahr; „Alle“ ergibt ein Blatt pro Person.
-  - Importieren kann jede/r die eigene alte Excel-Liste.
+  - Importieren kann jede/r die eigene alte Excel-Liste, auch mit mehreren Jahren. Jedes Blatt wird gelesen, aus Spalte A das Datum und aus Spalte C der Anlass.
+  - Steht im Blattnamen oder in der Titelzeile ein Jahr (z. B. „2024“ oder „alkoholreiche Tage 2024“), gilt dieses Jahr. In Excel ohne Jahreszahl getippte Daten („6.1.“) haben nämlich das Jahr, in dem sie eingetippt wurden.
+  - Vor dem Speichern zeigt die App, wie viele Tage pro Jahr erkannt wurden.
+  - Ging ein Import daneben: Unter „Ich“ das Jahr wählen, auf „Alle Tage … löschen“ tippen und zur Bestätigung die Jahreszahl eintippen. Danach neu importieren.
 - Animationen: Konfetti beim Eintragen, wachsende Balken, ein Podest, glänzende Urkunden. Bei „Bewegung reduzieren“ im System sind sie aus.
 
 Adresse nach dem Veröffentlichen: `https://knecht125yk-netizen.github.io/meine-Apps/promillo/`
