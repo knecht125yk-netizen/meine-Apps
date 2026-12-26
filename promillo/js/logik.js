@@ -358,13 +358,13 @@
   }
 
   /** Text oder Zahl oder Date aus einer Excel-Zelle → "JJJJ-MM-TT" oder null */
-  function zelleZuIso(v) {
+  function zelleZuIso(v, date1904 = false) {
     if (v == null || v === "") return null;
     if (v instanceof Date && !isNaN(v)) {
       // Datumszellen kommen als Mitternacht (lokal oder UTC); +12 h landet in beiden Fällen auf dem richtigen Tag
       return isoDatum(new Date(v.getTime() + 12 * 3600000));
     }
-    if (typeof v === "number" && v > 20000 && v < 80000) return excelSerialZuIso(v);
+    if (typeof v === "number" && v > 20000 && v < 80000) return excelSerialZuIso(date1904 ? v + 1462 : v);
     const t = String(v).trim();
     let m = t.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})$/);
     if (m) {
@@ -394,11 +394,59 @@
     return { eintraege, uebersprungen };
   }
 
+  /** Jahreszahl in einem Blattnamen oder Titel („2024“, „alkoholreiche Tage 2024“) */
+  function jahrImText(t) {
+    const m = String(t == null ? "" : t).match(/(?:^|\D)((?:19|20)\d{2})(?!\d)/);
+    return m ? Number(m[1]) : null;
+  }
+
+  /**
+   * Mehrere Blätter importieren. Gehört ein Blatt erkennbar zu einem Jahr (Blattname oder Titelzeile wie
+   * „alkoholreiche Tage 2024“), zählt dieses Jahr: In Excel getippte Daten ohne Jahreszahl („6.1.“) bekommen
+   * nämlich das Jahr, in dem sie eingetippt wurden – so landen Tage sonst im falschen Jahr.
+   * blaetter: [{ name, zeilen }]; Ergebnis: { eintraege, uebersprungen, korrigiert, proJahr }
+   */
+  function importBlaetter(blaetter, optionen = {}) {
+    const tage = new Map();
+    let uebersprungen = 0, korrigiert = 0;
+    for (const b of blaetter) {
+      let jahr = jahrImText(b.name);
+      for (const zeile of b.zeilen || []) {
+        if (!zeile || zeile.length === 0) continue;
+        let iso = zelleZuIso(zeile[0], optionen.date1904);
+        if (!iso) {
+          // Titel-/Zwischenzeile mit Jahreszahl (nur Text in Spalte A) legt das Jahr für die folgenden Zeilen fest
+          if (typeof zeile[0] === "string" && jahrImText(zeile[0])) jahr = jahrImText(zeile[0]);
+          if (zeile[0] != null && zeile[0] !== "") uebersprungen++;
+          continue;
+        }
+        if (jahr && Number(iso.slice(0, 4)) !== jahr) {
+          const neu = `${jahr}${iso.slice(4)}`;
+          if (gueltigesIso(neu)) { iso = neu; korrigiert++; }
+        }
+        tage.set(iso, { datum: iso, anlass: anlassBereinigen(zeile[2]) });
+      }
+    }
+    const eintraege = [...tage.values()].sort((a, b) => (a.datum < b.datum ? -1 : 1));
+    const proJahr = {};
+    for (const e of eintraege) proJahr[e.datum.slice(0, 4)] = (proJahr[e.datum.slice(0, 4)] || 0) + 1;
+    return { eintraege, uebersprungen, korrigiert, proJahr };
+  }
+
+  /** Ø pro Woche und pro Monat: abgeschlossene Jahre wie in der Vorlage (÷ 52, ÷ 12), das laufende Jahr bezogen auf die bisherige Zeit */
+  function schnitte(eintraege, jahr, heuteIso) {
+    const st = statistik(eintraege, jahr, heuteIso);
+    const heuteJahr = jahrVon(heuteIso);
+    if (jahr !== heuteJahr) return { gesamt: st.gesamt, woche: st.gesamt / 52, monat: st.gesamt / 12 };
+    const tage = tagImJahr(heuteIso), tageJahr = tagImJahr(`${jahr}-12-31`);
+    return { gesamt: st.gesamt, woche: st.gesamt / (tage / 7), monat: st.gesamt / (tage / (tageJahr / 12)) };
+  }
+
   return {
     WOCHENTAGE, MONATE, ANLASS_MAX,
     isoDatum, gueltigesIso, parseIso, wochentag, deDatum, jahrVon, wochenStart, tagImJahr,
     jahre, imJahr, statistik, stand, anlassBereinigen, anlassVorschlaege,
-    excelSerial, excelSerialZuIso, blattName, zelleZuIso, importZeilen,
+    excelSerial, excelSerialZuIso, blattName, zelleZuIso, importZeilen, jahrImText, importBlaetter, schnitte,
     plusTage, monatName, vormonat, form, profilFormen, laengstePause, aktuellePause,
     ERFOLGE, erfolge, raenge, URKUNDEN, urkundeTitel, periodeName, auswertung,
   };

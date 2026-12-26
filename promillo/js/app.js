@@ -610,17 +610,19 @@ ANSICHTEN.liste = {
         </form>
       </section>
 
+      <section class="jahr-leiste" id="jahr-leiste" aria-label="Jahr wählen"></section>
+
       <section class="kacheln" id="kacheln"></section>
 
       <section class="karte">
-        <div class="zeile"><h2>Anzahl der Tage</h2><select id="jahr-wahl" aria-label="Jahr"></select></div>
+        <div class="zeile"><h2 id="d-titel">Anzahl der Tage</h2></div>
         <div id="d-monate"></div>
         <div class="zeile abstand"><h2>Wochentage</h2><span class="leise" id="d-gesamt"></span></div>
         <div id="d-wochentage"></div>
       </section>
 
       <section class="karte">
-        <div class="zeile"><h2>Meine Tage</h2><span class="leise">nur für dich sichtbar 🔒</span></div>
+        <div class="zeile"><h2 id="l-titel">Meine Tage</h2><span class="leise">nur für dich sichtbar 🔒</span></div>
         <div class="klapp-knoepfe"><button type="button" class="chip" id="b-alle-auf">Alle aufklappen</button><button type="button" class="chip" id="b-alle-zu">Alle zuklappen</button></div>
         <ul class="eintraege" id="meine-liste"></ul>
       </section>
@@ -635,6 +637,8 @@ ANSICHTEN.liste = {
       <section class="karte klein-karte">
         <div class="zeile"><span>📥 Alte Excel-Liste übernehmen?</span>
         <label class="knopf zweit klein">Excel importieren<input type="file" id="d-import" accept=".xlsx,.xls,.xlsm,.csv" hidden></label></div>
+        <div class="zeile"><span class="leise">Import danebengegangen?</span>
+        <button class="knopf zweit klein" id="b-jahr-loeschen"></button></div>
       </section>`;
     const f = $("#f-eintrag");
     const pruefen = () => {
@@ -667,11 +671,11 @@ ANSICHTEN.liste = {
       monatOeffnen("liste", datum);
       pruefen();
     };
-    $("#jahr-wahl").onchange = (e) => { S.jahr = Number(e.target.value); this.fuellen(true); };
+    $("#b-jahr-loeschen").onclick = () => jahrLoeschen(S.user.uid, S.jahr);
     const alleKlappen = (offen) => $$("#meine-liste details").forEach((d) => { d.open = offen; klappStand.set(d.dataset.klapp, offen); });
     $("#b-alle-auf").onclick = () => alleKlappen(true);
     $("#b-alle-zu").onclick = () => alleKlappen(false);
-    $("#d-import").onchange = (e) => { const d = e.target.files[0]; e.target.value = ""; if (d) importieren(d); };
+    $("#d-import").onchange = (e) => { const d = e.target.files[0]; e.target.value = ""; if (d) importieren(d, S.user.uid); };
   },
 
   fuellen(animieren) {
@@ -685,21 +689,33 @@ ANSICHTEN.liste = {
       : pause == null ? "✨ Noch nichts eingetragen" : pause === 1 ? "🌱 Seit gestern nix" : `🌱 Seit ${pause} Tagen nix`;
     $("#held-pause").className = "pille " + (st.heute ? "pille-gold" : "pille-gruen");
 
-    const jahrSt = L.statistik(meine, Number(h.slice(0, 4)), h);
-    $("#kacheln").innerHTML = `
-      <div class="kachel"><b data-zahl="${st.monat}">0</b><span>diesen Monat</span></div>
-      <div class="kachel"><b data-zahl="${st.jahr}">0</b><span>dieses Jahr</span></div>
-      <div class="kachel"><b data-zahl="${jahrSt.wochenschnittBisher}" data-stellen="1">0</b><span>Ø pro Woche</span></div>`;
+    // Jahresauswahl: alle Jahre mit Einträgen (und das laufende)
+    const jahreListe = L.jahre(meine, h).sort((a, b) => b - a);
+    if (!jahreListe.includes(S.jahr)) S.jahr = jahreListe[0];
+    $("#jahr-leiste").innerHTML = jahreListe.map((j) => `<button type="button" class="jahr-chip ${j === S.jahr ? "aktiv" : ""}" data-jahr="${j}">${j}</button>`).join("");
+    $$("#jahr-leiste button").forEach((b) => (b.onclick = () => { S.jahr = Number(b.dataset.jahr); inhalt.classList.remove("ruhig"); this.fuellen(true); }));
+    const laufend = S.jahr === Number(h.slice(0, 4));
+    const sn = L.schnitte(meine, S.jahr, h);
+    const js = L.statistik(meine, S.jahr, h);
+    const topMonat = js.gesamt ? js.proMonat.indexOf(Math.max(...js.proMonat)) : -1;
+    $("#kacheln").innerHTML = (laufend
+      ? `<div class="kachel"><b data-zahl="${st.monat}">0</b><span>diesen Monat</span></div>`
+      : `<div class="kachel"><b class="kachel-text">${topMonat >= 0 ? L.MONATE[topMonat].slice(0, 3) : "–"}</b><span>stärkster Monat</span></div>`) + `
+      <div class="kachel"><b data-zahl="${sn.gesamt}">0</b><span>Tage ${S.jahr}</span></div>
+      <div class="kachel"><b data-zahl="${sn.woche}" data-stellen="1">0</b><span>Ø pro Woche</span></div>
+      <div class="kachel"><b data-zahl="${sn.monat}" data-stellen="1">0</b><span>Ø pro Monat</span></div>`;
+    $("#d-titel").textContent = `Anzahl der Tage ${S.jahr}`;
+    $("#l-titel").textContent = `Meine Tage ${S.jahr}`;
+    $("#b-jahr-loeschen").textContent = `🗑️ Alle Tage ${S.jahr} löschen`;
+    $("#b-jahr-loeschen").hidden = !js.gesamt;
 
     const vorschlaege = L.anlassVorschlaege(meine, 8);
     $("#anlass-chips").innerHTML = vorschlaege.map((a) => `<button type="button" class="chip">${esc(a)}</button>`).join("");
     $$("#anlass-chips .chip").forEach((c) => (c.onclick = () => { $("#f-eintrag").anlass.value = c.textContent; }));
 
-    jahrOptionen($("#jahr-wahl"), meine, S.jahr);
-    const js = L.statistik(meine, S.jahr, h);
     $("#d-monate").innerHTML = monatsDiagramm(js.proMonat);
     $("#d-wochentage").innerHTML = wochentagDiagramm(js.proWochentag);
-    $("#d-gesamt").textContent = `${js.gesamt} Tage · Ø ${komma(js.wochenschnittJahr, 2)}/Woche (÷ 52)`;
+    $("#d-gesamt").textContent = `${js.gesamt} Tage · Ø ${komma(sn.woche)}/Woche · Ø ${komma(sn.monat)}/Monat`;
 
     const meineErfolge = new Set(L.erfolge(meine, h));
     $("#erfolge-anzahl").textContent = `${meineErfolge.size} / ${L.ERFOLGE.length}`;
@@ -809,7 +825,8 @@ ANSICHTEN.crew = {
       jahrOptionen($("#jahr-wahl"), [], S.jahr, jahre);
       if (ich) {
         const st = L.statistik(S.meine, S.jahr, heute());
-        $("#p-hinweis").textContent = `🔓 Das bist du – du siehst deine echten Zahlen: ${st.gesamt} Tage, Ø ${komma(st.wochenschnittJahr, 2)} pro Woche. Die anderen sehen bei dir nur die Form.`;
+        const sn = L.schnitte(S.meine, S.jahr, heute());
+        $("#p-hinweis").textContent = `🔓 Das bist du – du siehst deine echten Zahlen: ${st.gesamt} Tage, Ø ${komma(sn.woche)} pro Woche, Ø ${komma(sn.monat)} pro Monat. Die anderen sehen bei dir nur die Form.`;
         $("#p-monate").innerHTML = monatsDiagramm(st.proMonat);
         $("#p-wochentage").innerHTML = wochentagDiagramm(st.proWochentag);
         $("#p-liste").innerHTML = `<ul class="eintraege">${eintragsListe(L.imJahr(S.meine, S.jahr), false, "crew")}</ul>`;
@@ -1057,28 +1074,36 @@ async function exportieren(blaetter, dateiname) {
 }
 const dateiTeil = (s) => String(s).replace(/[^\wäöüÄÖÜß-]+/g, "_");
 
-async function importieren(datei) {
+/** Einträge einer Person (eigene oder – als Admin – die eines Mitglieds) */
+const eintraegeVon = (uid) => (uid === S.user.uid ? S.meine : S.alle.get(uid) || []);
+
+async function importieren(datei, uid) {
+  const fuerMich = uid === S.user.uid;
+  if (!fuerMich && !istAdmin()) return;
   let X;
   try { X = await xlsx(); } catch { return toast("Excel-Funktion konnte nicht geladen werden (Internet?).", true); }
-  let zeilen = [];
+  let blaetter = [], date1904 = false;
   try {
     const wb = X.read(await datei.arrayBuffer(), { type: "array" });
-    for (const n of wb.SheetNames) zeilen = zeilen.concat(X.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null }));
+    date1904 = !!(wb.Workbook && wb.Workbook.WBProps && wb.Workbook.WBProps.date1904);
+    blaetter = wb.SheetNames.map((n) => ({ name: n, zeilen: X.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null }) }));
   } catch { return toast("Die Datei konnte nicht gelesen werden.", true); }
-  const { eintraege } = L.importZeilen(zeilen);
+  const { eintraege, korrigiert, proJahr } = L.importBlaetter(blaetter, { date1904 });
   const ohne = eintraege.filter((e) => !e.anlass);
   for (const e of ohne) { e.anlass = "nicht angegeben"; e.ohneAnlass = true; }
   if (!eintraege.length) return toast("Keine Tage gefunden. Erwartet: Datum in Spalte A, Anlass in Spalte C.", true);
-  const vorhanden = new Set(S.meine.map((e) => e.datum));
+  const vorhanden = new Set(eintraegeVon(uid).map((e) => e.datum));
   const doppelt = eintraege.filter((e) => vorhanden.has(e.datum)).length;
-  if (!confirm(`${eintraege.length} Tage (${L.deDatum(eintraege[0].datum)} bis ${L.deDatum(eintraege[eintraege.length - 1].datum)}) in deine Liste übernehmen?` +
+  const jahre = Object.keys(proJahr).sort().map((j) => `  ${j}: ${proJahr[j]} Tage`).join("\n");
+  if (!confirm(`${eintraege.length} Tage in ${fuerMich ? "deine Liste" : `die Liste von ${nameVon(uid)}`} übernehmen?\n\n${jahre}` +
+    (korrigiert ? `\n\n${korrigiert} Tage hatten in Excel ein anderes Jahr gespeichert als ihr Blatt (z. B. „6.1.“ ohne Jahreszahl getippt) – sie kommen ins Jahr des Blatts.` : "") +
     (doppelt ? `\n${doppelt} davon sind schon eingetragen und bekommen den Anlass aus der Datei.` : "") +
     (ohne.length ? `\n${ohne.length} Tage haben keinen Anlass – dort steht dann „nicht angegeben“.` : ""))) return;
   try {
     for (let i = 0; i < eintraege.length; i += 400) {
       const batch = F.writeBatch(db);
       for (const e of eintraege.slice(i, i + 400)) {
-        const ref = F.doc(db, "users", S.user.uid, "eintraege", e.datum);
+        const ref = F.doc(db, "users", uid, "eintraege", e.datum);
         if (vorhanden.has(e.datum) && e.ohneAnlass) continue;
         if (vorhanden.has(e.datum)) batch.update(ref, { anlass: e.anlass, geaendert: F.serverTimestamp() });
         else batch.set(ref, { datum: e.datum, anlass: e.anlass, geaendert: F.serverTimestamp(), erstellt: F.serverTimestamp() });
@@ -1086,6 +1111,26 @@ async function importieren(datei) {
       await batch.commit();
     }
     toast(`${eintraege.length} Tage importiert 📥`); konfetti(["📥", "📊", "✨"], 18);
+  } catch (e) { toast(fehlerText(e), true); }
+}
+
+/** Alle Tage eines Jahres löschen (z. B. nach einem verunglückten Import) – mit Sicherheitsabfrage */
+async function jahrLoeschen(uid, jahr) {
+  const fuerMich = uid === S.user.uid;
+  if (!fuerMich && !istAdmin()) return;
+  const tage = L.imJahr(eintraegeVon(uid), Number(jahr));
+  if (!tage.length) return toast(`Keine Tage in ${jahr}.`);
+  const antwort = prompt(`Wirklich alle ${tage.length} Tage aus ${jahr} ${fuerMich ? "aus deiner Liste" : `von ${nameVon(uid)}`} löschen?\n` +
+    `Das lässt sich nicht rückgängig machen. Zur Bestätigung die Jahreszahl ${jahr} eintippen:`);
+  if (antwort == null) return;
+  if (antwort.trim() !== String(jahr)) return toast("Nicht gelöscht – die Jahreszahl stimmte nicht.", true);
+  try {
+    for (let i = 0; i < tage.length; i += 400) {
+      const batch = F.writeBatch(db);
+      for (const e of tage.slice(i, i + 400)) batch.delete(F.doc(db, "users", uid, "eintraege", e.datum));
+      await batch.commit();
+    }
+    toast(`${tage.length} Tage aus ${jahr} gelöscht 🗑️`);
   } catch (e) { toast(fehlerText(e), true); }
 }
 
@@ -1175,6 +1220,19 @@ ANSICHTEN.admin = {
         </div>
         <p class="leise klein-text">Alle: ein Blatt pro Person für das gewählte Jahr.</p>
       </section>
+      <section class="karte">
+        <h2>📥 Excel-Import für Mitglieder</h2>
+        <p class="leise">Spielt eine Excel-Liste in die Liste der gewählten Person ein – wie der Import unter „Ich“.</p>
+        <div class="export-reihe">
+          <select id="im-person" aria-label="Person"></select>
+          <label class="knopf">Excel wählen<input type="file" id="im-datei" accept=".xlsx,.xls,.xlsm,.csv" hidden></label>
+        </div>
+        <div class="export-reihe abstand-oben">
+          <select id="im-jahr" aria-label="Jahr"></select>
+          <button class="knopf gefahr klein" id="b-im-loeschen">Jahr löschen</button>
+        </div>
+        <p class="leise klein-text">Ging ein Import daneben: alle Tage der Person aus dem gewählten Jahr löschen und neu importieren.</p>
+      </section>
       <section class="karte"><h2>🏆 Ranking & Urkunden</h2>
         <p class="leise">Wird automatisch berechnet, solange du die App offen hast. Die anderen sehen nur Plätze und Urkunden, keine Zahlen.</p>
         <button class="knopf zweit" id="b-auswerten">Jetzt neu berechnen</button></section>
@@ -1194,6 +1252,9 @@ ANSICHTEN.admin = {
       exportieren(js.map((j) => ({ name: String(j), titel: `alkoholreiche Tage ${j}`, jahr: j, eintraege: liste })),
         `alkoholreiche_Tage_${dateiTeil(nameVon(uid))}.xlsx`);
     };
+    $("#im-datei").onchange = (e) => { const d = e.target.files[0]; e.target.value = ""; if (d) importieren(d, $("#im-person").value); };
+    $("#im-person").onchange = () => this.fuellen();
+    $("#b-im-loeschen").onclick = () => { if ($("#im-jahr").value) jahrLoeschen($("#im-person").value, Number($("#im-jahr").value)); };
     $("#b-ex-alle").onclick = () => {
       const j = Number($("#ex-jahr").value);
       exportieren(mitglieder().map((m) => ({ name: m.name, titel: `alkoholreiche Tage ${j} – ${m.name}`, jahr: j, eintraege: S.alle.get(m.uid) || [] })),
@@ -1246,6 +1307,13 @@ ANSICHTEN.admin = {
     const sp = $("#ex-person"), alt = sp.value;
     sp.innerHTML = mitgl.map((m) => `<option value="${m.uid}">${esc(emojiVon(m.uid) + " " + m.name)}</option>`).join("");
     if (alt && mitgl.some((m) => m.uid === alt)) sp.value = alt;
+    const ip = $("#im-person"), altIp = ip.value;
+    ip.innerHTML = mitgl.map((m) => `<option value="${m.uid}">${esc(emojiVon(m.uid) + " " + m.name)}</option>`).join("");
+    if (altIp && mitgl.some((m) => m.uid === altIp)) ip.value = altIp;
+    const ij = $("#im-jahr"), altIj = ij.value;
+    const ijJahre = L.jahre(eintraegeVon(ip.value), heute()).filter((j) => L.imJahr(eintraegeVon(ip.value), j).length).sort((a, b) => b - a);
+    ij.innerHTML = ijJahre.length ? ijJahre.map((j) => `<option>${j}</option>`).join("") : `<option value="">keine Tage</option>`;
+    if (altIj && ijJahre.includes(Number(altIj))) ij.value = altIj;
     const sj = $("#ex-jahr"), altJ = sj.value;
     const alleTage = [...S.alle.values()].flat();
     jahrOptionen(sj, alleTage, altJ ? Number(altJ) : new Date().getFullYear());

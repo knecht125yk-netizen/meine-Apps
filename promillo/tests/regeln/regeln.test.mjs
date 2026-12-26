@@ -93,7 +93,9 @@ test("Mitglieder sehen alle Benutzer, schreiben nur in die eigene Liste", async 
   await assertSucceeds(getDocs(collection(db("admin"), "users")));
   await assertSucceeds(getDocs(collection(db("max"), "users")));
   await assertSucceeds(setDoc(doc(db("max"), "users/max/eintraege/2026-12-23"), eintrag("2026-12-23", "Weihnachtsfeier")));
-  await assertFails(setDoc(doc(db("admin"), "users/max/eintraege/2026-12-24"), eintrag("2026-12-24")));
+  await assertSucceeds(setDoc(doc(db("admin"), "users/max/eintraege/2026-12-24"), eintrag("2026-12-24")));   // Admin-Import
+  await assertFails(setDoc(doc(db("max"), "users/admin/eintraege/2026-12-24"), eintrag("2026-12-24")));
+  await assertFails(setDoc(doc(db("neu"), "users/max/eintraege/2026-12-22"), eintrag("2026-12-22")));
   await assertFails(setDoc(doc(db("max"), "users/max/eintraege/2026-12-24"), eintrag("2026-12-25")));   // Datum ≠ Dokument
   await assertFails(setDoc(doc(db("max"), "users/max/eintraege/heute"), eintrag("heute")));
   await assertFails(setDoc(doc(db("max"), "users/max/eintraege/2026-12-24"), eintrag("2026-12-24", "x".repeat(201))));

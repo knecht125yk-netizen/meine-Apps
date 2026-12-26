@@ -188,3 +188,37 @@ test("Urkunden: Ausreden, Uhrwerk, Ehrlichkeit", () => {
   assert.deepEqual(von("ehrlich"), ["a"]);    // a 2/3, b 1/3
   for (const id of Object.keys(L.URKUNDEN)) assert.ok(L.urkundeTitel({ id, art: "monat" }).endsWith("des Monats"));
 });
+
+test("Import mehrerer Blätter: Jahr des Blatts gewinnt", () => {
+  const ser = (iso) => L.excelSerial(iso);
+  const r = L.importBlaetter([
+    // Blatt „2024“, aber in Excel 2025 eingetippt ohne Jahreszahl → Excel hat 2025 gespeichert
+    { name: "2024", zeilen: [["alkoholreiche Tage 2024"], ["Datum", "Wochentag", "Anlass"], [ser("2025-01-06"), "", "Dreikönig"], [ser("2025-12-31"), "", "Silvester"]] },
+    // Blatt ohne Jahr im Namen, aber mit Titel
+    { name: "Tabelle2", zeilen: [["alkoholreiche Tage 2023"], [ser("2024-05-01"), "", "Maifeiertag"], [ser("2024-02-29"), "", "Schalttag"]] },
+    // korrektes Blatt bleibt unverändert
+    { name: "2026", zeilen: [["alkoholreiche Tage 2026"], [ser("2026-03-07"), "", "Party"]] },
+    // ein Blatt mit mehreren Jahren untereinander
+    { name: "Alles", zeilen: [["2021"], ["01.02.2021", "", "a"], ["Jahr 2022"], ["01.02.2021", "", "b"]] },
+    // ohne Jahresangabe: Datum wie gespeichert
+    { name: "Sonstiges", zeilen: [[ser("2020-08-08"), "", "x"]] },
+  ]);
+  const d = r.eintraege.map((e) => e.datum + " " + e.anlass);
+  assert.deepEqual(d, ["2020-08-08 x", "2021-02-01 a", "2022-02-01 b", "2023-05-01 Maifeiertag", "2024-01-06 Dreikönig", "2024-02-29 Schalttag",
+    "2024-12-31 Silvester", "2026-03-07 Party"].sort());
+  assert.equal(r.korrigiert, 4);   // 2× 2025→2024, 1× 2024→2023, 1× 2021→2022 (Schalttag 2024 → 2023 ungültig, bleibt)
+  assert.deepEqual(r.proJahr, { 2020: 1, 2021: 1, 2022: 1, 2023: 1, 2024: 3, 2026: 1 });
+  assert.equal(L.jahrImText("alkoholreiche Tage 2024 – Anna"), 2024);
+  assert.equal(L.jahrImText("Feier 12345"), null);
+  // 1904-Datumssystem (ältere Mac-Excel)
+  assert.equal(L.zelleZuIso(ser("2024-03-01") - 1462, true), "2024-03-01");
+});
+
+test("Durchschnitt pro Woche und Monat", () => {
+  const tage = ["2025-01-01", "2025-02-01", "2025-03-01", "2025-04-01", "2025-05-01", "2025-06-01"].map((d) => E(d));
+  const a = L.schnitte(tage, 2025, "2026-12-26");
+  assert.equal(a.gesamt, 6); assert.equal(a.woche, 6 / 52); assert.equal(a.monat, 0.5);
+  const b = L.schnitte([E("2026-01-10"), E("2026-01-20")], 2026, "2026-01-31");   // nach 31 Tagen
+  assert.ok(Math.abs(b.woche - 2 / (31 / 7)) < 1e-9);
+  assert.ok(Math.abs(b.monat - 2 / (31 / (365 / 12))) < 1e-9);
+});

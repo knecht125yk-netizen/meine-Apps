@@ -400,3 +400,12 @@ details[open] .eintraege-innen { animation: reinrutschen .25s ease-out; }
 .dialog-emoji h3 { margin: 1rem 0 .2rem; }
 .dialog-emoji .emoji-gitter { grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); margin-top: .3rem; }
 .dialog-emoji .emoji-gitter button { font-size: 1.5rem; }
+
+/* Jahresauswahl unter „Ich“ */
+.jahr-leiste { display: flex; gap: .4rem; overflow-x: auto; padding: .1rem .1rem .6rem; scrollbar-width: none; }
+.jahr-leiste::-webkit-scrollbar { display: none; }
+.jahr-chip { flex: none; border: 1px solid var(--karte-rand); background: var(--karte); border-radius: 999px; padding: .4rem 1rem; font-weight: 800; cursor: pointer; color: var(--leise); }
+.jahr-chip.aktiv { background: var(--gold); border-color: var(--gold); color: #4a3000; }
+.kacheln { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 420px) { .kacheln { grid-template-columns: repeat(2, 1fr); } }
+.kachel-text { font-size: 1.5rem; }

@@ -7,7 +7,7 @@ rules_version = '2';
 //   über die App nicht mehr ändern (nur in der Firebase-Konsole).
 // - Neue Benutzer legen sich mit Status „angefragt“ an und sehen nichts von den anderen.
 // - Nur der Admin kann Benutzer freigeben oder sperren.
-// - Die eigene Liste sieht nur man selbst (und der Admin, z. B. für den Excel-Export).
+// - Die eigene Liste sieht nur man selbst (und der Admin, z. B. für Excel-Export und -Import).
 // - Die anderen sehen nur „verschwommene“ Formen (profile/…) sowie Plätze und Urkunden (config/auswertung).
 service cloud.firestore {
   match /databases/{db}/documents {
@@ -64,8 +64,9 @@ service cloud.firestore {
       match /eintraege/{tag} {
         // Genaue Einträge: nur die Person selbst und der Admin
         allow read: if (istMitglied() && request.auth.uid == uid) || istAdmin();
+        // Schreiben: die Person selbst – oder der Admin (z. B. Excel-Import für ein Mitglied)
         function eintragOk() {
-          return istMitglied() && request.auth.uid == uid
+          return ((istMitglied() && request.auth.uid == uid) || istAdmin())
             && tag.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
             && request.resource.data.keys().hasOnly(['datum', 'anlass', 'geaendert', 'erstellt'])
             && request.resource.data.datum == tag
