@@ -612,6 +612,8 @@ ANSICHTEN.liste = {
 
       <section class="jahr-leiste" id="jahr-leiste" aria-label="Jahr wählen"></section>
 
+      <section class="jahres-zahl" id="jahres-zahl"></section>
+
       <section class="kacheln" id="kacheln"></section>
 
       <section class="karte">
@@ -701,9 +703,18 @@ ANSICHTEN.liste = {
     $("#kacheln").innerHTML = (laufend
       ? `<div class="kachel"><b data-zahl="${st.monat}">0</b><span>diesen Monat</span></div>`
       : `<div class="kachel"><b class="kachel-text">${topMonat >= 0 ? L.MONATE[topMonat].slice(0, 3) : "–"}</b><span>stärkster Monat</span></div>`) + `
-      <div class="kachel"><b data-zahl="${sn.gesamt}">0</b><span>Tage ${S.jahr}</span></div>
       <div class="kachel"><b data-zahl="${sn.woche}" data-stellen="1">0</b><span>Ø pro Woche</span></div>
       <div class="kachel"><b data-zahl="${sn.monat}" data-stellen="1">0</b><span>Ø pro Monat</span></div>`;
+    const vorjahr = L.imJahr(meine, S.jahr - 1).length;
+    let vergleich = "";
+    if (vorjahr) {
+      const diff = sn.gesamt - vorjahr;
+      vergleich = diff === 0 ? `genauso viele wie ${S.jahr - 1}` : `${Math.abs(diff)} ${diff > 0 ? "mehr" : "weniger"} als ${S.jahr - 1} (${vorjahr})`;
+      if (laufend) vergleich += " – bis jetzt";
+    }
+    $("#jahres-zahl").innerHTML = `<div class="jz-label">${laufend ? "Tage bisher in" : "Tage in"} ${S.jahr}</div>
+      <b class="jz-zahl" data-zahl="${sn.gesamt}">0</b>
+      ${vergleich ? `<div class="jz-vergleich ${sn.gesamt - vorjahr > 0 ? "mehr" : sn.gesamt - vorjahr < 0 ? "weniger" : ""}">${sn.gesamt - vorjahr > 0 ? "▲" : sn.gesamt - vorjahr < 0 ? "▼" : "＝"} ${vergleich}</div>` : ""}`;
     $("#d-titel").textContent = `Anzahl der Tage ${S.jahr}`;
     $("#l-titel").textContent = `Meine Tage ${S.jahr}`;
     $("#b-jahr-loeschen").textContent = `🗑️ Alle Tage ${S.jahr} löschen`;
