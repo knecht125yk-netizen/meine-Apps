@@ -624,7 +624,7 @@ ANSICHTEN.liste = {
       </section>
 
       <section class="karte">
-        <div class="zeile"><h2 id="l-titel">Meine Tage</h2><span class="leise">nur für dich sichtbar 🔒</span></div>
+        <div class="zeile"><h2 id="l-titel">Meine Tage</h2><span class="leise" id="l-sicht">nur für dich sichtbar 🔒</span></div>
         <div class="klapp-knoepfe"><button type="button" class="chip" id="b-alle-auf">Alle aufklappen</button><button type="button" class="chip" id="b-alle-zu">Alle zuklappen</button></div>
         <ul class="eintraege" id="meine-liste"></ul>
       </section>
@@ -717,6 +717,7 @@ ANSICHTEN.liste = {
       ${vergleich ? `<div class="jz-vergleich ${sn.gesamt - vorjahr > 0 ? "mehr" : sn.gesamt - vorjahr < 0 ? "weniger" : ""}">${sn.gesamt - vorjahr > 0 ? "▲" : sn.gesamt - vorjahr < 0 ? "▼" : "＝"} ${vergleich}</div>` : ""}`;
     $("#d-titel").textContent = `Anzahl der Tage ${S.jahr}`;
     $("#l-titel").textContent = `Meine Tage ${S.jahr}`;
+    $("#l-sicht").textContent = laufend ? "nur für dich sichtbar 🔒 (bis 1. Januar)" : "für die Crew sichtbar 📖";
     $("#b-jahr-loeschen").textContent = `🗑️ Alle Tage ${S.jahr} löschen`;
     $("#b-jahr-loeschen").hidden = !js.gesamt;
 
@@ -799,6 +800,23 @@ function rangVon(uid, zeitraum = "monat") {
 const medaille = (platz) => ["🥇", "🥈", "🥉"][platz - 1] || `#${platz}`;
 const urkundenVon = (uid) => ((S.auswertung && S.auswertung.urkunden) || []).filter((u) => u.uids.includes(uid));
 
+/** Abgeschlossene Jahre der anderen (ab 1. Januar für die Crew offen): uid → { stand, eintraege } */
+const offeneJahre = new Map();
+const jahrJetztZahl = () => Number(heute().slice(0, 4));
+function offeneJahreLaden(uid) {
+  const jetzt = jahrJetztZahl();
+  const alt = offeneJahre.get(uid);
+  if (alt && alt.jahr === jetzt && (alt.status === "laedt" || Date.now() - alt.zeit < 5 * 60e3)) return;
+  offeneJahre.set(uid, { jahr: jetzt, status: "laedt", zeit: Date.now(), eintraege: alt ? alt.eintraege : [] });
+  F.getDocs(F.query(F.collection(db, "users", uid, "eintraege"), F.where("datum", "<", `${jetzt}-01-01`)))
+    .then((snap) => {
+      const eintraege = snap.docs.map((d) => ({ datum: d.data().datum, anlass: d.data().anlass }));
+      offeneJahre.set(uid, { jahr: jetzt, status: "ok", zeit: Date.now(), eintraege });
+    })
+    .catch(() => offeneJahre.set(uid, { jahr: jetzt, status: "fehler", zeit: Date.now(), eintraege: [] }))
+    .then(() => { if (S.tab === "crew" && S.detailUid === uid) ANSICHTEN.crew.fuellen(); });
+}
+
 ANSICHTEN.crew = {
   aufbauen() {
     inhalt.innerHTML = S.detailUid
@@ -812,7 +830,7 @@ ANSICHTEN.crew = {
          </section>
          <section class="karte"><div class="zeile"><h2>Urkunden & Erfolge</h2>${infoKnopf("beides", "Erklärung")}</div><div class="erfolge" id="p-erfolge"></div><div class="urkunden-reihe" id="p-urkunden"></div></section>
          <button class="knopf zweit breit" id="b-schreiben">💬 Nachricht in den Chat</button>`
-      : `<section class="seiten-titel"><div class="zeile"><h1>Die Crew</h1>${infoKnopf("beides", "Abzeichen erklärt")}</div><p class="leise">Wie läuft's bei den anderen? Zahlen bleiben geheim 🤫</p></section>
+      : `<section class="seiten-titel"><div class="zeile"><h1>Die Crew</h1>${infoKnopf("beides", "Abzeichen erklärt")}</div><p class="leise">Wie läuft's bei den anderen? Das laufende Jahr bleibt geheim 🤫 – abgeschlossene Jahre sind offen 📖</p></section>
          <section class="karten" id="karten"></section>`;
     if (S.detailUid) {
       const uid = S.detailUid;
@@ -827,7 +845,12 @@ ANSICHTEN.crew = {
     if (S.detailUid) {
       const uid = S.detailUid, p = S.profile.get(uid) || { jahre: {}, erfolge: [] };
       const ich = uid === S.user.uid;
-      const jahre = ich ? L.jahre(S.meine, heute()).map(String) : Object.keys(p.jahre || {});
+      const jetzt = jahrJetztZahl();
+      // Echte Einträge der anderen: Admin hat alles, sonst die offenen (abgeschlossenen) Jahre
+      const offen = ich ? null : istAdmin() ? { status: "ok", eintraege: S.alle.get(uid) || [] } : (offeneJahreLaden(uid), offeneJahre.get(uid));
+      const echte = offen ? offen.eintraege.filter((e) => L.jahrVon(e.datum) < jetzt) : [];
+      const jahre = ich ? L.jahre(S.meine, heute()).map(String)
+        : [...new Set([...Object.keys(p.jahre || {}), ...echte.map((e) => String(L.jahrVon(e.datum))), String(jetzt)])];
       if (!jahre.includes(String(S.jahr))) S.jahr = Number(jahre.sort().pop() || jahrJetzt);
       $("#p-emoji").textContent = emojiVon(uid);
       $("#p-name").textContent = nameVon(uid) + (ich ? " (du)" : "");
@@ -835,15 +858,30 @@ ANSICHTEN.crew = {
       $("#p-rang").textContent = r ? `${medaille(r.platz)} Platz ${r.platz} bei „wenigste Tage“ im ${L.monatName(r.periode)}` : "Noch kein Ranking";
       jahrOptionen($("#jahr-wahl"), [], S.jahr, jahre);
       if (ich) {
+        $("#p-hinweis").classList.remove("offen");
         const st = L.statistik(S.meine, S.jahr, heute());
         const sn = L.schnitte(S.meine, S.jahr, heute());
-        $("#p-hinweis").textContent = `🔓 Das bist du – du siehst deine echten Zahlen: ${st.gesamt} Tage, Ø ${komma(sn.woche)} pro Woche, Ø ${komma(sn.monat)} pro Monat. Die anderen sehen bei dir nur die Form.`;
+        $("#p-hinweis").textContent = `🔓 Das bist du – du siehst deine echten Zahlen: ${st.gesamt} Tage, Ø ${komma(sn.woche)} pro Woche, Ø ${komma(sn.monat)} pro Monat. ${S.jahr < jetzt ? " Dieses Jahr ist abgeschlossen und für die Crew offen." : " Die anderen sehen bei dir nur die Form – bis zum 1. Januar."}`;
         $("#p-monate").innerHTML = monatsDiagramm(st.proMonat);
         $("#p-wochentage").innerHTML = wochentagDiagramm(st.proWochentag);
         $("#p-liste").innerHTML = `<ul class="eintraege">${eintragsListe(L.imJahr(S.meine, S.jahr), false, "crew")}</ul>`;
+      } else if (S.jahr < jetzt && offen && (offen.status === "ok" || echte.length)) {
+        const st = L.statistik(echte, S.jahr, heute());
+        const sn = L.schnitte(echte, S.jahr, heute());
+        $("#p-hinweis").textContent = `📖 ${S.jahr} ist abgeschlossen – seit dem 1. Januar für die ganze Crew offen: ${st.gesamt} Tage, Ø ${komma(sn.woche)} pro Woche, Ø ${komma(sn.monat)} pro Monat.`;
+        $("#p-hinweis").classList.add("offen");
+        $("#p-monate").innerHTML = monatsDiagramm(st.proMonat);
+        $("#p-wochentage").innerHTML = wochentagDiagramm(st.proWochentag);
+        $("#p-liste").innerHTML = st.gesamt ? `<ul class="eintraege">${eintragsListe(L.imJahr(echte, S.jahr), false, "crew")}</ul>` : `<p class="leer">Keine Tage in ${S.jahr}.</p>`;
+      } else if (S.jahr < jetzt && offen && offen.status === "laedt") {
+        $("#p-hinweis").textContent = `📖 ${S.jahr} ist abgeschlossen – die Liste wird geladen …`;
+        $("#p-monate").innerHTML = ""; $("#p-wochentage").innerHTML = ""; $("#p-liste").innerHTML = "";
       } else {
+        $("#p-hinweis").classList.remove("offen");
         const form = (p.jahre || {})[String(S.jahr)] || { m: new Array(12).fill(0), w: new Array(7).fill(0) };
-        $("#p-hinweis").textContent = "🔒 Genaue Zahlen sind privat – du siehst nur die Form.";
+        $("#p-hinweis").textContent = S.jahr >= jetzt
+          ? `🔒 ${S.jahr} läuft noch – du siehst nur die Form. Am 1. Januar ${S.jahr + 1} wird die Liste für die Crew offen.`
+          : "🔒 Die Liste konnte nicht geladen werden – du siehst nur die Form.";
         $("#p-monate").innerHTML = monatsDiagramm(form.m, true);
         $("#p-wochentage").innerHTML = wochentagDiagramm(form.w, true);
         $("#p-liste").innerHTML = `<div class="nebel-liste">${Array.from({ length: 6 }, (_, i) => `<div class="nebel-zeile" style="--b:${40 + ((i * 37) % 50)}%"></div>`).join("")}<span>🙈 streng geheim</span></div>`;

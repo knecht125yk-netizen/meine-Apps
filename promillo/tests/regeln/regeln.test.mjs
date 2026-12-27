@@ -2,7 +2,7 @@
 import test, { before, after, beforeEach } from "node:test";
 import { readFileSync } from "node:fs";
 import { initializeTestEnvironment, assertFails, assertSucceeds } from "@firebase/rules-unit-testing";
-import { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, serverTimestamp, Timestamp } from "firebase/firestore";
+import { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, query, where, serverTimestamp, Timestamp } from "firebase/firestore";
 
 let env;
 const db = (uid) => (uid ? env.authenticatedContext(uid).firestore() : env.unauthenticatedContext().firestore());
@@ -30,6 +30,8 @@ beforeEach(async () => {
     await setDoc(doc(d, "users/neu"), { name: "Neu", status: "angefragt", angelegt: t });
     await setDoc(doc(d, "users/bad"), { name: "Bad", status: "gesperrt", angelegt: t });
     await setDoc(doc(d, "users/max/eintraege/2026-12-20"), { datum: "2026-12-20", anlass: "Feier", geaendert: t });
+    await setDoc(doc(d, "users/admin/eintraege/2026-12-20"), { datum: "2026-12-20", anlass: "Feier", geaendert: t });
+    await setDoc(doc(d, "users/admin/eintraege/2019-05-01"), { datum: "2019-05-01", anlass: "Maifest", geaendert: t });
     await setDoc(doc(d, "nachrichten/n1"), { von: "max", name: "Max", text: "Hallo", zeit: t });
   });
 });
@@ -87,6 +89,17 @@ test("Genaue Einträge sieht nur die Person selbst und der Admin", async () => {
   await assertSucceeds(getDocs(collection(db("admin"), "users/max/eintraege")));
   await assertFails(getDocs(collection(db("max"), "users/admin/eintraege")));
   await assertFails(getDoc(doc(db("max"), "users/admin/eintraege/2026-12-20")));
+});
+
+test("Abgeschlossene Jahre sind für die Crew offen, das laufende nicht", async () => {
+  const jahr = new Date(Date.now() + 3600e3).getUTCFullYear();
+  const vergangen = query(collection(db("max"), "users/admin/eintraege"), where("datum", "<", `${jahr}-01-01`));
+  await assertSucceeds(getDocs(vergangen));
+  await assertSucceeds(getDoc(doc(db("max"), "users/admin/eintraege/2019-05-01")));
+  await assertFails(getDocs(query(collection(db("max"), "users/admin/eintraege"), where("datum", "<", `${jahr + 1}-01-01`))));
+  await assertFails(getDocs(query(collection(db("neu"), "users/admin/eintraege"), where("datum", "<", `${jahr}-01-01`))));
+  await assertFails(getDoc(doc(db("bad"), "users/admin/eintraege/2019-05-01")));
+  await assertFails(getDoc(doc(db(null), "users/admin/eintraege/2019-05-01")));
 });
 
 test("Mitglieder sehen alle Benutzer, schreiben nur in die eigene Liste", async () => {

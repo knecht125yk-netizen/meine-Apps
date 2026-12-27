@@ -62,8 +62,13 @@ service cloud.firestore {
       allow delete: if istAdmin() && uid != request.auth.uid;
 
       match /eintraege/{tag} {
-        // Genaue Einträge: nur die Person selbst und der Admin
-        allow read: if (istMitglied() && request.auth.uid == uid) || istAdmin();
+        // Genaue Einträge: die Person selbst und der Admin – abgeschlossene Jahre ab dem 1. Januar
+        // (deutsche Zeit, im Januar UTC+1) für die ganze Crew
+        function jahresStart() {
+          return string((request.time + duration.value(1, 'h')).year()) + '-01-01';
+        }
+        allow read: if (istMitglied() && request.auth.uid == uid) || istAdmin()
+          || (istMitglied() && resource.data.datum < jahresStart());
         // Schreiben: die Person selbst – oder der Admin (z. B. Excel-Import für ein Mitglied)
         function eintragOk() {
           return ((istMitglied() && request.auth.uid == uid) || istAdmin())
