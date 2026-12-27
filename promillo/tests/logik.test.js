@@ -236,3 +236,11 @@ test("Jahreswechsel: Vorjahres-Ranking, Jahres-Urkunden, Schnitt am 1. Januar", 
   const st = L.stand(p[1].eintraege, "2027-01-01");
   assert.equal(st.jahr, 1); assert.equal(st.monat, 1);
 });
+
+test("Profil-Zahlen: nur abgeschlossene Jahre, ohne Datum und Anlass", () => {
+  const z = L.profilZahlen([E("2025-01-06", "geheim"), E("2025-01-07"), E("2024-12-31"), E("2027-01-01")], "2027-01-01");
+  assert.deepEqual(Object.keys(z).sort(), ["2024", "2025"]);
+  assert.equal(z[2025].m[0], 2); assert.equal(z[2025].w[0], 1); assert.equal(z[2025].w[1], 1);
+  assert.ok(!JSON.stringify(z).includes("geheim"));
+  assert.deepEqual(Object.keys(L.profilZahlen([E("2026-05-01")], "2026-12-31")), []);
+});

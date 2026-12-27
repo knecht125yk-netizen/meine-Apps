@@ -62,13 +62,8 @@ service cloud.firestore {
       allow delete: if istAdmin() && uid != request.auth.uid;
 
       match /eintraege/{tag} {
-        // Genaue Einträge: die Person selbst und der Admin – abgeschlossene Jahre ab dem 1. Januar
-        // (deutsche Zeit, im Januar UTC+1) für die ganze Crew
-        function jahresStart() {
-          return string((request.time + duration.value(1, 'h')).year()) + '-01-01';
-        }
-        allow read: if (istMitglied() && request.auth.uid == uid) || istAdmin()
-          || (istMitglied() && resource.data.datum < jahresStart());
+        // Genaue Einträge: nur die Person selbst und der Admin
+        allow read: if (istMitglied() && request.auth.uid == uid) || istAdmin();
         // Schreiben: die Person selbst – oder der Admin (z. B. Excel-Import für ein Mitglied)
         function eintragOk() {
           return ((istMitglied() && request.auth.uid == uid) || istAdmin())
@@ -93,7 +88,9 @@ service cloud.firestore {
     match /profile/{uid} {
       allow read: if istMitglied();
       allow create, update: if istMitglied() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['jahre', 'erfolge', 'aktualisiert'])
+        && request.resource.data.keys().hasOnly(['jahre', 'zahlen', 'erfolge', 'aktualisiert'])
+        // „zahlen“: Tage pro Monat/Wochentag der abgeschlossenen Jahre – ohne Datum und Anlass
+        && (!('zahlen' in request.resource.data) || (request.resource.data.zahlen is map && request.resource.data.zahlen.size() <= 30))
         && request.resource.data.jahre is map
         && request.resource.data.jahre.size() <= 10
         && request.resource.data.erfolge is list

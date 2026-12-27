@@ -2,8 +2,8 @@
 
 Web-App (PWA) zum Eintragen alkoholreicher Tage, für eine kleine geschlossene Gruppe. Läuft auf iPhone, Android und PC im Browser und lässt sich wie eine App auf den Home-Bildschirm legen. Man braucht keinen App Store und es kostet nichts.
 
-- **Ich:** Tag eintragen (Datum, Anlass, Vorschläge aus früheren Anlässen), ändern, löschen. „Meine Tage“ ist nach Monaten gruppiert und lässt sich monatsweise auf- und zuklappen. Ein Bierglas füllt sich mit den Tagen der Woche. Dazu kommen die Diagramme wie in der Excel-Vorlage („Anzahl der Tage“ pro Monat in den Monatsfarben der Vorlage, Wochentage), eine große Jahreszahl (Tage im gewählten Jahr mit Vergleich zum Vorjahr), Kennzahlen (Ø pro Woche und Ø pro Monat mit einer Nachkommastelle) und persönliche Erfolge (z. B. „Eine Woche Pause“). Über die Jahresleiste oben lassen sich alle Jahre anschauen. Die genaue Liste des laufenden Jahres sieht nur man selbst.
-- **Crew:** Das laufende Jahr der anderen ist **verschwommen**: Man sieht die Form ihrer Diagramme, aber keine Zahlen und keine Liste. **Abgeschlossene Jahre sind ab dem 1. Januar (deutsche Zeit) für die ganze Crew offen**, mit echten Diagrammen und der Liste mit Datum und Anlass. Dazu Platz im Ranking, Urkunden und Erfolge.
+- **Ich:** Tag eintragen (Datum, Anlass, Vorschläge aus früheren Anlässen), ändern, löschen. „Meine Tage“ ist nach Monaten gruppiert und lässt sich monatsweise auf- und zuklappen. Ein Bierglas füllt sich mit den Tagen der Woche. Dazu kommen die Diagramme wie in der Excel-Vorlage („Anzahl der Tage“ pro Monat in den Monatsfarben der Vorlage, Wochentage), eine große Jahreszahl (Tage im gewählten Jahr mit Vergleich zum Vorjahr), Kennzahlen (Ø pro Woche und Ø pro Monat mit einer Nachkommastelle) und persönliche Erfolge (z. B. „Eine Woche Pause“). Über die Jahresleiste oben lassen sich alle Jahre anschauen. Die Liste mit Datum und Anlass sieht nur man selbst.
+- **Crew:** Das laufende Jahr der anderen ist **verschwommen**: Man sieht die Form ihrer Diagramme, aber keine Zahlen und keine Liste. **Von abgeschlossenen Jahren sieht die Crew ab dem 1. Januar die echten Zahlen**, also Tage pro Monat und pro Wochentag. Die Liste mit Datum und Anlass bleibt privat. Dazu Platz im Ranking, Urkunden und Erfolge.
 - **Ranking:** Podest für diesen Monat, den letzten Monat und dieses Jahr, umschaltbar „wenigste“ oder „meiste Tage“. Es zeigt nur Plätze, keine Zahlen.
 - **Urkunden:** Sie werden nach jedem abgeschlossenen Monat und Jahr automatisch vergeben. Jede Urkunde lässt sich als Bild teilen.
   - 🐪 Kamel: wenigste Tage
@@ -41,7 +41,7 @@ Adresse nach dem Veröffentlichen: `https://knecht125yk-netizen.github.io/meine-
 | | sieht | schreibt |
 |---|---|---|
 | nicht angemeldet / angefragt / gesperrt | nichts | nichts |
-| freigegebenes Mitglied | die **eigene** Liste genau; von den anderen die abgeschlossenen Jahre genau, im laufenden Jahr nur verschwommene Formen; Plätze, Urkunden, Erfolge; Chat | nur in die eigene Liste, eigenes Profil, Chat |
+| freigegebenes Mitglied | die **eigene** Liste genau; von den anderen bei abgeschlossenen Jahren die Zahlen pro Monat/Wochentag (keine Liste), im laufenden Jahr nur verschwommene Formen; Plätze, Urkunden, Erfolge; Chat | nur in die eigene Liste, eigenes Profil, Chat |
 | Admin | zusätzlich alle Listen genau (für Ranking, Urkunden und Excel-Export) | gibt frei, sperrt, entfernt; berechnet Ranking und Urkunden |
 
 Ranking und Urkunden berechnet die App des Admins. Veröffentlicht werden nur Plätze und Urkunden, keine Zahlen. Neue Einträge der anderen fließen ins Ranking ein, sobald der Admin die App das nächste Mal offen hat.
@@ -116,7 +116,7 @@ Daten in Firestore:
 - `config/auswertung`: Plätze und Urkunden
 - `users/{uid}`: Name, E-Mail, Status, Emoji
 - `users/{uid}/eintraege/{JJJJ-MM-TT}`: ein Dokument pro Tag, wie eine Zeile der Vorlage. Dazu kommt die Erstellzeit `erstellt`, die nach dem Anlegen nicht mehr geändert werden kann.
-- `profile/{uid}`: verschwommene Formen, Werte 0 bis 1 relativ zum eigenen Höchstwert, dazu die Erfolge
+- `profile/{uid}`: verschwommene Formen (Werte 0 bis 1 relativ zum eigenen Höchstwert), die echten Tage pro Monat/Wochentag der abgeschlossenen Jahre (`zahlen`) und die Erfolge
 - `nachrichten/{id}`
 
 Firebase wird beim Start aus dem Internet geladen, SheetJS (nur für den Import) beim ersten Import. Bereits geladene Einträge bleiben offline sichtbar. Neue Einträge ohne Netz werden übertragen, sobald wieder Verbindung besteht.

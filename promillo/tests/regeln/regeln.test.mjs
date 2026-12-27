@@ -30,8 +30,6 @@ beforeEach(async () => {
     await setDoc(doc(d, "users/neu"), { name: "Neu", status: "angefragt", angelegt: t });
     await setDoc(doc(d, "users/bad"), { name: "Bad", status: "gesperrt", angelegt: t });
     await setDoc(doc(d, "users/max/eintraege/2026-12-20"), { datum: "2026-12-20", anlass: "Feier", geaendert: t });
-    await setDoc(doc(d, "users/admin/eintraege/2026-12-20"), { datum: "2026-12-20", anlass: "Feier", geaendert: t });
-    await setDoc(doc(d, "users/admin/eintraege/2019-05-01"), { datum: "2019-05-01", anlass: "Maifest", geaendert: t });
     await setDoc(doc(d, "nachrichten/n1"), { von: "max", name: "Max", text: "Hallo", zeit: t });
   });
 });
@@ -89,17 +87,8 @@ test("Genaue Einträge sieht nur die Person selbst und der Admin", async () => {
   await assertSucceeds(getDocs(collection(db("admin"), "users/max/eintraege")));
   await assertFails(getDocs(collection(db("max"), "users/admin/eintraege")));
   await assertFails(getDoc(doc(db("max"), "users/admin/eintraege/2026-12-20")));
-});
-
-test("Abgeschlossene Jahre sind für die Crew offen, das laufende nicht", async () => {
-  const jahr = new Date(Date.now() + 3600e3).getUTCFullYear();
-  const vergangen = query(collection(db("max"), "users/admin/eintraege"), where("datum", "<", `${jahr}-01-01`));
-  await assertSucceeds(getDocs(vergangen));
-  await assertSucceeds(getDoc(doc(db("max"), "users/admin/eintraege/2019-05-01")));
-  await assertFails(getDocs(query(collection(db("max"), "users/admin/eintraege"), where("datum", "<", `${jahr + 1}-01-01`))));
-  await assertFails(getDocs(query(collection(db("neu"), "users/admin/eintraege"), where("datum", "<", `${jahr}-01-01`))));
-  await assertFails(getDoc(doc(db("bad"), "users/admin/eintraege/2019-05-01")));
-  await assertFails(getDoc(doc(db(null), "users/admin/eintraege/2019-05-01")));
+  // auch alte Jahre: Datum und Anlass bleiben privat
+  await assertFails(getDocs(query(collection(db("max"), "users/admin/eintraege"), where("datum", "<", "2026-01-01"))));
 });
 
 test("Mitglieder sehen alle Benutzer, schreiben nur in die eigene Liste", async () => {
@@ -137,6 +126,8 @@ test("Verschwommene Profile: alle Mitglieder lesen, jede/r schreibt nur das eige
   await assertSucceeds(getDocs(collection(db("max"), "profile")));
   await assertFails(setDoc(doc(db("max"), "profile/admin"), profil()));
   await assertFails(setDoc(doc(db("max"), "profile/max"), profil({ anzahl: 12 })));
+  await assertSucceeds(setDoc(doc(db("max"), "profile/max"), profil({ zahlen: { 2025: { m: [3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2], w: [1, 0, 0, 0, 2, 2, 1] } } })));
+  await assertFails(setDoc(doc(db("max"), "profile/max"), profil({ zahlen: "viele" })));
   await assertFails(setDoc(doc(db("neu"), "profile/neu"), profil()));
   await assertFails(getDocs(collection(db("neu"), "profile")));
 });

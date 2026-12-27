@@ -162,6 +162,18 @@
     return r;
   }
 
+  /** Echte Tage pro Monat und Wochentag der abgeschlossenen Jahre (vor dem Jahr von heuteIso) – ohne Datum und Anlass */
+  function profilZahlen(eintraege, heuteIso, maxJahre = 25) {
+    const r = {};
+    const jetzt = jahrVon(heuteIso);
+    const js = [...new Set(eintraege.map((e) => jahrVon(e.datum)))].filter((j) => j < jetzt).sort((a, b) => b - a).slice(0, maxJahre);
+    for (const j of js) {
+      const st = statistik(eintraege, j, `${j}-12-31`);
+      r[String(j)] = { m: st.proMonat, w: st.proWochentag };
+    }
+    return r;
+  }
+
   /** Längste Zeit am Stück ohne Eintrag im Zeitraum [von, bis] (in Tagen) */
   function laengstePause(eintraege, von, bis) {
     if (bis < von) return 0;
@@ -449,7 +461,7 @@
     isoDatum, gueltigesIso, parseIso, wochentag, deDatum, jahrVon, wochenStart, tagImJahr,
     jahre, imJahr, statistik, stand, anlassBereinigen, anlassVorschlaege,
     excelSerial, excelSerialZuIso, blattName, zelleZuIso, importZeilen, jahrImText, importBlaetter, schnitte,
-    plusTage, monatName, vormonat, form, profilFormen, laengstePause, aktuellePause,
+    plusTage, monatName, vormonat, form, profilFormen, profilZahlen, laengstePause, aktuellePause,
     ERFOLGE, erfolge, raenge, URKUNDEN, urkundeTitel, periodeName, auswertung,
   };
 });
