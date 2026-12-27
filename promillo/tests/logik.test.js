@@ -222,3 +222,17 @@ test("Durchschnitt pro Woche und Monat", () => {
   assert.ok(Math.abs(b.woche - 2 / (31 / 7)) < 1e-9);
   assert.ok(Math.abs(b.monat - 2 / (31 / (365 / 12))) < 1e-9);
 });
+
+test("Jahreswechsel: Vorjahres-Ranking, Jahres-Urkunden, Schnitt am 1. Januar", () => {
+  const p = [{ uid: "a", eintraege: ["2026-03-01", "2026-05-02", "2026-12-20"].map((d) => E(d)) },
+             { uid: "m", eintraege: ["2026-03-01", "2027-01-01"].map((d) => E(d)) }];
+  const a = L.auswertung(p, "2027-01-02");
+  assert.equal(a.ranglisten.jahr.periode, "2027");
+  assert.equal(a.ranglisten.vorjahr.periode, "2026");
+  assert.ok(a.urkunden.some((u) => u.art === "jahr" && u.periode === "2026"));
+  assert.ok(a.urkunden.some((u) => u.art === "monat" && u.periode === "2026-12"));
+  const s = L.schnitte(p[1].eintraege, 2027, "2027-01-01");
+  assert.equal(s.woche, 1); assert.equal(s.monat, 1);
+  const st = L.stand(p[1].eintraege, "2027-01-01");
+  assert.equal(st.jahr, 1); assert.equal(st.monat, 1);
+});
