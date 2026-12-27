@@ -126,8 +126,8 @@ test("Verschwommene Profile: alle Mitglieder lesen, jede/r schreibt nur das eige
   await assertSucceeds(getDocs(collection(db("max"), "profile")));
   await assertFails(setDoc(doc(db("max"), "profile/admin"), profil()));
   await assertFails(setDoc(doc(db("max"), "profile/max"), profil({ anzahl: 12 })));
-  await assertSucceeds(setDoc(doc(db("max"), "profile/max"), profil({ zahlen: { 2025: { m: [3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2], w: [1, 0, 0, 0, 2, 2, 1] } } })));
-  await assertFails(setDoc(doc(db("max"), "profile/max"), profil({ zahlen: "viele" })));
+  await assertSucceeds(setDoc(doc(db("max"), "profile/max"), profil({ tage: { 2025: ["01-06", "03-08"] } })));
+  await assertFails(setDoc(doc(db("max"), "profile/max"), profil({ tage: "viele" })));
   await assertFails(setDoc(doc(db("neu"), "profile/neu"), profil()));
   await assertFails(getDocs(collection(db("neu"), "profile")));
 });

@@ -88,9 +88,9 @@ service cloud.firestore {
     match /profile/{uid} {
       allow read: if istMitglied();
       allow create, update: if istMitglied() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['jahre', 'zahlen', 'erfolge', 'aktualisiert'])
-        // „zahlen“: Tage pro Monat/Wochentag der abgeschlossenen Jahre – ohne Datum und Anlass
-        && (!('zahlen' in request.resource.data) || (request.resource.data.zahlen is map && request.resource.data.zahlen.size() <= 30))
+        && request.resource.data.keys().hasOnly(['jahre', 'tage', 'erfolge', 'aktualisiert'])
+        // „tage“: die Daten (ohne Anlass) der abgeschlossenen Jahre, z. B. { "2025": ["01-06", "03-08"] }
+        && (!('tage' in request.resource.data) || (request.resource.data.tage is map && request.resource.data.tage.size() <= 30))
         && request.resource.data.jahre is map
         && request.resource.data.jahre.size() <= 10
         && request.resource.data.erfolge is list

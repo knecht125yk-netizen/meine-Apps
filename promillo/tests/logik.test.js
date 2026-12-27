@@ -237,10 +237,12 @@ test("Jahreswechsel: Vorjahres-Ranking, Jahres-Urkunden, Schnitt am 1. Januar", 
   assert.equal(st.jahr, 1); assert.equal(st.monat, 1);
 });
 
-test("Profil-Zahlen: nur abgeschlossene Jahre, ohne Datum und Anlass", () => {
-  const z = L.profilZahlen([E("2025-01-06", "geheim"), E("2025-01-07"), E("2024-12-31"), E("2027-01-01")], "2027-01-01");
-  assert.deepEqual(Object.keys(z).sort(), ["2024", "2025"]);
-  assert.equal(z[2025].m[0], 2); assert.equal(z[2025].w[0], 1); assert.equal(z[2025].w[1], 1);
+test("Profil-Tage: nur abgeschlossene Jahre, ohne Anlass", () => {
+  const z = L.profilTage([E("2025-01-07", "geheim"), E("2025-01-06"), E("2024-12-31"), E("2027-01-01")], "2027-01-01");
+  assert.deepEqual(z, { 2025: ["01-06", "01-07"], 2024: ["12-31"] });
   assert.ok(!JSON.stringify(z).includes("geheim"));
-  assert.deepEqual(Object.keys(L.profilZahlen([E("2026-05-01")], "2026-12-31")), []);
+  assert.deepEqual(L.profilTage([E("2026-05-01")], "2026-12-31"), {});
+  const zur = L.tageZuEintraegen({ 2025: ["01-06", "02-30"], 2024: ["12-31"] });
+  assert.deepEqual(zur.map((e) => e.datum).sort(), ["2024-12-31", "2025-01-06"]);
+  assert.equal(L.statistik(zur, 2025, "2026-01-01").gesamt, 1);
 });

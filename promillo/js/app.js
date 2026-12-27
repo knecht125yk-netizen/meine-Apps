@@ -312,11 +312,11 @@ function profilVeroeffentlichen() {
   clearTimeout(profilTimer);
   profilTimer = setTimeout(() => {
     if (!S.user || !istMitglied() || !S.geladen.meine || !S.geladen.profile) return;
-    const neu = { jahre: L.profilFormen(S.meine), zahlen: L.profilZahlen(S.meine, heute()), erfolge: L.erfolge(S.meine, heute()) };
+    const neu = { jahre: L.profilFormen(S.meine), tage: L.profilTage(S.meine, heute()), erfolge: L.erfolge(S.meine, heute()) };
     erfolgeFeiern(neu.erfolge);
     const alt = S.profile.get(S.user.uid);
     const neuText = JSON.stringify(neu);
-    if (alt && JSON.stringify({ jahre: alt.jahre, zahlen: alt.zahlen, erfolge: alt.erfolge }) === neuText) return;
+    if (alt && JSON.stringify({ jahre: alt.jahre, tage: alt.tage, erfolge: alt.erfolge }) === neuText) return;
     // Nur schreiben, wenn sich das eigene Ergebnis geändert hat. Hat ein anderes Gerät (evtl. mit älterer App-Version)
     // etwas anderes geschrieben, nicht dagegenhalten – sonst überschreiben sich zwei Geräte endlos gegenseitig.
     if (neuText === zuletzt.profil) return;
@@ -717,7 +717,7 @@ ANSICHTEN.liste = {
       ${vergleich ? `<div class="jz-vergleich ${sn.gesamt - vorjahr > 0 ? "mehr" : sn.gesamt - vorjahr < 0 ? "weniger" : ""}">${sn.gesamt - vorjahr > 0 ? "▲" : sn.gesamt - vorjahr < 0 ? "▼" : "＝"} ${vergleich}</div>` : ""}`;
     $("#d-titel").textContent = `Anzahl der Tage ${S.jahr}`;
     $("#l-titel").textContent = `Meine Tage ${S.jahr}`;
-    $("#l-sicht").textContent = "nur für dich sichtbar 🔒";
+    $("#l-sicht").textContent = laufend ? "nur für dich sichtbar 🔒" : "Crew sieht die Tage, Anlass nur du 🔒";
     $("#b-jahr-loeschen").textContent = `🗑️ Alle Tage ${S.jahr} löschen`;
     $("#b-jahr-loeschen").hidden = !js.gesamt;
 
@@ -784,7 +784,7 @@ function eintragsListe(liste, knoepfe = true, bereich = "liste") {
       <ul class="eintraege-innen">${g.tage.map((e) => `<li class="eintrag" data-datum="${e.datum}">
         <span class="datum">${L.deDatum(e.datum).slice(0, 6)}</span>
         <span class="tag">${L.wochentag(e.datum).slice(0, 2)}</span>
-        <span class="anlass">${esc(e.anlass) || '<span class="leise">–</span>'}</span>
+        <span class="anlass">${e.anlass === null ? '<span class="leise">🙈 privat</span>' : esc(e.anlass) || '<span class="leise">–</span>'}</span>
         ${knoepfe ? '<button class="mini" data-aktion="bearbeiten" aria-label="Bearbeiten">✏️</button><button class="mini" data-aktion="loeschen" aria-label="Löschen">🗑️</button>' : ""}
       </li>`).join("")}</ul></details></li>`;
   }).join("");
@@ -815,7 +815,7 @@ ANSICHTEN.crew = {
          </section>
          <section class="karte"><div class="zeile"><h2>Urkunden & Erfolge</h2>${infoKnopf("beides", "Erklärung")}</div><div class="erfolge" id="p-erfolge"></div><div class="urkunden-reihe" id="p-urkunden"></div></section>
          <button class="knopf zweit breit" id="b-schreiben">💬 Nachricht in den Chat</button>`
-      : `<section class="seiten-titel"><div class="zeile"><h1>Die Crew</h1>${infoKnopf("beides", "Abzeichen erklärt")}</div><p class="leise">Wie läuft's bei den anderen? Das laufende Jahr bleibt geheim 🤫 – von abgeschlossenen Jahren siehst du die Zahlen 📖</p></section>
+      : `<section class="seiten-titel"><div class="zeile"><h1>Die Crew</h1>${infoKnopf("beides", "Abzeichen erklärt")}</div><p class="leise">Wie läuft's bei den anderen? Das laufende Jahr bleibt geheim 🤫 – von abgeschlossenen Jahren siehst du die Tage 📖</p></section>
          <section class="karten" id="karten"></section>`;
     if (S.detailUid) {
       const uid = S.detailUid;
@@ -831,10 +831,11 @@ ANSICHTEN.crew = {
       const uid = S.detailUid, p = S.profile.get(uid) || { jahre: {}, erfolge: [] };
       const ich = uid === S.user.uid;
       const jetzt = jahrJetztZahl();
-      // Abgeschlossene Jahre der anderen: echte Tage pro Monat/Wochentag aus dem Profil – die Liste bleibt privat
-      const zahlen = ich ? {} : Object.fromEntries(Object.entries(p.zahlen || {}).filter(([j]) => Number(j) < jetzt));
+      // Abgeschlossene Jahre der anderen: die Tage (ohne Anlass) aus dem Profil
+      const offeneTage = ich ? [] : L.tageZuEintraegen(p.tage).filter((e) => L.jahrVon(e.datum) < jetzt);
+      const offeneJahre = new Set(offeneTage.map((e) => String(L.jahrVon(e.datum))));
       const jahre = ich ? L.jahre(S.meine, heute()).map(String)
-        : [...new Set([...Object.keys(p.jahre || {}), ...Object.keys(zahlen), String(jetzt)])];
+        : [...new Set([...Object.keys(p.jahre || {}), ...offeneJahre, String(jetzt)])];
       if (!jahre.includes(String(S.jahr))) S.jahr = Number(jahre.sort().pop() || jahrJetzt);
       $("#p-emoji").textContent = emojiVon(uid);
       $("#p-name").textContent = nameVon(uid) + (ich ? " (du)" : "");
@@ -845,24 +846,24 @@ ANSICHTEN.crew = {
         $("#p-hinweis").classList.remove("offen");
         const st = L.statistik(S.meine, S.jahr, heute());
         const sn = L.schnitte(S.meine, S.jahr, heute());
-        $("#p-hinweis").textContent = `🔓 Das bist du – du siehst deine echten Zahlen: ${st.gesamt} Tage, Ø ${komma(sn.woche)} pro Woche, Ø ${komma(sn.monat)} pro Monat. ${S.jahr < jetzt ? "Das Jahr ist abgeschlossen: Die anderen sehen deine Tage pro Monat und Wochentag, aber nicht die Liste." : "Die anderen sehen bei dir nur die Form – am 1. Januar werden die Zahlen offen, die Liste bleibt privat."}`;
+        $("#p-hinweis").textContent = `🔓 Das bist du – du siehst deine echten Zahlen: ${st.gesamt} Tage, Ø ${komma(sn.woche)} pro Woche, Ø ${komma(sn.monat)} pro Monat. ${S.jahr < jetzt ? "Das Jahr ist abgeschlossen: Die anderen sehen deine Tage mit Datum und Wochentag, aber nicht den Anlass." : "Die anderen sehen bei dir nur die Form – am 1. Januar werden die Tage offen, der Anlass bleibt privat."}`;
         $("#p-monate").innerHTML = monatsDiagramm(st.proMonat);
         $("#p-wochentage").innerHTML = wochentagDiagramm(st.proWochentag);
         $("#p-liste").innerHTML = `<ul class="eintraege">${eintragsListe(L.imJahr(S.meine, S.jahr), false, "crew")}</ul>`;
-      } else if (S.jahr < jetzt && zahlen[String(S.jahr)]) {
-        const z = zahlen[String(S.jahr)];
-        const gesamt = z.m.reduce((a, b) => a + b, 0);
-        $("#p-hinweis").textContent = `📖 ${S.jahr} ist abgeschlossen – die Zahlen sind für die Crew offen: ${gesamt} Tage, Ø ${komma(gesamt / 52)} pro Woche, Ø ${komma(gesamt / 12)} pro Monat.`;
+      } else if (S.jahr < jetzt && offeneJahre.has(String(S.jahr))) {
+        const st = L.statistik(offeneTage, S.jahr, heute());
+        const sn = L.schnitte(offeneTage, S.jahr, heute());
+        $("#p-hinweis").textContent = `📖 ${S.jahr} ist abgeschlossen – für die Crew offen: ${st.gesamt} Tage, Ø ${komma(sn.woche)} pro Woche, Ø ${komma(sn.monat)} pro Monat. Den Anlass sieht nur ${nameVon(uid)} 🙈`;
         $("#p-hinweis").classList.add("offen");
-        $("#p-monate").innerHTML = monatsDiagramm(z.m);
-        $("#p-wochentage").innerHTML = wochentagDiagramm(z.w);
-        $("#p-liste").innerHTML = `<div class="nebel-liste">${Array.from({ length: 6 }, (_, i) => `<div class="nebel-zeile" style="--b:${40 + ((i * 37) % 50)}%"></div>`).join("")}<span>🙈 Was und warum bleibt privat</span></div>`;
+        $("#p-monate").innerHTML = monatsDiagramm(st.proMonat);
+        $("#p-wochentage").innerHTML = wochentagDiagramm(st.proWochentag);
+        $("#p-liste").innerHTML = `<ul class="eintraege">${eintragsListe(L.imJahr(offeneTage, S.jahr), false, "crew:" + uid)}</ul>`;
       } else {
         $("#p-hinweis").classList.remove("offen");
         const form = (p.jahre || {})[String(S.jahr)] || { m: new Array(12).fill(0), w: new Array(7).fill(0) };
         $("#p-hinweis").textContent = S.jahr >= jetzt
-          ? `🔒 ${S.jahr} läuft noch – du siehst nur die Form. Am 1. Januar ${S.jahr + 1} werden die Zahlen für die Crew offen (die Liste bleibt privat).`
-          : `🔒 Für ${S.jahr} hat ${nameVon(uid)} noch keine Zahlen geteilt (passiert beim nächsten Öffnen der App) – du siehst nur die Form.`;
+          ? `🔒 ${S.jahr} läuft noch – du siehst nur die Form. Am 1. Januar ${S.jahr + 1} werden die Tage für die Crew offen – ohne Anlass.`
+          : `🔒 Für ${S.jahr} hat ${nameVon(uid)} die Tage noch nicht geteilt (passiert beim nächsten Öffnen der App) – du siehst nur die Form.`;
         $("#p-monate").innerHTML = monatsDiagramm(form.m, true);
         $("#p-wochentage").innerHTML = wochentagDiagramm(form.w, true);
         $("#p-liste").innerHTML = `<div class="nebel-liste">${Array.from({ length: 6 }, (_, i) => `<div class="nebel-zeile" style="--b:${40 + ((i * 37) % 50)}%"></div>`).join("")}<span>🙈 streng geheim</span></div>`;
