@@ -236,3 +236,13 @@ test("Jahreswechsel: Vorjahres-Ranking, Jahres-Urkunden, Schnitt am 1. Januar", 
   const st = L.stand(p[1].eintraege, "2027-01-01");
   assert.equal(st.jahr, 1); assert.equal(st.monat, 1);
 });
+
+test("Profil-Tage: nur abgeschlossene Jahre, ohne Anlass", () => {
+  const z = L.profilTage([E("2025-01-07", "geheim"), E("2025-01-06"), E("2024-12-31"), E("2027-01-01")], "2027-01-01");
+  assert.deepEqual(z, { 2025: ["01-06", "01-07"], 2024: ["12-31"] });
+  assert.ok(!JSON.stringify(z).includes("geheim"));
+  assert.deepEqual(L.profilTage([E("2026-05-01")], "2026-12-31"), {});
+  const zur = L.tageZuEintraegen({ 2025: ["01-06", "02-30"], 2024: ["12-31"] });
+  assert.deepEqual(zur.map((e) => e.datum).sort(), ["2024-12-31", "2025-01-06"]);
+  assert.equal(L.statistik(zur, 2025, "2026-01-01").gesamt, 1);
+});

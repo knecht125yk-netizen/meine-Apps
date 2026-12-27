@@ -162,6 +162,21 @@
     return r;
   }
 
+  /** Die Tage der abgeschlossenen Jahre (vor dem Jahr von heuteIso) ohne Anlass: { "2025": ["01-06", …] } */
+  function profilTage(eintraege, heuteIso, maxJahre = 25) {
+    const r = {};
+    const jetzt = jahrVon(heuteIso);
+    const js = [...new Set(eintraege.map((e) => jahrVon(e.datum)))].filter((j) => j < jetzt).sort((a, b) => b - a).slice(0, maxJahre);
+    for (const j of js) r[String(j)] = [...new Set(eintraege.filter((e) => jahrVon(e.datum) === j).map((e) => e.datum.slice(5)))].sort();
+    return r;
+  }
+
+  /** Umkehrung: { "2025": ["01-06"] } → [{ datum: "2025-01-06", anlass: null }] */
+  function tageZuEintraegen(tage) {
+    return Object.entries(tage || {}).flatMap(([j, liste]) => (Array.isArray(liste) ? liste : [])
+      .map((md) => `${j}-${md}`).filter(gueltigesIso).map((datum) => ({ datum, anlass: null })));
+  }
+
   /** Längste Zeit am Stück ohne Eintrag im Zeitraum [von, bis] (in Tagen) */
   function laengstePause(eintraege, von, bis) {
     if (bis < von) return 0;
@@ -449,7 +464,7 @@
     isoDatum, gueltigesIso, parseIso, wochentag, deDatum, jahrVon, wochenStart, tagImJahr,
     jahre, imJahr, statistik, stand, anlassBereinigen, anlassVorschlaege,
     excelSerial, excelSerialZuIso, blattName, zelleZuIso, importZeilen, jahrImText, importBlaetter, schnitte,
-    plusTage, monatName, vormonat, form, profilFormen, laengstePause, aktuellePause,
+    plusTage, monatName, vormonat, form, profilFormen, profilTage, tageZuEintraegen, laengstePause, aktuellePause,
     ERFOLGE, erfolge, raenge, URKUNDEN, urkundeTitel, periodeName, auswertung,
   };
 });

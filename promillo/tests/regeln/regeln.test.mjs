@@ -2,7 +2,7 @@
 import test, { before, after, beforeEach } from "node:test";
 import { readFileSync } from "node:fs";
 import { initializeTestEnvironment, assertFails, assertSucceeds } from "@firebase/rules-unit-testing";
-import { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, serverTimestamp, Timestamp } from "firebase/firestore";
+import { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, query, where, serverTimestamp, Timestamp } from "firebase/firestore";
 
 let env;
 const db = (uid) => (uid ? env.authenticatedContext(uid).firestore() : env.unauthenticatedContext().firestore());
@@ -87,6 +87,8 @@ test("Genaue Einträge sieht nur die Person selbst und der Admin", async () => {
   await assertSucceeds(getDocs(collection(db("admin"), "users/max/eintraege")));
   await assertFails(getDocs(collection(db("max"), "users/admin/eintraege")));
   await assertFails(getDoc(doc(db("max"), "users/admin/eintraege/2026-12-20")));
+  // auch alte Jahre: Datum und Anlass bleiben privat
+  await assertFails(getDocs(query(collection(db("max"), "users/admin/eintraege"), where("datum", "<", "2026-01-01"))));
 });
 
 test("Mitglieder sehen alle Benutzer, schreiben nur in die eigene Liste", async () => {
@@ -124,6 +126,8 @@ test("Verschwommene Profile: alle Mitglieder lesen, jede/r schreibt nur das eige
   await assertSucceeds(getDocs(collection(db("max"), "profile")));
   await assertFails(setDoc(doc(db("max"), "profile/admin"), profil()));
   await assertFails(setDoc(doc(db("max"), "profile/max"), profil({ anzahl: 12 })));
+  await assertSucceeds(setDoc(doc(db("max"), "profile/max"), profil({ tage: { 2025: ["01-06", "03-08"] } })));
+  await assertFails(setDoc(doc(db("max"), "profile/max"), profil({ tage: "viele" })));
   await assertFails(setDoc(doc(db("neu"), "profile/neu"), profil()));
   await assertFails(getDocs(collection(db("neu"), "profile")));
 });
