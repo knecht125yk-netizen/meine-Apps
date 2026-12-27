@@ -338,6 +338,7 @@
       monat: rangliste(monat, `${monat}-01`, heuteIso),
       vormonat: rangliste(vm, `${vm}-01`, monatsEnde(vm)),
       jahr: rangliste(jahr, `${jahr}-01-01`, heuteIso),
+      vorjahr: rangliste(String(Number(jahr) - 1), `${Number(jahr) - 1}-01-01`, `${Number(jahr) - 1}-12-31`),
     };
 
     const anfaenge = personen.flatMap((p) => [p.angelegt, ...p.eintraege.map((e) => e.datum)]).filter(Boolean).sort();
@@ -439,7 +440,8 @@
     const heuteJahr = jahrVon(heuteIso);
     if (jahr !== heuteJahr) return { gesamt: st.gesamt, woche: st.gesamt / 52, monat: st.gesamt / 12 };
     const tage = tagImJahr(heuteIso), tageJahr = tagImJahr(`${jahr}-12-31`);
-    return { gesamt: st.gesamt, woche: st.gesamt / (tage / 7), monat: st.gesamt / (tage / (tageJahr / 12)) };
+    // Mindestens eine Woche bzw. einen Monat als Teiler – sonst stünde am 1. Januar nach einem Tag „Ø 7 pro Woche“
+    return { gesamt: st.gesamt, woche: st.gesamt / Math.max(1, tage / 7), monat: st.gesamt / Math.max(1, tage / (tageJahr / 12)) };
   }
 
   return {

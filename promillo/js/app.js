@@ -981,7 +981,7 @@ ANSICHTEN.ranking = {
       <section class="seiten-titel"><h1>Ranking</h1><p class="leise">Nur Plätze, keine Zahlen. Wer ist das Kamel? 🐪</p></section>
       <section class="karte">
         <div class="segmente" id="seg-zeit">
-          <button data-z="monat">Dieser Monat</button><button data-z="vormonat">Letzter Monat</button><button data-z="jahr">Dieses Jahr</button>
+          <button data-z="monat">Monat</button><button data-z="vormonat">Vormonat</button><button data-z="jahr">Jahr</button><button data-z="vorjahr">Vorjahr</button>
         </div>
         <div class="segmente klein" id="seg-richtung">
           <button data-r="wenig">🐪 Wenigste Tage</button><button data-r="viel">👑 Meiste Tage</button>
@@ -1015,7 +1015,8 @@ ANSICHTEN.ranking = {
     const a = S.auswertung;
     const r = a && a.ranglisten && a.ranglisten[S.rangZeitraum];
     if (!r || !r.plaetze.length) {
-      $("#podest").innerHTML = `<div class="leer">🏁 Noch kein Ranking. ${istAdmin() ? "Es wird gleich berechnet." : "Der Admin muss die App einmal öffnen."}</div>`;
+      $("#podest").innerHTML = r ? `<div class="leer">🏁 Für ${/jahr/.test(S.rangZeitraum) ? r.periode : L.monatName(r.periode)} gibt es kein Ranking – da hat noch niemand mitgemacht.</div>`
+        : `<div class="leer">🏁 Noch kein Ranking. ${istAdmin() ? "Es wird gleich berechnet." : "Der Admin muss die App einmal öffnen."}</div>`;
       $("#rangliste").innerHTML = ""; $("#rang-stand").textContent = "";
     } else {
       const max = Math.max(...r.plaetze.map((p) => p.platz));
@@ -1040,7 +1041,7 @@ ANSICHTEN.ranking = {
         </div>`).join("")}</div>`;
       $("#rangliste").innerHTML = plaetze.filter((p) => p.platz > 3).map((p) => `<li class="${p.uid === S.user.uid ? "ich" : ""}">
           <span class="rang-platz">${p.platz}.</span><span class="avatar klein">${emojiVon(p.uid)}</span><span class="rang-name">${esc(nameVon(p.uid))}</span>${trend(p.uid, p.platz)}</li>`).join("");
-      const titel = S.rangZeitraum === "jahr" ? r.periode : L.monatName(r.periode);
+      const titel = /jahr/.test(S.rangZeitraum) ? r.periode : L.monatName(r.periode);
       const zeit = a.aktualisiert && a.aktualisiert.toDate ? a.aktualisiert.toDate() : null;
       $("#rang-stand").textContent = `${titel} · Stand ${zeit ? zeit.toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "–"}`;
     }
