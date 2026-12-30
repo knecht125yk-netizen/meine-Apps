@@ -26,7 +26,7 @@ Web-App (PWA) zum Eintragen alkoholreicher Tage, für eine kleine geschlossene G
 - **Anlass ist Pflicht:** Ohne Anlass lässt sich kein Tag speichern. Beim Import bekommen Tage ohne Anlass den Text „nicht angegeben“.
 - **Erfolge:** 3, 5, 7, 10 und 14 Tage Pause, eine ganze Woche Montag bis Sonntag ohne, ein Wochenende Freitag bis Sonntag ohne, ein Monat mit höchstens 4 Tagen.
 - **Chat:** Nachrichten an die Gruppe, Schnell-Emojis, ein roter Punkt bei neuen Nachrichten.
-- **Admin:** Anfragen freigeben oder ablehnen, Mitglieder sperren oder entfernen. Dort liegen auch der **Excel-Export** und der **Excel-Import für Mitglieder**. Außerdem kann der Admin bei einem Mitglied alle Tage eines Jahres löschen, etwa wenn ein Import danebenging.
+- **Admin:** Anfragen freigeben oder ablehnen, Mitglieder sperren oder entfernen. Dort liegen auch der **Excel-Export** und der **Excel-Import für Mitglieder**. Außerdem kann der Admin bei einem Mitglied alle Tage eines Jahres löschen, etwa wenn ein Import danebenging. Der Excel-Export enthält außer den Jahresblättern aus der Vorlage, wenn vorhanden, die Blätter **Getränke** (Tage mit Menge oder Foto, mit Summen), **Urkunden** und **Fotos** (die Bilder eingebettet).
 - **Excel:**
   - Der Export nutzt die Original-Vorlage `vorlage/alkoholreiche_Tage.xlsx` mit Formatierung, Monatsfarben, Formeln und Diagramm. Eine Person ergibt ein Blatt pro Jahr; „Alle“ ergibt ein Blatt pro Person.
   - Importieren kann jede/r die eigene alte Excel-Liste, auch mit mehreren Jahren. Jedes Blatt wird gelesen, aus Spalte A das Datum und aus Spalte C der Anlass.

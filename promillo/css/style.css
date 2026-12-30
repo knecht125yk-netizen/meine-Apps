@@ -447,7 +447,9 @@ details[open] .eintraege-innen { animation: reinrutschen .25s ease-out; }
 .g-name { font-size: .64rem; }
 .foto-zeile { display: flex; align-items: center; gap: .5rem; margin-top: .6rem; flex-wrap: wrap; }
 .foto-mini { width: 48px; height: 48px; object-fit: cover; border-radius: 10px; border: 1px solid var(--karte-rand); }
-.eintrag .menge { display: block; font-size: .8rem; color: var(--leise); margin-top: .1rem; }
+.eintrag .extras-zeile { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-top: .2rem; }
+.eintrag .menge { font-size: .82rem; color: var(--leise); }
+.foto-knopf { border: 1px solid var(--karte-rand); background: var(--gold-hell); border-radius: 999px; padding: .1rem .55rem; font: inherit; font-size: .78rem; cursor: pointer; color: var(--text); }
 .dialog-bild .bild-gross { display: grid; place-items: center; min-height: 120px; }
 .dialog-bild .bild-gross img { max-width: 100%; max-height: 70vh; border-radius: 14px; }
 #p-zahl { margin: .8rem 0; }

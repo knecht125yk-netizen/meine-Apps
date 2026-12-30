@@ -937,8 +937,7 @@ function eintragsListe(liste, knoepfe = true, bereich = "liste", uid = S.user &&
       <ul class="eintraege-innen">${g.tage.map((e) => `<li class="eintrag" data-datum="${e.datum}">
         <span class="datum">${L.deDatum(e.datum).slice(0, 6)}</span>
         <span class="tag">${L.wochentag(e.datum).slice(0, 2)}</span>
-        <span class="anlass">${esc(e.anlass) || '<span class="leise">–</span>'}${e.menge ? `<span class="menge">${mengeText(e.menge)}</span>` : ""}</span>
-        ${e.bild ? `<button class="mini foto-knopf" data-bild-uid="${uid}" data-bild-datum="${e.datum}" aria-label="Foto ansehen">📷</button>` : ""}
+        <span class="anlass">${esc(e.anlass) || '<span class="leise">–</span>'}${e.menge || e.bild ? `<span class="extras-zeile">${e.menge ? `<span class="menge">${mengeText(e.menge)}</span>` : ""}${e.bild ? `<button type="button" class="foto-knopf" data-bild-uid="${uid}" data-bild-datum="${e.datum}">📷 Foto</button>` : ""}</span>` : ""}</span>
         ${knoepfe ? '<button class="mini" data-aktion="bearbeiten" aria-label="Bearbeiten">✏️</button><button class="mini" data-aktion="loeschen" aria-label="Löschen">🗑️</button>' : ""}
       </li>`).join("")}</ul></details></li>`;
   }).join("");
@@ -1288,7 +1287,66 @@ async function dateiAusgeben(daten, name, typ) {
 }
 
 let vorlageCache;
-async function exportieren(blaetter, dateiname) {
+/** Zusatzblätter für den Export: Getränke, Urkunden, Fotos. personen: [{ uid, name, eintraege }], jahr: nur dieses Jahr (oder null) */
+async function exportZusatz(personen, jahr) {
+  const mehrere = personen.length > 1;
+  const imZeitraum = (e) => jahr == null || L.jahrVon(e.datum) === jahr;
+  const tage = personen.flatMap((p) => p.eintraege.filter(imZeitraum).map((e) => ({ ...e, wer: p.name, uid: p.uid })))
+    .sort((a, b) => (a.datum < b.datum ? -1 : a.datum > b.datum ? 1 : a.wer.localeCompare(b.wer, "de")));
+  const zusatz = [];
+
+  // Getränke: alle Tage mit Menge oder Foto, unten die Summen
+  const mitExtra = tage.filter((e) => e.menge || e.bild);
+  if (mitExtra.length) {
+    const vorn = mehrere ? ["Person"] : [];
+    const kopf = [...vorn, "Datum", "Wochentag", "Anlass", ...GETRAENKE.map((g) => g.name), "Gesamt", "Foto"];
+    const ersteG = vorn.length + 3;
+    const zeilen = mitExtra.map((e, i) => {
+      const r = i + 2;
+      const gesamt = GETRAENKE.reduce((n, g) => n + ((e.menge && e.menge[g.id]) || 0), 0);
+      return [...(mehrere ? [e.wer] : []), { datum: e.datum }, L.wochentag(e.datum), e.anlass,
+        ...GETRAENKE.map((g) => (e.menge && e.menge[g.id]) || ""),
+        { formel: `SUM(${xlSpalte(ersteG)}${r}:${xlSpalte(ersteG + GETRAENKE.length - 1)}${r})`, wert: gesamt }, e.bild ? "📷 ja" : ""];
+    });
+    const ende = mitExtra.length + 1;
+    zeilen.push([...(mehrere ? [""] : []), "", "", { text: "Summe", stil: 2 },
+      ...GETRAENKE.map((g, k) => ({ formel: `SUM(${xlSpalte(ersteG + k)}2:${xlSpalte(ersteG + k)}${ende})`, wert: mitExtra.reduce((n, e) => n + ((e.menge && e.menge[g.id]) || 0), 0), stil: 2 })),
+      { formel: `SUM(${xlSpalte(ersteG + GETRAENKE.length)}2:${xlSpalte(ersteG + GETRAENKE.length)}${ende})`, wert: 0, stil: 2 }, ""]);
+    zusatz.push({ name: "Getränke", art: "tabelle", kopf, zeilen, breiten: [...(mehrere ? [16] : []), 12.5, 12, 40, ...GETRAENKE.map(() => 10), 9, 8] });
+  }
+
+  // Urkunden
+  const uids = new Set(personen.map((p) => p.uid));
+  const urk = ((S.auswertung && S.auswertung.urkunden) || [])
+    .filter((u) => u.uids.some((x) => uids.has(x)) && (jahr == null || String(u.periode).startsWith(String(jahr))))
+    .sort((a, b) => (a.periode < b.periode ? 1 : a.periode > b.periode ? -1 : 0));
+  if (urk.length) {
+    zusatz.push({ name: "Urkunden", art: "tabelle", kopf: ["Zeitraum", "Urkunde", "Für", "Wofür"], breiten: [18, 30, 30, 50],
+      zeilen: urk.map((u) => { const d = L.URKUNDEN[u.id] || {}; return [L.periodeName(u), `${d.emoji || ""} ${L.urkundeTitel(u)}`, u.uids.map(nameVon).join(", "), d.text || ""]; }) });
+  }
+
+  // Fotos (werden jetzt erst geladen)
+  const mitBild = tage.filter((e) => e.bild);
+  if (mitBild.length) {
+    toast(`${mitBild.length} Fotos werden geladen …`);
+    const fotos = [];
+    for (const e of mitBild) {
+      try {
+        const d = await F.getDoc(F.doc(db, "users", e.uid, "bilder", e.datum));
+        const daten = d.exists() && d.data().bild;
+        if (!daten || !daten.startsWith("data:image/jpeg;base64,")) continue;
+        const bin = atob(daten.slice(23)), jpeg = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) jpeg[i] = bin.charCodeAt(i);
+        fotos.push({ datum: e.datum, text: (mehrere ? e.wer + ": " : "") + e.anlass, jpeg });
+      } catch { /* einzelnes Foto fehlt – weiter */ }
+    }
+    if (fotos.length) zusatz.push({ name: "Fotos", art: "fotos", fotos });
+  }
+  return zusatz;
+}
+const xlSpalte = (i) => { let t = ""; i++; while (i) { const m = (i - 1) % 26; t = String.fromCharCode(65 + m) + t; i = Math.floor((i - 1) / 26); } return t; };
+
+async function exportieren(blaetter, dateiname, personen = [], jahr = null) {
   if (!istAdmin()) return;
   try {
     if (!vorlageCache) {
@@ -1296,7 +1354,8 @@ async function exportieren(blaetter, dateiname) {
       if (!r.ok) throw new Error("Vorlage nicht gefunden");
       vorlageCache = new Uint8Array(await r.arrayBuffer());
     }
-    const daten = window.ExcelVorlage.erzeugen(vorlageCache, blaetter, window.fflate);
+    const zusatz = personen.length ? await exportZusatz(personen, jahr) : [];
+    const daten = window.ExcelVorlage.erzeugen(vorlageCache, blaetter, window.fflate, new Date(), zusatz);
     await dateiAusgeben(daten, dateiname, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     toast("Excel-Datei erstellt 📊");
   } catch (e) { toast("Export fehlgeschlagen: " + e.message, true); }
@@ -1482,7 +1541,7 @@ ANSICHTEN.admin = {
       const liste = S.alle.get(uid) || [];
       const js = L.jahre(liste, heute()).sort((a, b) => a - b);
       exportieren(js.map((j) => ({ name: String(j), titel: `alkoholreiche Tage ${j}`, jahr: j, eintraege: liste })),
-        `alkoholreiche_Tage_${dateiTeil(nameVon(uid))}.xlsx`);
+        `alkoholreiche_Tage_${dateiTeil(nameVon(uid))}.xlsx`, [{ uid, name: nameVon(uid), eintraege: liste }]);
     };
     $("#im-datei").onchange = (e) => { const d = e.target.files[0]; e.target.value = ""; if (d) importieren(d, $("#im-person").value); };
     $("#im-person").onchange = () => this.fuellen();
@@ -1490,7 +1549,7 @@ ANSICHTEN.admin = {
     $("#b-ex-alle").onclick = () => {
       const j = Number($("#ex-jahr").value);
       exportieren(mitglieder().map((m) => ({ name: m.name, titel: `alkoholreiche Tage ${j} – ${m.name}`, jahr: j, eintraege: S.alle.get(m.uid) || [] })),
-        `alkoholreiche_Tage_${j}_alle.xlsx`);
+        `alkoholreiche_Tage_${j}_alle.xlsx`, mitglieder().map((m) => ({ uid: m.uid, name: m.name, eintraege: S.alle.get(m.uid) || [] })), j);
     };
   },
 

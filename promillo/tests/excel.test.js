@@ -83,3 +83,25 @@ test("Mehrere Blätter mit Diagramm, Sonderzeichen im Namen, viele Einträge", (
   assert.ok(t("xl/charts/chart2.xml").includes("<c:v>31</c:v>"));  // Januar 2027 voll
   assert.throws(() => X.erzeugen(vorlage, [], fflate));
 });
+
+test("Zusatzblätter: Getränke, Urkunden, Fotos", () => {
+  const jpeg = Uint8Array.from(Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAMABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDpKKKK+QPcP//Z", "base64"));
+  assert.deepEqual(X.jpegGroesse(jpeg), { w: 16, h: 12 });
+  const bytes = X.erzeugen(vorlage, [{ name: "2025", titel: "alkoholreiche Tage 2025", jahr: 2025, eintraege: [E("2025-12-31", "Silvester")] }], fflate, new Date(), [
+    { name: "Getränke", art: "tabelle", kopf: ["Datum", "Anlass", "Bier"], zeilen: [[{ datum: "2025-12-31" }, "Silvester & <Party>", 3], ["", { text: "Summe", stil: 2 }, { formel: "SUM(C2:C2)", wert: 3 }]] },
+    { name: "Urkunden", art: "tabelle", kopf: ["Zeitraum", "Urkunde"], zeilen: [["2025", "🐪 Kamel des Jahres"]] },
+    { name: "Fotos", art: "fotos", fotos: [{ datum: "2025-12-31", text: "Silvester", jpeg }] },
+  ]);
+  const t = lesen(bytes);
+  const wb = t("xl/workbook.xml");
+  assert.ok(wb.includes('name="Getränke"') && wb.includes('name="Urkunden"') && wb.includes('name="Fotos"'));
+  assert.ok(t("xl/worksheets/sheet2.xml").includes("Silvester &amp; &lt;Party&gt;"));
+  assert.ok(t("xl/worksheets/sheet2.xml").includes("<f>SUM(C2:C2)</f>"));
+  assert.ok(t("xl/worksheets/sheet4.xml").includes('<drawing r:id="rIdZeichnung"/>'));
+  assert.ok(t("xl/drawings/drawing4.xml").includes('r:embed="rIdFoto1"'));
+  assert.ok(t("xl/drawings/_rels/drawing4.xml.rels").includes("../media/foto1.jpeg"));
+  assert.ok(t("[Content_Types].xml").includes('Extension="jpeg"') && t("[Content_Types].xml").includes("/xl/worksheets/sheet4.xml"));
+  assert.ok(fflate.unzipSync(bytes)["xl/media/foto1.jpeg"].length === jpeg.length);
+  assert.ok(t("docProps/app.xml").includes('<vt:vector size="4"'));
+  if (process.env.EXPORT_DATEI) fs.writeFileSync(process.env.EXPORT_DATEI, bytes);
+});
