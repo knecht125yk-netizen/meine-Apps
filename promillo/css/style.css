@@ -427,3 +427,37 @@ details[open] .eintraege-innen { animation: reinrutschen .25s ease-out; }
 
 /* Abgeschlossene Jahre der anderen: offen */
 .privat-hinweis.offen { background: #e6f6ea; color: #1e6b34; }
+
+/* Optionale Extras beim Eintragen: Getränke und Foto */
+.extras { margin-top: .8rem; padding-top: .7rem; border-top: 1px dashed var(--karte-rand); }
+.extras-titel { font-size: .85rem; font-weight: 700; margin-bottom: .45rem; }
+.extras-titel span { font-weight: 400; }
+.getraenke { display: grid; grid-template-columns: repeat(6, 1fr); gap: .35rem; }
+.getraenk { position: relative; display: flex; flex-direction: column; align-items: center; gap: .1rem; padding: .45rem .2rem;
+  border: 1px solid var(--karte-rand); background: var(--flaeche); border-radius: 14px; cursor: pointer; font: inherit; color: var(--text);
+  -webkit-tap-highlight-color: transparent; transition: transform .08s; }
+.getraenk:active { transform: scale(.94); }
+.getraenk.an { background: var(--gold-hell); border-color: var(--gold); }
+.g-emoji { font-size: 1.5rem; line-height: 1; }
+.g-name { font-size: .72rem; color: var(--leise); }
+.g-zahl { position: absolute; top: -6px; right: -4px; min-width: 22px; height: 22px; border-radius: 999px; background: var(--gold);
+  color: #4a3000; font-size: .8rem; display: grid; place-items: center; padding: 0 5px; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+.extras-titel { display: flex; align-items: center; gap: .3rem; flex-wrap: wrap; }
+.g-null { margin-left: auto; padding: .15rem .6rem; font-size: .75rem; }
+.g-name { font-size: .64rem; }
+.foto-zeile { display: flex; align-items: center; gap: .5rem; margin-top: .6rem; flex-wrap: wrap; }
+.foto-mini { width: 48px; height: 48px; object-fit: cover; border-radius: 10px; border: 1px solid var(--karte-rand); }
+.eintrag .extras-zeile { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-top: .2rem; }
+.eintrag .menge { font-size: .82rem; color: var(--leise); }
+.foto-knopf { border: 1px solid var(--karte-rand); background: var(--gold-hell); border-radius: 999px; padding: .1rem .55rem; font: inherit; font-size: .78rem; cursor: pointer; color: var(--text); }
+.dialog-bild .bild-gross { display: grid; place-items: center; min-height: 120px; }
+.dialog-bild .bild-gross img { max-width: 100%; max-height: 70vh; border-radius: 14px; }
+#p-zahl { margin: .8rem 0; }
+
+/* Schnell-Eintrag */
+.eintragen.hervorheben { box-shadow: 0 0 0 3px var(--gold), 0 8px 24px rgba(255, 182, 39, .35); transition: box-shadow .3s; }
+.anleitung { padding-left: 1.2rem; margin: .3rem 0 .8rem; }
+.anleitung li { margin: .3rem 0; line-height: 1.4; }
+.dialog-schnell h3 { margin: .9rem 0 .2rem; }
+.link-zeile { display: flex; gap: .4rem; margin-top: .6rem; }
+.link-zeile input { flex: 1; min-width: 0; font-size: .8rem; }

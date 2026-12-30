@@ -61,14 +61,25 @@ service cloud.firestore {
 
       allow delete: if istAdmin() && uid != request.auth.uid;
 
+      // Abgeschlossene Jahre sind ab dem 1. Januar (deutsche Zeit, im Januar UTC+1) für die ganze Crew offen
+      function jahresStart() {
+        return string((request.time + duration.value(1, 'h')).year()) + '-01-01';
+      }
+      function selbstOderAdmin() {
+        return (istMitglied() && request.auth.uid == uid) || istAdmin();
+      }
+
       match /eintraege/{tag} {
-        // Genaue Einträge: nur die Person selbst und der Admin
-        allow read: if (istMitglied() && request.auth.uid == uid) || istAdmin();
+        // Lesen: die Person selbst und der Admin – abgeschlossene Jahre die ganze Crew
+        allow read: if selbstOderAdmin() || (istMitglied() && resource.data.datum < jahresStart());
         // Schreiben: die Person selbst – oder der Admin (z. B. Excel-Import für ein Mitglied)
         function eintragOk() {
           return ((istMitglied() && request.auth.uid == uid) || istAdmin())
             && tag.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
-            && request.resource.data.keys().hasOnly(['datum', 'anlass', 'geaendert', 'erstellt'])
+            && request.resource.data.keys().hasOnly(['datum', 'anlass', 'geaendert', 'erstellt', 'menge', 'bild'])
+            // optional: Menge pro Getränk, z. B. { bier: 3, schnaps: 1 }; „bild“: es gibt ein Erinnerungsfoto
+            && (!('menge' in request.resource.data) || (request.resource.data.menge is map && request.resource.data.menge.size() <= 8))
+            && (!('bild' in request.resource.data) || request.resource.data.bild is bool)
             && request.resource.data.datum == tag
             && request.resource.data.anlass is string
             && request.resource.data.anlass.size() >= 1
@@ -81,6 +92,20 @@ service cloud.firestore {
         allow update: if eintragOk()
           && request.resource.data.get('erstellt', null) == resource.data.get('erstellt', null);
         allow delete: if istMitglied() && (request.auth.uid == uid || istAdmin());
+      }
+
+      // Erinnerungsfotos (verkleinertes JPEG als Text, eins pro Tag) – gleiche Sichtbarkeit wie die Einträge
+      match /bilder/{tag} {
+        allow read: if selbstOderAdmin() || (istMitglied() && tag < jahresStart());
+        allow create, update: if selbstOderAdmin()
+          && tag.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && request.resource.data.keys().hasOnly(['datum', 'bild', 'geaendert'])
+          && request.resource.data.datum == tag
+          && request.resource.data.bild is string
+          && request.resource.data.bild.size() < 900000
+          && request.resource.data.bild.matches('data:image/jpeg;base64,.*')
+          && request.resource.data.geaendert == request.time;
+        allow delete: if selbstOderAdmin();
       }
     }
 

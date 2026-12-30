@@ -14,6 +14,9 @@ const FB_VERSION = "13.5.1";
 const FB_CDN = `https://www.gstatic.com/firebasejs/${FB_VERSION}/`;
 const XLSX_URL = "https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs";
 const EMULATOR = new URLSearchParams(location.search).has("emulator");
+// Schnell-Eintrag (App-Verknüpfung, Kurzbefehl): ?schnell öffnet direkt „Heute eintragen“
+let schnellStart = new URLSearchParams(location.search).has("schnell");
+const SCHNELL_LINK = new URL("index.html?schnell", location.href.split("?")[0].replace(/[^/]*$/, "")).href;
 const RUHIG = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -261,7 +264,7 @@ function mitgliedAbosStarten() {
     datenGeaendert();
   }, fehler));
   abo.mitglied.push(F.onSnapshot(F.collection(db, "users", uid, "eintraege"), MIT_META, (snap) => {
-    S.meine = snap.docs.map((d) => ({ datum: d.id, anlass: d.data().anlass || "" }));
+    S.meine = snap.docs.map((d) => eintragAus(d.id, d.data()));
     if (!snap.metadata.fromCache) S.geladen.meine = true;
     profilVeroeffentlichen();
     datenGeaendert();
@@ -287,6 +290,60 @@ function mitgliedAbosStarten() {
 
 /** Admin liest alle Listen mit (für Auswertung und Excel-Export) */
 const alleVomServer = new Set();
+/** Firestore-Dokument → Eintrag (mit optionaler Menge und Foto-Hinweis) */
+function eintragAus(id, x) {
+  const e = { datum: id, anlass: x.anlass || "" };
+  if (x.menge && typeof x.menge === "object") {
+    const m = {};
+    for (const g of GETRAENKE) if (Number(x.menge[g.id]) > 0) m[g.id] = Math.min(99, Math.round(Number(x.menge[g.id])));
+    if (Object.keys(m).length) e.menge = m;
+  }
+  if (x.bild === true) e.bild = true;
+  return e;
+}
+
+/* ---------- Getränke & Erinnerungsfotos ---------- */
+const GETRAENKE = [
+  { id: "bier", emoji: "🍺", name: "Bier" },
+  { id: "wein", emoji: "🍷", name: "Wein" },
+  { id: "sekt", emoji: "🥂", name: "Sekt" },
+  { id: "schnaps", emoji: "🥃", name: "Schnaps" },
+  { id: "cocktail", emoji: "🍹", name: "Cocktail" },
+  { id: "longdrink", emoji: "🍸", name: "Longdrink" },
+];
+const mengeText = (m) => GETRAENKE.filter((g) => m && m[g.id]).map((g) => `${g.emoji}\u202f${m[g.id]}`).join(" ");
+
+/** Foto auf höchstens 1200 px verkleinern und als JPEG-Text liefern (passt in ein Firestore-Dokument) */
+async function bildVerkleinern(datei) {
+  const url = URL.createObjectURL(datei);
+  try {
+    const img = await new Promise((ok, fehler) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fehler; i.src = url; });
+    for (const [max, q] of [[1200, 0.72], [1000, 0.62], [800, 0.55], [640, 0.5]]) {
+      const f = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.naturalWidth * f); c.height = Math.round(img.naturalHeight * f);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      const daten = c.toDataURL("image/jpeg", q);
+      if (daten.length < 850000) return daten;
+    }
+    throw new Error("zu groß");
+  } finally { URL.revokeObjectURL(url); }
+}
+
+/** Erinnerungsfoto eines Tages groß anzeigen */
+async function bildZeigen(uid, datum) {
+  const { el } = dialog(`<h2>📷 ${esc(L.wochentag(datum))}, ${L.deDatum(datum)}</h2><div class="bild-gross"><span class="leise">Foto wird geladen …</span></div>`, "dialog-bild");
+  try {
+    const d = await F.getDoc(F.doc(db, "users", uid, "bilder", datum));
+    const daten = d.exists() && d.data().bild;
+    $(".bild-gross", el).innerHTML = daten && /^data:image\/jpeg;base64,/.test(daten) ? `<img src="${daten}" alt="Erinnerungsfoto vom ${L.deDatum(datum)}">` : `<span class="leise">Kein Foto gefunden.</span>`;
+  } catch (e) { $(".bild-gross", el).innerHTML = `<span class="leise">${esc(fehlerText(e))}</span>`; }
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest && e.target.closest("[data-bild-datum]");
+  if (b) { e.preventDefault(); bildZeigen(b.dataset.bildUid, b.dataset.bildDatum); }
+});
+
 function adminEintraegeAbonnieren() {
   const soll = new Set(mitglieder().map((m) => m.uid));
   for (const [uid, u] of abo.alle) if (!soll.has(uid)) { u(); abo.alle.delete(uid); S.alle.delete(uid); alleVomServer.delete(uid); }
@@ -295,7 +352,7 @@ function adminEintraegeAbonnieren() {
       if (!s.metadata.fromCache) alleVomServer.add(uid);
       S.alle.set(uid, s.docs.map((d) => {
         const x = d.data({ serverTimestamps: "estimate" });
-        return { datum: d.id, anlass: x.anlass || "", ...(x.erstellt ? { erstellt: isoVonZeit(x.erstellt) } : {}) };
+        return { ...eintragAus(d.id, x), ...(x.erstellt ? { erstellt: isoVonZeit(x.erstellt) } : {}) };
       }));
       auswertungPlanen();
     }, () => { /* z. B. kurz nach dem Entfernen */ }));
@@ -312,11 +369,11 @@ function profilVeroeffentlichen() {
   clearTimeout(profilTimer);
   profilTimer = setTimeout(() => {
     if (!S.user || !istMitglied() || !S.geladen.meine || !S.geladen.profile) return;
-    const neu = { jahre: L.profilFormen(S.meine), tage: L.profilTage(S.meine, heute()), erfolge: L.erfolge(S.meine, heute()) };
+    const neu = { jahre: L.profilFormen(S.meine), erfolge: L.erfolge(S.meine, heute()) };
     erfolgeFeiern(neu.erfolge);
     const alt = S.profile.get(S.user.uid);
     const neuText = JSON.stringify(neu);
-    if (alt && JSON.stringify({ jahre: alt.jahre, tage: alt.tage, erfolge: alt.erfolge }) === neuText) return;
+    if (alt && JSON.stringify({ jahre: alt.jahre, erfolge: alt.erfolge }) === neuText) return;
     // Nur schreiben, wenn sich das eigene Ergebnis geändert hat. Hat ein anderes Gerät (evtl. mit älterer App-Version)
     // etwas anderes geschrieben, nicht dagegenhalten – sonst überschreiben sich zwei Geräte endlos gegenseitig.
     if (neuText === zuletzt.profil) return;
@@ -368,6 +425,7 @@ function kopfZeichnen() {
   if (!S.user || !S.ich) { k.innerHTML = ""; return; }
   k.innerHTML = `<button class="kopf-knopf" id="profil-knopf" aria-haspopup="true"><span class="avatar klein">${emojiVon(S.user.uid)}</span>${esc(S.ich.name)}${istAdmin() ? ' <span class="abzeichen">Admin</span>' : ""}</button>
     <div class="menue" id="menue" hidden>
+      <button id="m-schnell">📲 Schnell-Eintrag aufs Handy</button>
       <button id="m-emoji">Emoji wählen</button>
       <button id="m-name">Namen ändern</button>
       <button id="m-ab">Abmelden</button>
@@ -382,6 +440,32 @@ function kopfZeichnen() {
     try { await F.updateDoc(F.doc(db, "users", S.user.uid), { name }); toast("Name geändert"); } catch (e) { toast(fehlerText(e), true); }
   };
   $("#m-emoji").onclick = () => emojiWahl();
+  $("#m-schnell").onclick = () => schnellAnleitung();
+}
+
+function schnellAnleitung() {
+  const { el } = dialog(`<h2>📲 Schnell-Eintrag</h2>
+    <p class="leise">Ein Tippen öffnet Promillo mit „Heute eintragen“. Dann einen Anlass-Knopf antippen, wenn du willst noch die Getränke, und fertig.</p>
+    <h3>Android</h3>
+    <ol class="anleitung">
+      <li>Promillo muss über Chrome auf dem Startbildschirm liegen (Chrome-Menü ⋮ → „App installieren“ oder „Zum Startbildschirm hinzufügen“).</li>
+      <li><b>Lange auf das Promillo-Symbol drücken</b> – dort steht „Heute eintragen“.</li>
+      <li>„Heute eintragen“ festhalten und <b>auf den Startbildschirm ziehen</b>. Fertig: ein eigenes Symbol.</li>
+    </ol>
+    <h3>iPhone</h3>
+    <ol class="anleitung">
+      <li>Link unten kopieren.</li>
+      <li>App <b>Kurzbefehle</b> öffnen → <b>＋</b> → „Aktion hinzufügen“ → <b>„URL öffnen“</b> suchen → Link einfügen.</li>
+      <li>Oben den Namen setzen, z. B. „Promillo 🍻“ → Fertig.</li>
+      <li>Startbildschirm lange drücken → <b>Bearbeiten → Widget hinzufügen → Kurzbefehle</b> → deinen Kurzbefehl wählen.
+        Für den Sperrbildschirm: Sperrbildschirm lange drücken → Anpassen → Sperrbildschirm → Widgets → Kurzbefehle.</li>
+    </ol>
+    <p class="leise klein-text">Hinweis fürs iPhone: Der Kurzbefehl öffnet Promillo in Safari, nicht die App vom Home-Bildschirm. Dort musst du dich beim ersten Mal einmal anmelden.</p>
+    <div class="link-zeile"><input readonly value="${esc(SCHNELL_LINK)}" aria-label="Link"><button class="knopf klein" id="b-schnell-kopieren">Kopieren</button></div>`, "dialog-schnell");
+  $("#b-schnell-kopieren", el).onclick = async () => {
+    try { await navigator.clipboard.writeText(SCHNELL_LINK); toast("Link kopiert 📋"); }
+    catch { $("input", el).select(); toast("Bitte den Link markieren und kopieren."); }
+  };
 }
 document.addEventListener("click", () => { const m = $("#menue"); if (m) m.hidden = true; });
 
@@ -605,6 +689,14 @@ ANSICHTEN.liste = {
             <input name="anlass" maxlength="${L.ANLASS_MAX}" placeholder="Anlass – Geburtstag, Grillen, Feierabend …" autocomplete="off" aria-label="Anlass" required>
           </div>
           <div class="chips" id="anlass-chips"></div>
+          <div class="extras">
+            <div class="extras-titel leise">Optional: Was gab's? <span>(antippen zählt hoch)</span><button type="button" class="chip g-null" id="g-null" hidden>↺ zurücksetzen</button></div>
+            <div class="getraenke" id="getraenke"></div>
+            <div class="foto-zeile">
+              <label class="knopf zweit klein" id="foto-knopf">📷 Erinnerungsfoto<input type="file" id="foto-datei" accept="image/*" hidden></label>
+              <span id="foto-vorschau"></span>
+            </div>
+          </div>
           <button class="knopf riesig" type="submit" id="b-eintragen">🍻 Eintragen</button>
           <p class="hinweis" id="schon-da" hidden>Den Tag hast du schon – speichern ändert nur den Anlass.</p>
         </form>
@@ -643,15 +735,46 @@ ANSICHTEN.liste = {
         <button class="knopf zweit klein" id="b-jahr-loeschen"></button></div>
       </section>`;
     const f = $("#f-eintrag");
+    // Formular-Zustand für die optionalen Extras
+    const extra = { menge: {}, bildNeu: null, bildLoeschen: false };
+    const extrasZeichnen = () => {
+      const da = S.meine.find((e) => e.datum === f.datum.value);
+      $("#getraenke").innerHTML = GETRAENKE.map((g) => `<button type="button" class="getraenk ${extra.menge[g.id] ? "an" : ""}" data-g="${g.id}">
+        <span class="g-emoji">${g.emoji}</span><span class="g-name">${g.name}</span>${extra.menge[g.id] ? `<b class="g-zahl">${extra.menge[g.id]}</b>` : ""}</button>`).join("")
+;
+      $("#g-null").hidden = !Object.keys(extra.menge).length;
+      $$("#getraenke .getraenk[data-g]").forEach((b) => (b.onclick = () => { extra.menge[b.dataset.g] = Math.min(99, (extra.menge[b.dataset.g] || 0) + 1); extrasZeichnen(); }));
+      $("#g-null").onclick = () => { extra.menge = {}; extrasZeichnen(); };
+      const hatBild = extra.bildNeu || (da && da.bild && !extra.bildLoeschen);
+      $("#foto-vorschau").innerHTML = extra.bildNeu ? `<img class="foto-mini" src="${extra.bildNeu}" alt=""><button type="button" class="mini" id="foto-weg" aria-label="Foto entfernen">✕</button>`
+        : hatBild ? `<button type="button" class="chip" data-bild-uid="${S.user.uid}" data-bild-datum="${da.datum}">📷 Foto ansehen</button><button type="button" class="mini" id="foto-weg" aria-label="Foto entfernen">✕</button>` : "";
+      if ($("#foto-weg")) $("#foto-weg").onclick = () => { if (extra.bildNeu) extra.bildNeu = null; else extra.bildLoeschen = true; extrasZeichnen(); };
+      $("#foto-knopf").firstChild.textContent = hatBild ? "📷 Anderes Foto" : "📷 Erinnerungsfoto";
+    };
+    const extrasLaden = () => {
+      const da = S.meine.find((e) => e.datum === f.datum.value);
+      extra.menge = da && da.menge ? { ...da.menge } : {};
+      extra.bildNeu = null; extra.bildLoeschen = false;
+      extrasZeichnen();
+    };
+    $("#foto-datei").onchange = async (e) => {
+      const d = e.target.files[0]; e.target.value = "";
+      if (!d) return;
+      try { extra.bildNeu = await bildVerkleinern(d); extra.bildLoeschen = false; extrasZeichnen(); }
+      catch { toast("Das Foto konnte nicht gelesen werden.", true); }
+    };
     const pruefen = () => {
       const da = S.meine.find((e) => e.datum === f.datum.value);
       $("#schon-da").hidden = !da;
-      $("#b-eintragen").textContent = da ? "✏️ Anlass ändern" : f.datum.value === heute() ? "🍻 Heute eintragen" : "🍻 Eintragen";
+      $("#b-eintragen").textContent = da ? "✏️ Ändern" : f.datum.value === heute() ? "🍻 Heute eintragen" : "🍻 Eintragen";
     };
     this.pruefen = pruefen;
+    this.extrasLaden = extrasLaden;
+    extrasLaden();
     f.datum.oninput = () => {
       const da = S.meine.find((e) => e.datum === f.datum.value);
       if (da && !f.anlass.value) f.anlass.value = da.anlass;
+      extrasLaden();
       pruefen();
     };
     f.onsubmit = (e) => {
@@ -660,15 +783,32 @@ ANSICHTEN.liste = {
       if (!L.gueltigesIso(datum)) return toast("Bitte ein gültiges Datum wählen.", true);
       const anlass = L.anlassBereinigen(f.anlass.value);
       if (!anlass) { f.anlass.focus(); return toast("Bitte einen Anlass eintragen 🙂", true); }
-      const neu = !S.meine.some((x) => x.datum === datum);
+      const alt = S.meine.find((x) => x.datum === datum);
+      const neu = !alt;
       const ref = F.doc(db, "users", S.user.uid, "eintraege", datum);
-      (neu ? F.setDoc(ref, { datum, anlass, geaendert: F.serverTimestamp(), erstellt: F.serverTimestamp() })
-        : F.updateDoc(ref, { anlass, geaendert: F.serverTimestamp() }))
-        .catch((err) => toast(fehlerText(err), true));
+      const bildRef = F.doc(db, "users", S.user.uid, "bilder", datum);
+      const menge = Object.keys(extra.menge).length ? { ...extra.menge } : null;
+      const bild = !!extra.bildNeu || (!!(alt && alt.bild) && !extra.bildLoeschen);
+      const daten = { anlass, geaendert: F.serverTimestamp() };
+      if (neu) {
+        if (menge) daten.menge = menge;
+        if (bild) daten.bild = true;
+      } else {
+        daten.menge = menge || F.deleteField();
+        daten.bild = bild || F.deleteField();
+      }
+      const bildNeu = extra.bildNeu, bildWeg = !bild && alt && alt.bild;
+      (async () => {
+        // Foto zuerst speichern, damit der Eintrag nie auf ein fehlendes Foto zeigt
+        if (bildNeu) await F.setDoc(bildRef, { datum, bild: bildNeu, geaendert: F.serverTimestamp() });
+        await (neu ? F.setDoc(ref, { datum, ...daten, erstellt: F.serverTimestamp() }) : F.updateDoc(ref, daten));
+        if (bildWeg) await F.deleteDoc(bildRef);
+      })().catch((err) => toast(fehlerText(err), true));
       const r = $("#b-eintragen").getBoundingClientRect();
       if (neu) { konfetti(undefined, 26, { x: r.left + r.width / 2, y: r.top }); toast(zufall(SPRUECHE)); }
       else toast(`${L.deDatum(datum)} geändert`);
       f.anlass.value = ""; f.datum.value = heute();
+      extrasLaden();
       S.jahr = L.jahrVon(datum);
       monatOeffnen("liste", datum);
       pruefen();
@@ -678,6 +818,17 @@ ANSICHTEN.liste = {
     $("#b-alle-auf").onclick = () => alleKlappen(true);
     $("#b-alle-zu").onclick = () => alleKlappen(false);
     $("#d-import").onchange = (e) => { const d = e.target.files[0]; e.target.value = ""; if (d) importieren(d, S.user.uid); };
+    if (schnellStart) {
+      schnellStart = false;
+      history.replaceState(null, "", location.pathname + (EMULATOR ? "?emulator" : ""));
+      f.datum.value = heute(); extrasLaden(); pruefen();
+      setTimeout(() => {
+        window.scrollTo({ top: Math.max(0, $(".eintragen").offsetTop - 70), behavior: "smooth" });
+        f.anlass.focus();
+        $(".eintragen").classList.add("hervorheben");
+        setTimeout(() => $(".eintragen") && $(".eintragen").classList.remove("hervorheben"), 1600);
+      }, 250);
+    }
   },
 
   fuellen(animieren) {
@@ -717,7 +868,7 @@ ANSICHTEN.liste = {
       ${vergleich ? `<div class="jz-vergleich ${sn.gesamt - vorjahr > 0 ? "mehr" : sn.gesamt - vorjahr < 0 ? "weniger" : ""}">${sn.gesamt - vorjahr > 0 ? "▲" : sn.gesamt - vorjahr < 0 ? "▼" : "＝"} ${vergleich}</div>` : ""}`;
     $("#d-titel").textContent = `Anzahl der Tage ${S.jahr}`;
     $("#l-titel").textContent = `Meine Tage ${S.jahr}`;
-    $("#l-sicht").textContent = laufend ? "nur für dich sichtbar 🔒" : "Crew sieht die Tage, Anlass nur du 🔒";
+    $("#l-sicht").textContent = laufend ? "nur für dich sichtbar 🔒 (bis 1. Januar)" : "für die Crew sichtbar 📖";
     $("#b-jahr-loeschen").textContent = `🗑️ Alle Tage ${S.jahr} löschen`;
     $("#b-jahr-loeschen").hidden = !js.gesamt;
 
@@ -743,10 +894,12 @@ ANSICHTEN.liste = {
       if (b.dataset.aktion === "loeschen") {
         if (!confirm(`${L.deDatum(datum)} löschen?`)) return;
         F.deleteDoc(F.doc(db, "users", S.user.uid, "eintraege", datum)).catch((err) => toast(fehlerText(err), true));
+        if (e && e.bild) F.deleteDoc(F.doc(db, "users", S.user.uid, "bilder", datum)).catch(() => {});
         toast("Gelöscht 🗑️");
       } else {
         const f = $("#f-eintrag");
         f.datum.value = datum; f.anlass.value = e ? e.anlass : "";
+        this.extrasLaden();
         this.pruefen();
         f.anlass.focus();
         window.scrollTo({ top: $(".eintragen").offsetTop - 70, behavior: "smooth" });
@@ -766,7 +919,7 @@ document.addEventListener("toggle", (e) => {
 function monatOeffnen(bereich, datum) { klappStand.set(`${bereich}:${datum.slice(0, 7)}`, true); }
 
 /** Tage nach Monaten gruppiert, jeder Monat auf- und zuklappbar; standardmäßig ist nur der neueste offen */
-function eintragsListe(liste, knoepfe = true, bereich = "liste") {
+function eintragsListe(liste, knoepfe = true, bereich = "liste", uid = S.user && S.user.uid) {
   if (!liste.length) return `<li class="leer">Noch keine Tage in diesem Jahr. 😇</li>`;
   const gruppen = [];
   for (const e of liste) {
@@ -784,7 +937,7 @@ function eintragsListe(liste, knoepfe = true, bereich = "liste") {
       <ul class="eintraege-innen">${g.tage.map((e) => `<li class="eintrag" data-datum="${e.datum}">
         <span class="datum">${L.deDatum(e.datum).slice(0, 6)}</span>
         <span class="tag">${L.wochentag(e.datum).slice(0, 2)}</span>
-        <span class="anlass">${e.anlass === null ? '<span class="leise">🙈 privat</span>' : esc(e.anlass) || '<span class="leise">–</span>'}</span>
+        <span class="anlass">${esc(e.anlass) || '<span class="leise">–</span>'}${e.menge || e.bild ? `<span class="extras-zeile">${e.menge ? `<span class="menge">${mengeText(e.menge)}</span>` : ""}${e.bild ? `<button type="button" class="foto-knopf" data-bild-uid="${uid}" data-bild-datum="${e.datum}">📷 Foto</button>` : ""}</span>` : ""}</span>
         ${knoepfe ? '<button class="mini" data-aktion="bearbeiten" aria-label="Bearbeiten">✏️</button><button class="mini" data-aktion="loeschen" aria-label="Löschen">🗑️</button>' : ""}
       </li>`).join("")}</ul></details></li>`;
   }).join("");
@@ -802,12 +955,35 @@ const urkundenVon = (uid) => ((S.auswertung && S.auswertung.urkunden) || []).fil
 
 const jahrJetztZahl = () => Number(heute().slice(0, 4));
 
+/** Abgeschlossene Jahre der anderen (ab 1. Januar für die Crew offen): uid → { jahr, status, zeit, eintraege } */
+const offeneListen = new Map();
+function offeneJahreLaden(uid) {
+  const jetzt = jahrJetztZahl();
+  const alt = offeneListen.get(uid);
+  if (alt && alt.jahr === jetzt && (alt.status === "laedt" || Date.now() - alt.zeit < 5 * 60e3)) return;
+  offeneListen.set(uid, { jahr: jetzt, status: "laedt", zeit: Date.now(), eintraege: alt ? alt.eintraege : [] });
+  F.getDocs(F.query(F.collection(db, "users", uid, "eintraege"), F.where("datum", "<", `${jetzt}-01-01`)))
+    .then((snap) => offeneListen.set(uid, { jahr: jetzt, status: "ok", zeit: Date.now(), eintraege: snap.docs.map((d) => eintragAus(d.id, d.data())) }))
+    .catch(() => offeneListen.set(uid, { jahr: jetzt, status: "fehler", zeit: Date.now(), eintraege: [] }))
+    .then(() => { if (S.tab === "crew" && S.detailUid === uid) ANSICHTEN.crew.fuellen(); });
+}
+
+/** Große Jahreszahl (wie unter „Ich“); zahl = null → geheim */
+function jahresZahlHtml(jahr, zahl, vorjahr, laufend) {
+  if (zahl == null) return `<div class="jz-label">Tage in ${jahr}</div><b class="jz-zahl">🤫</b><div class="jz-vergleich">geheim bis 1. Januar ${jahr + 1}</div>`;
+  const diff = vorjahr ? zahl - vorjahr : 0;
+  const vergleich = vorjahr ? (diff === 0 ? `genauso viele wie ${jahr - 1}` : `${Math.abs(diff)} ${diff > 0 ? "mehr" : "weniger"} als ${jahr - 1} (${vorjahr})`) + (laufend ? " – bis jetzt" : "") : "";
+  return `<div class="jz-label">${laufend ? "Tage bisher in" : "Tage in"} ${jahr}</div><b class="jz-zahl" data-zahl="${zahl}">${zahl}</b>
+    ${vergleich ? `<div class="jz-vergleich">${diff > 0 ? "▲" : diff < 0 ? "▼" : "＝"} ${vergleich}</div>` : ""}`;
+}
+
 ANSICHTEN.crew = {
   aufbauen() {
     inhalt.innerHTML = S.detailUid
       ? `<section class="karte">
            <div class="zeile"><button class="knopf zweit klein" id="b-zurueck">← Crew</button><select id="jahr-wahl" aria-label="Jahr"></select></div>
            <div class="profil-kopf"><span class="avatar gross" id="p-emoji"></span><div><h2 id="p-name"></h2><div class="leise" id="p-rang"></div></div></div>
+           <div class="jahres-zahl" id="p-zahl"></div>
            <div class="privat-hinweis" id="p-hinweis"></div>
            <h3>Anzahl der Tage</h3><div id="p-monate"></div>
            <h3>Wochentage</h3><div id="p-wochentage"></div>
@@ -815,7 +991,7 @@ ANSICHTEN.crew = {
          </section>
          <section class="karte"><div class="zeile"><h2>Urkunden & Erfolge</h2>${infoKnopf("beides", "Erklärung")}</div><div class="erfolge" id="p-erfolge"></div><div class="urkunden-reihe" id="p-urkunden"></div></section>
          <button class="knopf zweit breit" id="b-schreiben">💬 Nachricht in den Chat</button>`
-      : `<section class="seiten-titel"><div class="zeile"><h1>Die Crew</h1>${infoKnopf("beides", "Abzeichen erklärt")}</div><p class="leise">Wie läuft's bei den anderen? Das laufende Jahr bleibt geheim 🤫 – von abgeschlossenen Jahren siehst du die Tage 📖</p></section>
+      : `<section class="seiten-titel"><div class="zeile"><h1>Die Crew</h1>${infoKnopf("beides", "Abzeichen erklärt")}</div><p class="leise">Wie läuft's bei den anderen? Das laufende Jahr bleibt geheim 🤫 – abgeschlossene Jahre sind offen 📖</p></section>
          <section class="karten" id="karten"></section>`;
     if (S.detailUid) {
       const uid = S.detailUid;
@@ -831,39 +1007,44 @@ ANSICHTEN.crew = {
       const uid = S.detailUid, p = S.profile.get(uid) || { jahre: {}, erfolge: [] };
       const ich = uid === S.user.uid;
       const jetzt = jahrJetztZahl();
-      // Abgeschlossene Jahre der anderen: die Tage (ohne Anlass) aus dem Profil
-      const offeneTage = ich ? [] : L.tageZuEintraegen(p.tage).filter((e) => L.jahrVon(e.datum) < jetzt);
-      const offeneJahre = new Set(offeneTage.map((e) => String(L.jahrVon(e.datum))));
+      // Echte Einträge: eigene; Admin sieht alles; sonst die offenen (abgeschlossenen) Jahre
+      const offen = ich ? null : istAdmin() ? { status: "ok", eintraege: S.alle.get(uid) || [] } : (offeneJahreLaden(uid), offeneListen.get(uid));
+      const echte = ich ? S.meine : offen ? offen.eintraege.filter((e) => istAdmin() || L.jahrVon(e.datum) < jetzt) : [];
       const jahre = ich ? L.jahre(S.meine, heute()).map(String)
-        : [...new Set([...Object.keys(p.jahre || {}), ...offeneJahre, String(jetzt)])];
+        : [...new Set([...Object.keys(p.jahre || {}), ...echte.map((e) => String(L.jahrVon(e.datum))), String(jetzt)])];
       if (!jahre.includes(String(S.jahr))) S.jahr = Number(jahre.sort().pop() || jahrJetzt);
       $("#p-emoji").textContent = emojiVon(uid);
       $("#p-name").textContent = nameVon(uid) + (ich ? " (du)" : "");
       const r = rangVon(uid);
       $("#p-rang").textContent = r ? `${medaille(r.platz)} Platz ${r.platz} bei „wenigste Tage“ im ${L.monatName(r.periode)}` : "Noch kein Ranking";
       jahrOptionen($("#jahr-wahl"), [], S.jahr, jahre);
-      if (ich) {
-        $("#p-hinweis").classList.remove("offen");
-        const st = L.statistik(S.meine, S.jahr, heute());
-        const sn = L.schnitte(S.meine, S.jahr, heute());
-        $("#p-hinweis").textContent = `🔓 Das bist du – du siehst deine echten Zahlen: ${st.gesamt} Tage, Ø ${komma(sn.woche)} pro Woche, Ø ${komma(sn.monat)} pro Monat. ${S.jahr < jetzt ? "Das Jahr ist abgeschlossen: Die anderen sehen deine Tage mit Datum und Wochentag, aber nicht den Anlass." : "Die anderen sehen bei dir nur die Form – am 1. Januar werden die Tage offen, der Anlass bleibt privat."}`;
+      const sichtbar = ich || istAdmin() || (S.jahr < jetzt && offen && offen.status === "ok");
+      const laedt = !sichtbar && S.jahr < jetzt && offen && offen.status === "laedt";
+      const hinweis = $("#p-hinweis");
+      hinweis.classList.toggle("offen", sichtbar && !ich);
+      if (sichtbar) {
+        const st = L.statistik(echte, S.jahr, heute());
+        const sn = L.schnitte(echte, S.jahr, heute());
+        $("#p-zahl").hidden = false;
+        $("#p-zahl").innerHTML = jahresZahlHtml(S.jahr, st.gesamt, L.imJahr(echte, S.jahr - 1).length, S.jahr === jetzt);
+        hinweis.textContent = ich
+          ? `🔓 Das bist du. Ø ${komma(sn.woche)} pro Woche, Ø ${komma(sn.monat)} pro Monat. ${S.jahr < jetzt ? "Das Jahr ist abgeschlossen und für die Crew offen." : "Die anderen sehen bei dir nur die Form – bis zum 1. Januar."}`
+          : S.jahr < jetzt ? `📖 Abgeschlossen und für die Crew offen. Ø ${komma(sn.woche)} pro Woche, Ø ${komma(sn.monat)} pro Monat.`
+          : `👑 Admin-Ansicht – die anderen sehen ${S.jahr} nur verschwommen. Ø ${komma(sn.woche)} pro Woche, Ø ${komma(sn.monat)} pro Monat.`;
         $("#p-monate").innerHTML = monatsDiagramm(st.proMonat);
         $("#p-wochentage").innerHTML = wochentagDiagramm(st.proWochentag);
-        $("#p-liste").innerHTML = `<ul class="eintraege">${eintragsListe(L.imJahr(S.meine, S.jahr), false, "crew")}</ul>`;
-      } else if (S.jahr < jetzt && offeneJahre.has(String(S.jahr))) {
-        const st = L.statistik(offeneTage, S.jahr, heute());
-        const sn = L.schnitte(offeneTage, S.jahr, heute());
-        $("#p-hinweis").textContent = `📖 ${S.jahr} ist abgeschlossen – für die Crew offen: ${st.gesamt} Tage, Ø ${komma(sn.woche)} pro Woche, Ø ${komma(sn.monat)} pro Monat. Den Anlass sieht nur ${nameVon(uid)} 🙈`;
-        $("#p-hinweis").classList.add("offen");
-        $("#p-monate").innerHTML = monatsDiagramm(st.proMonat);
-        $("#p-wochentage").innerHTML = wochentagDiagramm(st.proWochentag);
-        $("#p-liste").innerHTML = `<ul class="eintraege">${eintragsListe(L.imJahr(offeneTage, S.jahr), false, "crew:" + uid)}</ul>`;
+        $("#p-liste").innerHTML = `<ul class="eintraege">${eintragsListe(L.imJahr(echte, S.jahr), false, "crew:" + uid, uid)}</ul>`;
+      } else if (laedt) {
+        $("#p-zahl").hidden = true;
+        hinweis.textContent = `📖 ${S.jahr} ist abgeschlossen – wird geladen …`;
+        $("#p-monate").innerHTML = ""; $("#p-wochentage").innerHTML = ""; $("#p-liste").innerHTML = "";
       } else {
-        $("#p-hinweis").classList.remove("offen");
         const form = (p.jahre || {})[String(S.jahr)] || { m: new Array(12).fill(0), w: new Array(7).fill(0) };
-        $("#p-hinweis").textContent = S.jahr >= jetzt
-          ? `🔒 ${S.jahr} läuft noch – du siehst nur die Form. Am 1. Januar ${S.jahr + 1} werden die Tage für die Crew offen – ohne Anlass.`
-          : `🔒 Für ${S.jahr} hat ${nameVon(uid)} die Tage noch nicht geteilt (passiert beim nächsten Öffnen der App) – du siehst nur die Form.`;
+        $("#p-zahl").hidden = false;
+        $("#p-zahl").innerHTML = jahresZahlHtml(S.jahr, null);
+        hinweis.textContent = S.jahr >= jetzt
+          ? `🔒 ${S.jahr} läuft noch – du siehst nur die Form. Am 1. Januar ${S.jahr + 1} wird alles für die Crew offen.`
+          : "🔒 Die Liste konnte nicht geladen werden – du siehst nur die Form.";
         $("#p-monate").innerHTML = monatsDiagramm(form.m, true);
         $("#p-wochentage").innerHTML = wochentagDiagramm(form.w, true);
         $("#p-liste").innerHTML = `<div class="nebel-liste">${Array.from({ length: 6 }, (_, i) => `<div class="nebel-zeile" style="--b:${40 + ((i * 37) % 50)}%"></div>`).join("")}<span>🙈 streng geheim</span></div>`;
@@ -1106,7 +1287,66 @@ async function dateiAusgeben(daten, name, typ) {
 }
 
 let vorlageCache;
-async function exportieren(blaetter, dateiname) {
+/** Zusatzblätter für den Export: Getränke, Urkunden, Fotos. personen: [{ uid, name, eintraege }], jahr: nur dieses Jahr (oder null) */
+async function exportZusatz(personen, jahr) {
+  const mehrere = personen.length > 1;
+  const imZeitraum = (e) => jahr == null || L.jahrVon(e.datum) === jahr;
+  const tage = personen.flatMap((p) => p.eintraege.filter(imZeitraum).map((e) => ({ ...e, wer: p.name, uid: p.uid })))
+    .sort((a, b) => (a.datum < b.datum ? -1 : a.datum > b.datum ? 1 : a.wer.localeCompare(b.wer, "de")));
+  const zusatz = [];
+
+  // Getränke: alle Tage mit Menge oder Foto, unten die Summen
+  const mitExtra = tage.filter((e) => e.menge || e.bild);
+  if (mitExtra.length) {
+    const vorn = mehrere ? ["Person"] : [];
+    const kopf = [...vorn, "Datum", "Wochentag", "Anlass", ...GETRAENKE.map((g) => g.name), "Gesamt", "Foto"];
+    const ersteG = vorn.length + 3;
+    const zeilen = mitExtra.map((e, i) => {
+      const r = i + 2;
+      const gesamt = GETRAENKE.reduce((n, g) => n + ((e.menge && e.menge[g.id]) || 0), 0);
+      return [...(mehrere ? [e.wer] : []), { datum: e.datum }, L.wochentag(e.datum), e.anlass,
+        ...GETRAENKE.map((g) => (e.menge && e.menge[g.id]) || ""),
+        { formel: `SUM(${xlSpalte(ersteG)}${r}:${xlSpalte(ersteG + GETRAENKE.length - 1)}${r})`, wert: gesamt }, e.bild ? "📷 ja" : ""];
+    });
+    const ende = mitExtra.length + 1;
+    zeilen.push([...(mehrere ? [""] : []), "", "", { text: "Summe", stil: 2 },
+      ...GETRAENKE.map((g, k) => ({ formel: `SUM(${xlSpalte(ersteG + k)}2:${xlSpalte(ersteG + k)}${ende})`, wert: mitExtra.reduce((n, e) => n + ((e.menge && e.menge[g.id]) || 0), 0), stil: 2 })),
+      { formel: `SUM(${xlSpalte(ersteG + GETRAENKE.length)}2:${xlSpalte(ersteG + GETRAENKE.length)}${ende})`, wert: 0, stil: 2 }, ""]);
+    zusatz.push({ name: "Getränke", art: "tabelle", kopf, zeilen, breiten: [...(mehrere ? [16] : []), 12.5, 12, 40, ...GETRAENKE.map(() => 10), 9, 8] });
+  }
+
+  // Urkunden
+  const uids = new Set(personen.map((p) => p.uid));
+  const urk = ((S.auswertung && S.auswertung.urkunden) || [])
+    .filter((u) => u.uids.some((x) => uids.has(x)) && (jahr == null || String(u.periode).startsWith(String(jahr))))
+    .sort((a, b) => (a.periode < b.periode ? 1 : a.periode > b.periode ? -1 : 0));
+  if (urk.length) {
+    zusatz.push({ name: "Urkunden", art: "tabelle", kopf: ["Zeitraum", "Urkunde", "Für", "Wofür"], breiten: [18, 30, 30, 50],
+      zeilen: urk.map((u) => { const d = L.URKUNDEN[u.id] || {}; return [L.periodeName(u), `${d.emoji || ""} ${L.urkundeTitel(u)}`, u.uids.map(nameVon).join(", "), d.text || ""]; }) });
+  }
+
+  // Fotos (werden jetzt erst geladen)
+  const mitBild = tage.filter((e) => e.bild);
+  if (mitBild.length) {
+    toast(`${mitBild.length} Fotos werden geladen …`);
+    const fotos = [];
+    for (const e of mitBild) {
+      try {
+        const d = await F.getDoc(F.doc(db, "users", e.uid, "bilder", e.datum));
+        const daten = d.exists() && d.data().bild;
+        if (!daten || !daten.startsWith("data:image/jpeg;base64,")) continue;
+        const bin = atob(daten.slice(23)), jpeg = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) jpeg[i] = bin.charCodeAt(i);
+        fotos.push({ datum: e.datum, text: (mehrere ? e.wer + ": " : "") + e.anlass, jpeg });
+      } catch { /* einzelnes Foto fehlt – weiter */ }
+    }
+    if (fotos.length) zusatz.push({ name: "Fotos", art: "fotos", fotos });
+  }
+  return zusatz;
+}
+const xlSpalte = (i) => { let t = ""; i++; while (i) { const m = (i - 1) % 26; t = String.fromCharCode(65 + m) + t; i = Math.floor((i - 1) / 26); } return t; };
+
+async function exportieren(blaetter, dateiname, personen = [], jahr = null) {
   if (!istAdmin()) return;
   try {
     if (!vorlageCache) {
@@ -1114,7 +1354,8 @@ async function exportieren(blaetter, dateiname) {
       if (!r.ok) throw new Error("Vorlage nicht gefunden");
       vorlageCache = new Uint8Array(await r.arrayBuffer());
     }
-    const daten = window.ExcelVorlage.erzeugen(vorlageCache, blaetter, window.fflate);
+    const zusatz = personen.length ? await exportZusatz(personen, jahr) : [];
+    const daten = window.ExcelVorlage.erzeugen(vorlageCache, blaetter, window.fflate, new Date(), zusatz);
     await dateiAusgeben(daten, dateiname, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     toast("Excel-Datei erstellt 📊");
   } catch (e) { toast("Export fehlgeschlagen: " + e.message, true); }
@@ -1172,9 +1413,12 @@ async function jahrLoeschen(uid, jahr) {
   if (antwort == null) return;
   if (antwort.trim() !== String(jahr)) return toast("Nicht gelöscht – die Jahreszahl stimmte nicht.", true);
   try {
-    for (let i = 0; i < tage.length; i += 400) {
+    for (let i = 0; i < tage.length; i += 200) {
       const batch = F.writeBatch(db);
-      for (const e of tage.slice(i, i + 400)) batch.delete(F.doc(db, "users", uid, "eintraege", e.datum));
+      for (const e of tage.slice(i, i + 200)) {
+        batch.delete(F.doc(db, "users", uid, "eintraege", e.datum));
+        if (e.bild) batch.delete(F.doc(db, "users", uid, "bilder", e.datum));
+      }
       await batch.commit();
     }
     toast(`${tage.length} Tage aus ${jahr} gelöscht 🗑️`);
@@ -1297,7 +1541,7 @@ ANSICHTEN.admin = {
       const liste = S.alle.get(uid) || [];
       const js = L.jahre(liste, heute()).sort((a, b) => a - b);
       exportieren(js.map((j) => ({ name: String(j), titel: `alkoholreiche Tage ${j}`, jahr: j, eintraege: liste })),
-        `alkoholreiche_Tage_${dateiTeil(nameVon(uid))}.xlsx`);
+        `alkoholreiche_Tage_${dateiTeil(nameVon(uid))}.xlsx`, [{ uid, name: nameVon(uid), eintraege: liste }]);
     };
     $("#im-datei").onchange = (e) => { const d = e.target.files[0]; e.target.value = ""; if (d) importieren(d, $("#im-person").value); };
     $("#im-person").onchange = () => this.fuellen();
@@ -1305,7 +1549,7 @@ ANSICHTEN.admin = {
     $("#b-ex-alle").onclick = () => {
       const j = Number($("#ex-jahr").value);
       exportieren(mitglieder().map((m) => ({ name: m.name, titel: `alkoholreiche Tage ${j} – ${m.name}`, jahr: j, eintraege: S.alle.get(m.uid) || [] })),
-        `alkoholreiche_Tage_${j}_alle.xlsx`);
+        `alkoholreiche_Tage_${j}_alle.xlsx`, mitglieder().map((m) => ({ uid: m.uid, name: m.name, eintraege: S.alle.get(m.uid) || [] })), j);
     };
   },
 

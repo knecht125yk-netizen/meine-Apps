@@ -2,8 +2,9 @@
 
 Web-App (PWA) zum Eintragen alkoholreicher Tage, für eine kleine geschlossene Gruppe. Läuft auf iPhone, Android und PC im Browser und lässt sich wie eine App auf den Home-Bildschirm legen. Man braucht keinen App Store und es kostet nichts.
 
-- **Ich:** Tag eintragen (Datum, Anlass, Vorschläge aus früheren Anlässen), ändern, löschen. „Meine Tage“ ist nach Monaten gruppiert und lässt sich monatsweise auf- und zuklappen. Ein Bierglas füllt sich mit den Tagen der Woche. Dazu kommen die Diagramme wie in der Excel-Vorlage („Anzahl der Tage“ pro Monat in den Monatsfarben der Vorlage, Wochentage), eine große Jahreszahl (Tage im gewählten Jahr mit Vergleich zum Vorjahr), Kennzahlen (Ø pro Woche und Ø pro Monat mit einer Nachkommastelle) und persönliche Erfolge (z. B. „Eine Woche Pause“). Über die Jahresleiste oben lassen sich alle Jahre anschauen. Den Anlass sieht nur man selbst, die Tage des laufenden Jahres ebenso.
-- **Crew:** Das laufende Jahr der anderen ist **verschwommen**: Man sieht die Form ihrer Diagramme, aber keine Zahlen und keine Liste. **Von abgeschlossenen Jahren sieht die Crew ab dem 1. Januar die Tage**: echte Diagramme und die Liste mit Datum und Wochentag. Der Anlass bleibt privat. Dazu Platz im Ranking, Urkunden und Erfolge.
+- **Ich:** Tag eintragen (Datum, Anlass, Vorschläge aus früheren Anlässen), ändern, löschen. „Meine Tage“ ist nach Monaten gruppiert und lässt sich monatsweise auf- und zuklappen. Ein Bierglas füllt sich mit den Tagen der Woche. Dazu kommen die Diagramme wie in der Excel-Vorlage („Anzahl der Tage“ pro Monat in den Monatsfarben der Vorlage, Wochentage), eine große Jahreszahl (Tage im gewählten Jahr mit Vergleich zum Vorjahr), Kennzahlen (Ø pro Woche und Ø pro Monat mit einer Nachkommastelle) und persönliche Erfolge (z. B. „Eine Woche Pause“). Über die Jahresleiste oben lassen sich alle Jahre anschauen. Optional lassen sich pro Tag die Getränke antippen (🍺 Bier, 🍷 Wein, 🥂 Sekt, 🥃 Schnaps, 🍹 Cocktail, 🍸 Longdrink; jedes Antippen zählt eins hoch) und ein Erinnerungsfoto anhängen. Das Foto wird verkleinert direkt in Firestore gespeichert, ohne Firebase Storage, deshalb reicht der kostenlose Tarif. Das laufende Jahr sieht nur man selbst.
+- **Schnell-Eintrag:** Unter Profil → „📲 Schnell-Eintrag aufs Handy“ steht eine Anleitung. Auf Android lange auf das Promillo-Symbol drücken, dort erscheint „Heute eintragen“, das man auf den Startbildschirm ziehen kann. Auf dem iPhone geht es per Kurzbefehl mit dem Link `index.html?schnell`, auch als Widget auf Home- und Sperrbildschirm.
+- **Crew:** Das laufende Jahr der anderen ist **verschwommen**: Man sieht die Form ihrer Diagramme, aber keine Zahlen und keine Liste. **Abgeschlossene Jahre sind ab dem 1. Januar (deutsche Zeit) für die ganze Crew offen**: große Gesamtzahl, echte Diagramme und die Liste mit Anlass, Menge und Foto. Dazu Platz im Ranking, Urkunden und Erfolge.
 - **Ranking:** Podest für diesen Monat, den letzten Monat und dieses Jahr, umschaltbar „wenigste“ oder „meiste Tage“. Es zeigt nur Plätze, keine Zahlen.
 - **Urkunden:** Sie werden nach jedem abgeschlossenen Monat und Jahr automatisch vergeben. Jede Urkunde lässt sich als Bild teilen.
   - 🐪 Kamel: wenigste Tage
@@ -25,7 +26,7 @@ Web-App (PWA) zum Eintragen alkoholreicher Tage, für eine kleine geschlossene G
 - **Anlass ist Pflicht:** Ohne Anlass lässt sich kein Tag speichern. Beim Import bekommen Tage ohne Anlass den Text „nicht angegeben“.
 - **Erfolge:** 3, 5, 7, 10 und 14 Tage Pause, eine ganze Woche Montag bis Sonntag ohne, ein Wochenende Freitag bis Sonntag ohne, ein Monat mit höchstens 4 Tagen.
 - **Chat:** Nachrichten an die Gruppe, Schnell-Emojis, ein roter Punkt bei neuen Nachrichten.
-- **Admin:** Anfragen freigeben oder ablehnen, Mitglieder sperren oder entfernen. Dort liegen auch der **Excel-Export** und der **Excel-Import für Mitglieder**. Außerdem kann der Admin bei einem Mitglied alle Tage eines Jahres löschen, etwa wenn ein Import danebenging.
+- **Admin:** Anfragen freigeben oder ablehnen, Mitglieder sperren oder entfernen. Dort liegen auch der **Excel-Export** und der **Excel-Import für Mitglieder**. Außerdem kann der Admin bei einem Mitglied alle Tage eines Jahres löschen, etwa wenn ein Import danebenging. Der Excel-Export enthält außer den Jahresblättern aus der Vorlage, wenn vorhanden, die Blätter **Getränke** (Tage mit Menge oder Foto, mit Summen), **Urkunden** und **Fotos** (die Bilder eingebettet).
 - **Excel:**
   - Der Export nutzt die Original-Vorlage `vorlage/alkoholreiche_Tage.xlsx` mit Formatierung, Monatsfarben, Formeln und Diagramm. Eine Person ergibt ein Blatt pro Jahr; „Alle“ ergibt ein Blatt pro Person.
   - Importieren kann jede/r die eigene alte Excel-Liste, auch mit mehreren Jahren. Jedes Blatt wird gelesen, aus Spalte A das Datum und aus Spalte C der Anlass.
@@ -41,7 +42,7 @@ Adresse nach dem Veröffentlichen: `https://knecht125yk-netizen.github.io/meine-
 | | sieht | schreibt |
 |---|---|---|
 | nicht angemeldet / angefragt / gesperrt | nichts | nichts |
-| freigegebenes Mitglied | die **eigene** Liste genau; von den anderen bei abgeschlossenen Jahren die Tage mit Datum (ohne Anlass), im laufenden Jahr nur verschwommene Formen; Plätze, Urkunden, Erfolge; Chat | nur in die eigene Liste, eigenes Profil, Chat |
+| freigegebenes Mitglied | die **eigene** Liste genau; von den anderen die abgeschlossenen Jahre komplett, im laufenden Jahr nur verschwommene Formen; Plätze, Urkunden, Erfolge; Chat | nur in die eigene Liste, eigenes Profil, Chat |
 | Admin | zusätzlich alle Listen genau (für Ranking, Urkunden und Excel-Export) | gibt frei, sperrt, entfernt; berechnet Ranking und Urkunden |
 
 Ranking und Urkunden berechnet die App des Admins. Veröffentlicht werden nur Plätze und Urkunden, keine Zahlen. Neue Einträge der anderen fließen ins Ranking ein, sobald der Admin die App das nächste Mal offen hat.
@@ -116,7 +117,9 @@ Daten in Firestore:
 - `config/auswertung`: Plätze und Urkunden
 - `users/{uid}`: Name, E-Mail, Status, Emoji
 - `users/{uid}/eintraege/{JJJJ-MM-TT}`: ein Dokument pro Tag, wie eine Zeile der Vorlage. Dazu kommt die Erstellzeit `erstellt`, die nach dem Anlegen nicht mehr geändert werden kann.
-- `profile/{uid}`: verschwommene Formen (Werte 0 bis 1 relativ zum eigenen Höchstwert), die Daten der abgeschlossenen Jahre ohne Anlass (`tage`) und die Erfolge
+- `users/{uid}/eintraege/{JJJJ-MM-TT}`: Datum, Anlass, optional `menge` (z. B. `{ bier: 3 }`) und `bild: true`
+- `users/{uid}/bilder/{JJJJ-MM-TT}`: Erinnerungsfoto als verkleinertes JPEG (Data-URL, unter 900 KB)
+- `profile/{uid}`: verschwommene Formen (Werte 0 bis 1 relativ zum eigenen Höchstwert) und die Erfolge
 - `nachrichten/{id}`
 
 Firebase wird beim Start aus dem Internet geladen, SheetJS (nur für den Import) beim ersten Import. Bereits geladene Einträge bleiben offline sichtbar. Neue Einträge ohne Netz werden übertragen, sobald wieder Verbindung besteht.
