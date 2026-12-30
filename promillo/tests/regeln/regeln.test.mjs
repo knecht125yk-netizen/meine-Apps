@@ -30,6 +30,8 @@ beforeEach(async () => {
     await setDoc(doc(d, "users/neu"), { name: "Neu", status: "angefragt", angelegt: t });
     await setDoc(doc(d, "users/bad"), { name: "Bad", status: "gesperrt", angelegt: t });
     await setDoc(doc(d, "users/max/eintraege/2026-12-20"), { datum: "2026-12-20", anlass: "Feier", geaendert: t });
+    await setDoc(doc(d, "users/admin/eintraege/2019-05-01"), { datum: "2019-05-01", anlass: "Maifest", geaendert: t });
+    await setDoc(doc(d, "users/admin/bilder/2019-05-01"), { datum: "2019-05-01", bild: "data:image/jpeg;base64,AAA", geaendert: t });
     await setDoc(doc(d, "nachrichten/n1"), { von: "max", name: "Max", text: "Hallo", zeit: t });
   });
 });
@@ -87,8 +89,30 @@ test("Genaue Einträge sieht nur die Person selbst und der Admin", async () => {
   await assertSucceeds(getDocs(collection(db("admin"), "users/max/eintraege")));
   await assertFails(getDocs(collection(db("max"), "users/admin/eintraege")));
   await assertFails(getDoc(doc(db("max"), "users/admin/eintraege/2026-12-20")));
-  // auch alte Jahre: Datum und Anlass bleiben privat
-  await assertFails(getDocs(query(collection(db("max"), "users/admin/eintraege"), where("datum", "<", "2026-01-01"))));
+});
+
+test("Abgeschlossene Jahre (Einträge und Fotos) sind für die Crew offen, das laufende nicht", async () => {
+  const jahr = new Date(Date.now() + 3600e3).getUTCFullYear();
+  const alt = (wer) => query(collection(db(wer), "users/admin/eintraege"), where("datum", "<", `${jahr}-01-01`));
+  await assertSucceeds(getDocs(alt("max")));
+  await assertSucceeds(getDoc(doc(db("max"), "users/admin/eintraege/2019-05-01")));
+  await assertSucceeds(getDoc(doc(db("max"), "users/admin/bilder/2019-05-01")));
+  await assertFails(getDocs(query(collection(db("max"), "users/admin/eintraege"), where("datum", "<", `${jahr + 1}-01-01`))));
+  await assertFails(getDoc(doc(db("max"), `users/admin/bilder/${jahr}-01-01`)));
+  await assertFails(getDocs(alt("neu")));
+  await assertFails(getDoc(doc(db("bad"), "users/admin/bilder/2019-05-01")));
+});
+
+test("Menge und Foto: optional, nur eigene", async () => {
+  const t = serverTimestamp();
+  await assertSucceeds(setDoc(doc(db("max"), "users/max/eintraege/2026-12-26"), { ...eintrag("2026-12-26"), menge: { bier: 3, schnaps: 1 }, bild: true }));
+  await assertFails(setDoc(doc(db("max"), "users/max/eintraege/2026-12-27"), { ...eintrag("2026-12-27"), menge: "viel" }));
+  await assertFails(setDoc(doc(db("max"), "users/max/eintraege/2026-12-27"), { ...eintrag("2026-12-27"), bild: "ja" }));
+  await assertSucceeds(setDoc(doc(db("max"), "users/max/bilder/2026-12-26"), { datum: "2026-12-26", bild: "data:image/jpeg;base64,/9j/4AAQ", geaendert: t }));
+  await assertFails(setDoc(doc(db("max"), "users/max/bilder/2026-12-27"), { datum: "2026-12-27", bild: "data:text/html;base64,PGI+", geaendert: t }));
+  await assertFails(setDoc(doc(db("max"), "users/max/bilder/2026-12-27"), { datum: "2026-12-27", bild: "data:image/jpeg;base64," + "A".repeat(900000), geaendert: t }));
+  await assertFails(setDoc(doc(db("max"), "users/admin/bilder/2026-12-27"), { datum: "2026-12-27", bild: "data:image/jpeg;base64,AA", geaendert: t }));
+  await assertSucceeds(deleteDoc(doc(db("max"), "users/max/bilder/2026-12-26")));
 });
 
 test("Mitglieder sehen alle Benutzer, schreiben nur in die eigene Liste", async () => {
