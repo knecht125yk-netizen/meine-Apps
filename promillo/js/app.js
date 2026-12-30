@@ -14,6 +14,9 @@ const FB_VERSION = "13.5.1";
 const FB_CDN = `https://www.gstatic.com/firebasejs/${FB_VERSION}/`;
 const XLSX_URL = "https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs";
 const EMULATOR = new URLSearchParams(location.search).has("emulator");
+// Schnell-Eintrag (App-Verknüpfung, Kurzbefehl): ?schnell öffnet direkt „Heute eintragen“
+let schnellStart = new URLSearchParams(location.search).has("schnell");
+const SCHNELL_LINK = new URL("index.html?schnell", location.href.split("?")[0].replace(/[^/]*$/, "")).href;
 const RUHIG = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -422,6 +425,7 @@ function kopfZeichnen() {
   if (!S.user || !S.ich) { k.innerHTML = ""; return; }
   k.innerHTML = `<button class="kopf-knopf" id="profil-knopf" aria-haspopup="true"><span class="avatar klein">${emojiVon(S.user.uid)}</span>${esc(S.ich.name)}${istAdmin() ? ' <span class="abzeichen">Admin</span>' : ""}</button>
     <div class="menue" id="menue" hidden>
+      <button id="m-schnell">📲 Schnell-Eintrag aufs Handy</button>
       <button id="m-emoji">Emoji wählen</button>
       <button id="m-name">Namen ändern</button>
       <button id="m-ab">Abmelden</button>
@@ -436,6 +440,32 @@ function kopfZeichnen() {
     try { await F.updateDoc(F.doc(db, "users", S.user.uid), { name }); toast("Name geändert"); } catch (e) { toast(fehlerText(e), true); }
   };
   $("#m-emoji").onclick = () => emojiWahl();
+  $("#m-schnell").onclick = () => schnellAnleitung();
+}
+
+function schnellAnleitung() {
+  const { el } = dialog(`<h2>📲 Schnell-Eintrag</h2>
+    <p class="leise">Ein Tippen öffnet Promillo mit „Heute eintragen“. Dann einen Anlass-Knopf antippen, wenn du willst noch die Getränke, und fertig.</p>
+    <h3>Android</h3>
+    <ol class="anleitung">
+      <li>Promillo muss über Chrome auf dem Startbildschirm liegen (Chrome-Menü ⋮ → „App installieren“ oder „Zum Startbildschirm hinzufügen“).</li>
+      <li><b>Lange auf das Promillo-Symbol drücken</b> – dort steht „Heute eintragen“.</li>
+      <li>„Heute eintragen“ festhalten und <b>auf den Startbildschirm ziehen</b>. Fertig: ein eigenes Symbol.</li>
+    </ol>
+    <h3>iPhone</h3>
+    <ol class="anleitung">
+      <li>Link unten kopieren.</li>
+      <li>App <b>Kurzbefehle</b> öffnen → <b>＋</b> → „Aktion hinzufügen“ → <b>„URL öffnen“</b> suchen → Link einfügen.</li>
+      <li>Oben den Namen setzen, z. B. „Promillo 🍻“ → Fertig.</li>
+      <li>Startbildschirm lange drücken → <b>Bearbeiten → Widget hinzufügen → Kurzbefehle</b> → deinen Kurzbefehl wählen.
+        Für den Sperrbildschirm: Sperrbildschirm lange drücken → Anpassen → Sperrbildschirm → Widgets → Kurzbefehle.</li>
+    </ol>
+    <p class="leise klein-text">Hinweis fürs iPhone: Der Kurzbefehl öffnet Promillo in Safari, nicht die App vom Home-Bildschirm. Dort musst du dich beim ersten Mal einmal anmelden.</p>
+    <div class="link-zeile"><input readonly value="${esc(SCHNELL_LINK)}" aria-label="Link"><button class="knopf klein" id="b-schnell-kopieren">Kopieren</button></div>`, "dialog-schnell");
+  $("#b-schnell-kopieren", el).onclick = async () => {
+    try { await navigator.clipboard.writeText(SCHNELL_LINK); toast("Link kopiert 📋"); }
+    catch { $("input", el).select(); toast("Bitte den Link markieren und kopieren."); }
+  };
 }
 document.addEventListener("click", () => { const m = $("#menue"); if (m) m.hidden = true; });
 
@@ -788,6 +818,17 @@ ANSICHTEN.liste = {
     $("#b-alle-auf").onclick = () => alleKlappen(true);
     $("#b-alle-zu").onclick = () => alleKlappen(false);
     $("#d-import").onchange = (e) => { const d = e.target.files[0]; e.target.value = ""; if (d) importieren(d, S.user.uid); };
+    if (schnellStart) {
+      schnellStart = false;
+      history.replaceState(null, "", location.pathname + (EMULATOR ? "?emulator" : ""));
+      f.datum.value = heute(); extrasLaden(); pruefen();
+      setTimeout(() => {
+        window.scrollTo({ top: Math.max(0, $(".eintragen").offsetTop - 70), behavior: "smooth" });
+        f.anlass.focus();
+        $(".eintragen").classList.add("hervorheben");
+        setTimeout(() => $(".eintragen") && $(".eintragen").classList.remove("hervorheben"), 1600);
+      }, 250);
+    }
   },
 
   fuellen(animieren) {
