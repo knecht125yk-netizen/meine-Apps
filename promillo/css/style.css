@@ -461,3 +461,13 @@ details[open] .eintraege-innen { animation: reinrutschen .25s ease-out; }
 .dialog-schnell h3 { margin: .9rem 0 .2rem; }
 .link-zeile { display: flex; gap: .4rem; margin-top: .6rem; }
 .link-zeile input { flex: 1; min-width: 0; font-size: .8rem; }
+
+/* Urkunden gruppiert */
+.urk-werkzeug { margin: .4rem 0 .2rem; gap: .5rem; }
+.urk-werkzeug h3 { margin: .8rem 0 .2rem; }
+.urk-sort { width: auto; font-size: .85rem; padding: .3rem .6rem; }
+.urk-gruppe { border-top: 1px solid var(--karte-rand); }
+.urk-gruppe:first-child { border-top: 0; }
+.urk-gruppe summary { display: flex; align-items: center; gap: .6rem; padding: .7rem .2rem; cursor: pointer; list-style: none; user-select: none; }
+.urk-gruppe summary::-webkit-details-marker { display: none; }
+.urk-gruppe .urkunden-gitter { padding: 0 0 .8rem; }
