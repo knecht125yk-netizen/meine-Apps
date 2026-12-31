@@ -66,7 +66,7 @@ const S = {
   auswertung: null,
   nachrichten: [],
   tab: "liste", jahr: new Date().getFullYear(), detailUid: null,
-  rangZeitraum: "monat", rangRichtung: "wenig", urkundenFilter: "alle",
+  rangZeitraum: "monat", rangRichtung: "wenig", urkundenFilter: "alle", urkSort: "zeit",
   registrierName: "", ansicht: "", geladen: { meine: false, profile: false },
 };
 const abo = { basis: [], mitglied: [], alle: new Map() };
@@ -810,6 +810,7 @@ ANSICHTEN.liste = {
       f.anlass.value = ""; f.datum.value = heute();
       extrasLaden();
       S.jahr = L.jahrVon(datum);
+      S.jahrGemerkt = { jahr: S.jahr, bis: Date.now() + 5000 };
       monatOeffnen("liste", datum);
       pruefen();
     };
@@ -843,7 +844,10 @@ ANSICHTEN.liste = {
     $("#held-pause").className = "pille " + (st.heute ? "pille-gold" : "pille-gruen");
 
     // Jahresauswahl: alle Jahre mit Einträgen (und das laufende)
-    const jahreListe = L.jahre(meine, h).sort((a, b) => b - a);
+    const jahreListe = L.jahre(meine, h);
+    // Gerade in einem anderen Jahr eingetragen: das Jahr stehen lassen, bis der neue Tag aus der Datenbank kommt
+    if (S.jahrGemerkt && S.jahrGemerkt.bis > Date.now() && !jahreListe.includes(S.jahrGemerkt.jahr)) jahreListe.push(S.jahrGemerkt.jahr);
+    jahreListe.sort((a, b) => b - a);
     if (!jahreListe.includes(S.jahr)) S.jahr = jahreListe[0];
     $("#jahr-leiste").innerHTML = jahreListe.map((j) => `<button type="button" class="jahr-chip ${j === S.jahr ? "aktiv" : ""}" data-jahr="${j}">${j}</button>`).join("");
     $$("#jahr-leiste button").forEach((b) => (b.onclick = () => { S.jahr = Number(b.dataset.jahr); inhalt.classList.remove("ruhig"); this.fuellen(true); }));
@@ -989,7 +993,9 @@ ANSICHTEN.crew = {
            <h3>Wochentage</h3><div id="p-wochentage"></div>
            <h3>Die Liste</h3><div id="p-liste"></div>
          </section>
-         <section class="karte"><div class="zeile"><h2>Urkunden & Erfolge</h2>${infoKnopf("beides", "Erklärung")}</div><div class="erfolge" id="p-erfolge"></div><div class="urkunden-reihe" id="p-urkunden"></div></section>
+         <section class="karte"><div class="zeile"><h2>Urkunden & Erfolge</h2>${infoKnopf("beides", "Erklärung")}</div>
+           <h3>Erfolge</h3><div class="erfolge" id="p-erfolge"></div>
+           <div class="zeile urk-werkzeug"><h3 id="p-urk-titel">Urkunden</h3>${urkSortWahl()}</div><div class="urk-gruppen" id="p-urkunden"></div></section>
          <button class="knopf zweit breit" id="b-schreiben">💬 Nachricht in den Chat</button>`
       : `<section class="seiten-titel"><div class="zeile"><h1>Die Crew</h1>${infoKnopf("beides", "Abzeichen erklärt")}</div><p class="leise">Wie läuft's bei den anderen? Das laufende Jahr bleibt geheim 🤫 – abgeschlossene Jahre sind offen 📖</p></section>
          <section class="karten" id="karten"></section>`;
@@ -1008,8 +1014,9 @@ ANSICHTEN.crew = {
       const ich = uid === S.user.uid;
       const jetzt = jahrJetztZahl();
       // Echte Einträge: eigene; Admin sieht alles; sonst die offenen (abgeschlossenen) Jahre
+      // (auch der Admin sieht das laufende Jahr der anderen hier nur verschwommen – wie alle)
       const offen = ich ? null : istAdmin() ? { status: "ok", eintraege: S.alle.get(uid) || [] } : (offeneJahreLaden(uid), offeneListen.get(uid));
-      const echte = ich ? S.meine : offen ? offen.eintraege.filter((e) => istAdmin() || L.jahrVon(e.datum) < jetzt) : [];
+      const echte = ich ? S.meine : offen ? offen.eintraege.filter((e) => L.jahrVon(e.datum) < jetzt) : [];
       const jahre = ich ? L.jahre(S.meine, heute()).map(String)
         : [...new Set([...Object.keys(p.jahre || {}), ...echte.map((e) => String(L.jahrVon(e.datum))), String(jetzt)])];
       if (!jahre.includes(String(S.jahr))) S.jahr = Number(jahre.sort().pop() || jahrJetzt);
@@ -1018,7 +1025,7 @@ ANSICHTEN.crew = {
       const r = rangVon(uid);
       $("#p-rang").textContent = r ? `${medaille(r.platz)} Platz ${r.platz} bei „wenigste Tage“ im ${L.monatName(r.periode)}` : "Noch kein Ranking";
       jahrOptionen($("#jahr-wahl"), [], S.jahr, jahre);
-      const sichtbar = ich || istAdmin() || (S.jahr < jetzt && offen && offen.status === "ok");
+      const sichtbar = ich || (S.jahr < jetzt && offen && offen.status === "ok");
       const laedt = !sichtbar && S.jahr < jetzt && offen && offen.status === "laedt";
       const hinweis = $("#p-hinweis");
       hinweis.classList.toggle("offen", sichtbar && !ich);
@@ -1029,8 +1036,7 @@ ANSICHTEN.crew = {
         $("#p-zahl").innerHTML = jahresZahlHtml(S.jahr, st.gesamt, L.imJahr(echte, S.jahr - 1).length, S.jahr === jetzt);
         hinweis.textContent = ich
           ? `🔓 Das bist du. Ø ${komma(sn.woche)} pro Woche, Ø ${komma(sn.monat)} pro Monat. ${S.jahr < jetzt ? "Das Jahr ist abgeschlossen und für die Crew offen." : "Die anderen sehen bei dir nur die Form – bis zum 1. Januar."}`
-          : S.jahr < jetzt ? `📖 Abgeschlossen und für die Crew offen. Ø ${komma(sn.woche)} pro Woche, Ø ${komma(sn.monat)} pro Monat.`
-          : `👑 Admin-Ansicht – die anderen sehen ${S.jahr} nur verschwommen. Ø ${komma(sn.woche)} pro Woche, Ø ${komma(sn.monat)} pro Monat.`;
+          : `📖 Abgeschlossen und für die Crew offen. Ø ${komma(sn.woche)} pro Woche, Ø ${komma(sn.monat)} pro Monat.`;
         $("#p-monate").innerHTML = monatsDiagramm(st.proMonat);
         $("#p-wochentage").innerHTML = wochentagDiagramm(st.proWochentag);
         $("#p-liste").innerHTML = `<ul class="eintraege">${eintragsListe(L.imJahr(echte, S.jahr), false, "crew:" + uid, uid)}</ul>`;
@@ -1052,7 +1058,9 @@ ANSICHTEN.crew = {
       const er = new Set(p.erfolge || []);
       $("#p-erfolge").innerHTML = L.ERFOLGE.filter((e) => er.has(e.id)).map((e) => `<div class="erfolg an"><span class="erfolg-emoji">${e.emoji}</span><b>${esc(e.titel)}</b></div>`).join("")
         || `<p class="leise">Noch keine Erfolge.</p>`;
-      $("#p-urkunden").innerHTML = urkundenVon(uid).map(urkundeKarte).join("");
+      const pu = urkundenVon(uid);
+      $("#p-urk-titel").textContent = pu.length ? `Urkunden (${pu.length})` : "Urkunden";
+      $("#p-urkunden").innerHTML = urkundenGruppiert(pu, "crew:" + uid, "📜 Noch keine Urkunde.");
       urkundenKlickbar($("#p-urkunden"));
       return;
     }
@@ -1090,6 +1098,36 @@ function urkundeKarte(u, i = 0, vorschau = false) {
     <span class="um-text">${esc(d.text)}</span>
     <span>${esc(L.periodeName(u))}</span><span class="um-namen">${u.uids.map((x) => esc(emojiVon(x) + " " + nameVon(x))).join(", ")}</span></button>`;
 }
+
+/** Urkunden gruppiert und aufklappbar – nach Zeitraum (neuester offen) oder nach Urkunde */
+function urkundenGruppiert(urk, bereich, leerText) {
+  if (!urk.length) return `<div class="leer">${leerText}</div>`;
+  const nachArt = S.urkSort === "art";
+  const gruppen = new Map();
+  const sortiert = [...urk].sort((a, b) => (a.periode < b.periode ? 1 : a.periode > b.periode ? -1 : 0));
+  for (const u of sortiert) {
+    const k = nachArt ? u.id : (u.art === "jahr" ? `${u.periode}-99` : u.periode);   // Jahres-Urkunden vor dem Dezember
+    if (!gruppen.has(k)) gruppen.set(k, []);
+    gruppen.get(k).push(u);
+  }
+  let schluessel = [...gruppen.keys()];
+  schluessel = nachArt ? Object.keys(L.URKUNDEN).filter((id) => gruppen.has(id)) : schluessel.sort().reverse();
+  return schluessel.map((k, i) => {
+    const liste = gruppen.get(k);
+    const titel = nachArt ? `${L.URKUNDEN[k].emoji} ${L.URKUNDEN[k].titel}` : liste[0].art === "jahr" ? `🏆 Jahr ${liste[0].periode}` : L.monatName(k);
+    const id = `urk:${bereich}:${S.urkSort}:${k}`;
+    const offen = klappStand.has(id) ? klappStand.get(id) : i === 0;
+    return `<details class="urk-gruppe" data-klapp="${esc(id)}" ${offen ? "open" : ""}>
+      <summary><span class="monat-name">${esc(titel)}</span><span class="monat-anzahl">${liste.length}</span><span class="pfeil" aria-hidden="true">›</span></summary>
+      <div class="urkunden-gitter">${liste.map(urkundeKarte).join("")}</div></details>`;
+  }).join("");
+}
+const urkSortWahl = () => `<select class="urk-sort" aria-label="Urkunden sortieren"><option value="zeit" ${S.urkSort !== "art" ? "selected" : ""}>nach Monat</option><option value="art" ${S.urkSort === "art" ? "selected" : ""}>nach Urkunde</option></select>`;
+document.addEventListener("change", (e) => {
+  if (!e.target.classList || !e.target.classList.contains("urk-sort")) return;
+  S.urkSort = e.target.value;
+  ANSICHTEN[S.tab].fuellen();
+});
 
 function urkundenKlickbar(root) {
   $$(".urkunde-mini", root).forEach((b) => (b.onclick = () => urkundeZeigen(JSON.parse(b.dataset.u), !!b.dataset.vorschau)));
@@ -1199,7 +1237,8 @@ ANSICHTEN.ranking = {
       <section class="karte">
         <div class="zeile"><h2>Urkunden 📜 ${infoKnopf("urkunden")}</h2>
           <div class="segmente mini" id="seg-urk"><button data-f="alle">Alle</button><button data-f="meine">Meine</button></div></div>
-        <div class="urkunden-gitter" id="urkunden"></div>
+        <div class="zeile urk-werkzeug"><span class="leise" id="urk-anzahl"></span>${urkSortWahl()}</div>
+        <div class="urk-gruppen" id="urkunden"></div>
         <button class="knopf zweit breit abstand-oben" id="b-urk-info">ℹ️ Was bedeuten die Urkunden?</button>
       </section>`;
     const setz = (id, attr, key) => $$(`#${id} button`).forEach((b) => (b.onclick = () => { S[key] = b.dataset[attr]; inhalt.classList.remove("ruhig"); this.fuellen(true); }));
@@ -1248,8 +1287,9 @@ ANSICHTEN.ranking = {
     }
     let urk = (a && a.urkunden) || [];
     if (S.urkundenFilter === "meine") urk = urk.filter((u) => u.uids.includes(S.user.uid));
-    $("#urkunden").innerHTML = urk.length ? urk.map(urkundeKarte).join("")
-      : `<div class="leer">📜 ${S.urkundenFilter === "meine" ? "Du hast noch keine Urkunde." : "Urkunden gibt's nach jedem abgeschlossenen Monat."}</div>`;
+    $("#urk-anzahl").textContent = urk.length ? `${urk.length} Urkunden` : "";
+    $("#urkunden").innerHTML = urkundenGruppiert(urk, "rang:" + S.urkundenFilter,
+      `📜 ${S.urkundenFilter === "meine" ? "Du hast noch keine Urkunde." : "Urkunden gibt's nach jedem abgeschlossenen Monat."}`);
     urkundenKlickbar($("#urkunden"));
     const vs = (a && a.vorschau) || [];
     $("#vorschau-karte").hidden = !vs.length;
